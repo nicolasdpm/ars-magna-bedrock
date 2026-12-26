@@ -1,0 +1,39 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "ars_magna:recipe_lullian_astrolabe"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "GLG",
+      "QCQ",
+      "GLG"
+    ],
+    "key": {
+      "G": {
+        "item": "minecraft:gold_ingot"
+      },
+      "L": {
+        "item": "minecraft:lapis_lazuli"
+      },
+      "Q": {
+        "item": "minecraft:quartz"
+      },
+      "C": {
+        "item": "ars_magna:quintessence_crystal"
+      }
+    },
+    "unlock": [
+      {
+        "item": "ars_magna:quintessence_crystal"
+      }
+    ],
+    "result": {
+      "item": "ars_magna:lullian_astrolabe",
+      "count": 1
+    }
+  }
+}

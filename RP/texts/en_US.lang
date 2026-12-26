@@ -1,0 +1,7 @@
+pack.name=Ars Magna — Llull & Kircher
+pack.description=Combinatorial add-on inspired by Ramon Llull’s Ars Magna and Athanasius Kircher’s Abaci: 810 unique spells and GPU-driven Molang geometric particles.
+item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe
+item.ars_magna:kircher_codex.name=Codex of Kircher
+item.ars_magna:focus_wand.name=Hermetic Focus Wand
+item.ars_magna:epistemic_lens.name=Epistemic Lens
+item.ars_magna:quintessence_crystal.name=Quintessence Crystal

@@ -1,0 +1,30 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "pack.name",
+    "description": "pack.description",
+    "uuid": "d7f9c598-abd0-49d0-8c2f-bd750b2f169e",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      70
+    ]
+  },
+  "modules": [
+    {
+      "description": "Ars Magna Resource Module",
+      "type": "resources",
+      "uuid": "2f0f2131-9c00-41a6-83ee-eef4114276f0",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

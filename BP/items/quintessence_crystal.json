@@ -1,0 +1,23 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:item": {
+    "description": {
+      "identifier": "ars_magna:quintessence_crystal",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "ars_magna_crystal"
+        }
+      },
+      "minecraft:max_stack_size": 64,
+      "minecraft:display_name": {
+        "value": "item.ars_magna:quintessence_crystal.name"
+      },
+      "minecraft:glint": true
+    }
+  }
+}

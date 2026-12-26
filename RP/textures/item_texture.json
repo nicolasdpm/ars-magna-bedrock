@@ -1,0 +1,21 @@
+{
+  "resource_pack_name": "ars_magna_rp",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "ars_magna_astrolabe": {
+      "textures": "textures/items/lullian_astrolabe"
+    },
+    "ars_magna_codex": {
+      "textures": "textures/items/kircher_codex"
+    },
+    "ars_magna_wand": {
+      "textures": "textures/items/focus_wand"
+    },
+    "ars_magna_lens": {
+      "textures": "textures/items/epistemic_lens"
+    },
+    "ars_magna_crystal": {
+      "textures": "textures/items/quintessence_crystal"
+    }
+  }
+}
