@@ -54,8 +54,8 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-describe('v3.0 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles & .mcaddon', () => {
-  it('validates 5 unique UUID v4 entries, version [3,0,1], BP data+script modules, and 6 items/recipes', () => {
+describe('v3.1 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles, 18 Items & .mcaddon', () => {
+  it('validates 5 unique UUID v4 entries, version [3,1,0], BP data+script modules, and 18 items/recipes', () => {
     const bp = JSON.parse(fs.readFileSync(path.join(BP_DIR, 'manifest.json'), 'utf8')) as {
       header: { uuid: string; version: number[] };
       modules: Array<{ uuid: string; type: string }>;
@@ -66,8 +66,8 @@ describe('v3.0 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles & 
       modules: Array<{ uuid: string; type: string }>;
     };
 
-    expect(bp.header.version).toEqual([3, 0, 1]);
-    expect(rp.header.version).toEqual([3, 0, 1]);
+    expect(bp.header.version).toEqual([3, 1, 0]);
+    expect(rp.header.version).toEqual([3, 1, 0]);
     expect(bp.modules.some((m) => m.type === 'data')).toBe(true);
     expect(bp.modules.some((m) => m.type === 'script')).toBe(true);
 
@@ -85,8 +85,10 @@ describe('v3.0 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles & 
     const recipes = fs.readdirSync(path.join(BP_DIR, 'recipes')).filter((f) => f.endsWith('.json'));
     expect(items).toContain('regula_artis.json');
     expect(recipes).toContain('regula_artis.json');
-    expect(items.length).toBe(6);
-    expect(recipes.length).toBe(6);
+    expect(items).toContain('levitation_cloak.json');
+    expect(recipes).toContain('levitation_cloak.json');
+    expect(items.length).toBe(18);
+    expect(recipes.length).toBe(18);
   });
 
   it('validates UI PNG dimensions, 256×256 atlas, native JSON UI files, and all 36 Molang GPU particles', () => {

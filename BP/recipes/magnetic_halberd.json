@@ -1,0 +1,36 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "ars_magna:recipe_magnetic_halberd"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      " CI",
+      " SI",
+      "S  "
+    ],
+    "key": {
+      "C": {
+        "item": "minecraft:compass"
+      },
+      "I": {
+        "item": "minecraft:iron_ingot"
+      },
+      "S": {
+        "item": "minecraft:stick"
+      }
+    },
+    "unlock": [
+      {
+        "item": "minecraft:compass"
+      }
+    ],
+    "result": {
+      "item": "ars_magna:magnetic_halberd",
+      "count": 1
+    }
+  }
+}

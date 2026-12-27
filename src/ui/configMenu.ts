@@ -1,6 +1,7 @@
 import type { Player } from '@minecraft/server';
 import { ActionFormData, ModalFormData } from '@minecraft/server-ui';
 import type {
+  CloakFlightMode,
   DifficultyPreset,
   HudStyle,
   ManaBarVisibility,
@@ -8,7 +9,11 @@ import type {
   PlayerHudPrefs,
   WorldConfig,
 } from '../domain/types.js';
-import { DIFFICULTY_PRESETS, MANA_MODE_LABELS } from '../engine/worldConfig.js';
+import {
+  CLOAK_FLIGHT_MODE_LABELS,
+  DIFFICULTY_PRESETS,
+  MANA_MODE_LABELS,
+} from '../engine/worldConfig.js';
 import type { UiSessionContext } from './uiCallbacks.js';
 import {
   notifyPlayer,
@@ -31,6 +36,8 @@ const DIFFICULTY_ORDER: readonly DifficultyPreset[] = [
   'magister',
   'asceta',
 ];
+
+const CLOAK_MODE_ORDER: readonly CloakFlightMode[] = ['mana', 'infinite'];
 
 const HUD_STYLE_ORDER: readonly HudStyle[] = ['json_ui', 'actionbar_fallback'];
 const VISIBILITY_ORDER: readonly ManaBarVisibility[] = [
@@ -90,6 +97,7 @@ async function openWorldRulesMenu(player: Player, ctx: UiSessionContext): Promis
       '§7Somente Operadores (OP) podem alterar as regras globais deste mundo.',
       '',
       `§eModo de Mana: §f${MANA_MODE_LABELS[c.manaMode]}`,
+      `§eVoo da Capa de Levitação: §f${CLOAK_FLIGHT_MODE_LABELS[c.cloakFlightMode]}`,
       `§eDificuldade: §f${DIFFICULTY_PRESETS[c.difficulty].labelPt}`,
       `§eMultiplicadores: §fCusto ${c.costMultiplier}× | Regen ${c.regenMultiplier}× | Recarga ${c.cooldownMultiplier}×`,
       `§eCristal restaura: §f+${c.crystalRestoreAmount} Mana`,
@@ -116,6 +124,11 @@ async function openWorldRulesMenu(player: Player, ctx: UiSessionContext): Promis
       DIFFICULTY_ORDER.map((d) => DIFFICULTY_PRESETS[d].labelPt),
       { defaultValueIndex: Math.max(0, DIFFICULTY_ORDER.indexOf(c.difficulty)) },
     )
+    .dropdown(
+      'Voo da Capa de Levitação',
+      CLOAK_MODE_ORDER.map((m) => CLOAK_FLIGHT_MODE_LABELS[m]),
+      { defaultValueIndex: Math.max(0, CLOAK_MODE_ORDER.indexOf(c.cloakFlightMode)) },
+    )
     .toggle('Escalar Mana máxima por Maestria (100→200)', {
       defaultValue: c.masteryMaxManaEnabled,
     })
@@ -134,12 +147,15 @@ async function openWorldRulesMenu(player: Player, ctx: UiSessionContext): Promis
   const manaMode = MANA_MODE_ORDER[readDropdownIndex(response.formValues[0], 4)] ?? c.manaMode;
   const difficulty = DIFFICULTY_ORDER[readDropdownIndex(response.formValues[1], 4)] ?? c.difficulty;
 
+  const cloakFlightMode =
+    CLOAK_MODE_ORDER[readDropdownIndex(response.formValues[2], 2)] ?? c.cloakFlightMode;
+
   let costMultiplier = c.costMultiplier;
   let regenMultiplier = c.regenMultiplier;
   let cooldownMultiplier = c.cooldownMultiplier;
   let crystalRestoreAmount = c.crystalRestoreAmount;
 
-  const rawTuple = response.formValues[8];
+  const rawTuple = response.formValues[9];
   if (typeof rawTuple === 'string' && rawTuple.trim().length > 0) {
     const parts = rawTuple.split(',').map((s) => Number.parseFloat(s.trim()));
     const hasInvalid = parts.length !== 4 || parts.some((n) => !Number.isFinite(n));
@@ -163,12 +179,13 @@ async function openWorldRulesMenu(player: Player, ctx: UiSessionContext): Promis
     regenMultiplier,
     cooldownMultiplier,
     crystalRestoreAmount,
-    masteryMaxManaEnabled: response.formValues[2] === true,
-    allowTerrainModification: response.formValues[3] === true,
-    allowTreeFelling: response.formValues[4] === true,
-    requireNaturalLeaves: response.formValues[5] === true,
-    allowFurnaceAcceleration: response.formValues[6] === true,
-    allowPvP: response.formValues[7] === true,
+    masteryMaxManaEnabled: response.formValues[3] === true,
+    allowTerrainModification: response.formValues[4] === true,
+    allowTreeFelling: response.formValues[5] === true,
+    requireNaturalLeaves: response.formValues[6] === true,
+    allowFurnaceAcceleration: response.formValues[7] === true,
+    allowPvP: response.formValues[8] === true,
+    cloakFlightMode,
   };
   ctx.onSaveWorldConfig(updated);
   notifyPlayer(

@@ -112,6 +112,8 @@ export type KircherAutomationTier =
 
 export type ManaMode = 'fluxus_naturalis' | 'lapis_tantum' | 'contemplatio' | 'infinitus';
 
+export type CloakFlightMode = 'mana' | 'infinite';
+
 export type DifficultyPreset = 'novitius' | 'scholasticus' | 'magister' | 'asceta';
 
 export type HudStyle = 'json_ui' | 'actionbar_fallback';
@@ -131,6 +133,7 @@ export interface WorldConfig {
   readonly allowFurnaceAcceleration: boolean;
   readonly allowPvP: boolean;
   readonly masteryMaxManaEnabled: boolean;
+  readonly cloakFlightMode: CloakFlightMode;
 }
 
 export interface PlayerHudPrefs {

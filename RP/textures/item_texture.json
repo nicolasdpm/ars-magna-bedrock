@@ -19,6 +19,42 @@
     },
     "ars_magna_crystal": {
       "textures": "textures/items/quintessence_crystal"
+    },
+    "ars_magna_levitation_cloak": {
+      "textures": "textures/items/levitation_cloak"
+    },
+    "ars_magna_crown_of_dignities": {
+      "textures": "textures/items/crown_of_dignities"
+    },
+    "ars_magna_greaves_of_scale": {
+      "textures": "textures/items/greaves_of_scale"
+    },
+    "ars_magna_boots_of_quintessence": {
+      "textures": "textures/items/boots_of_quintessence"
+    },
+    "ars_magna_catoptric_blade": {
+      "textures": "textures/items/catoptric_blade"
+    },
+    "ars_magna_athanor_warhammer": {
+      "textures": "textures/items/athanor_warhammer"
+    },
+    "ars_magna_magnetic_halberd": {
+      "textures": "textures/items/magnetic_halberd"
+    },
+    "ars_magna_musurgia_lyre": {
+      "textures": "textures/items/musurgia_lyre"
+    },
+    "ars_magna_philosopher_pickaxe": {
+      "textures": "textures/items/philosopher_pickaxe"
+    },
+    "ars_magna_sylvan_hatchet": {
+      "textures": "textures/items/sylvan_hatchet"
+    },
+    "ars_magna_chronos_pocketwatch": {
+      "textures": "textures/items/chronos_pocketwatch"
+    },
+    "ars_magna_transmutation_chalice": {
+      "textures": "textures/items/transmutation_chalice"
     }
   }
 }

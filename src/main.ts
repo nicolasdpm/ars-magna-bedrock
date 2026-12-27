@@ -9,6 +9,7 @@ import {
   system,
   world,
 } from '@minecraft/server';
+import { V31_HELD_ARTIFACT_IDS } from './domain/arcaneGearCanon.js';
 import type { BedrockSpellSpec, PlayerHudPrefs, WorldConfig } from './domain/types.js';
 import {
   getDefaultSpell,
@@ -42,8 +43,24 @@ import {
   saveWorldConfig,
   toggleFavoriteSpell,
 } from './persistence/grimoireStorage.js';
+import {
+  clearArcaneGearPlayerState,
+  getCrownManaRegenBonus,
+  handleArcaneGearUse,
+  handleArcaneToolBreakBlock,
+  handleArcaneWeaponHit,
+  handleBootsBeforeHurt,
+  tickArcaneArmorPassives,
+} from './runtime/arcaneGear.js';
 import { inspectWithEpistemicLens } from './runtime/epistemicLens.js';
 import { PlayerHudQueue, shouldShowManaBar } from './runtime/hudBridge.js';
+import {
+  cleanupPlayerCloak,
+  handleCloakBeforeHurt,
+  handleCloakButtonInput,
+  isPlayerCloakAirborne,
+  reconcileCloakOnSpawn,
+} from './runtime/levitationCloak.js';
 import {
   createPlayerPropertyStore,
   createWorldPropertyStore,
@@ -239,7 +256,7 @@ function grantStarterKitOnce(player: Player): void {
       }
     }
     player.sendMessage(
-      '§6[Ars Magna v3.0.1] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
+      '§6[Ars Magna v3.1.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -309,20 +326,28 @@ function startPeriodicLoop(): void {
       const discoveredCount = countDiscovered(session.grimoire.discovered);
       const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
 
-      regenerateFocus(session.arcane, discoveredCount, LOOP_INTERVAL_TICKS, cachedWorldConfig, {
-        isSneaking: player.isSneaking,
-        currentTick: nowTick,
-      });
+      regenerateFocus(
+        session.arcane,
+        discoveredCount,
+        LOOP_INTERVAL_TICKS * getCrownManaRegenBonus(player),
+        cachedWorldConfig,
+        {
+          isSneaking: player.isSneaking,
+          currentTick: nowTick,
+        },
+      );
       pruneExpiredCooldowns(session.arcane, nowTick);
 
       const heldId = getHeldItemTypeId(player);
-      const holdingArtifact = heldId !== null && ARS_ITEM_SET.has(heldId);
+      const holdingArtifact =
+        heldId !== null && (ARS_ITEM_SET.has(heldId) || V31_HELD_ARTIFACT_IDS.has(heldId));
       const port = new MinecraftWorldPort(player, scheduler);
+      tickArcaneArmorPassives(player, port, nowTick, cachedWorldConfig);
 
       if (session.hudPrefs.hudStyle === 'json_ui') {
         const showBar = shouldShowManaBar(
           session.hudPrefs.manaBarVisibility,
-          holdingArtifact,
+          holdingArtifact || isPlayerCloakAirborne(player.id),
           session.arcane.focus,
           maxMana,
         );
@@ -371,6 +396,7 @@ world.afterEvents.worldLoad.subscribe(() => {
 
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   if (!player.isValid) return;
+  reconcileCloakOnSpawn(player);
   getOrCreateSession(player);
   if (initialSpawn) {
     system.run(() => grantStarterKitOnce(player));
@@ -378,7 +404,40 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 });
 
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
+  cleanupPlayerCloak(undefined, playerId);
+  clearArcaneGearPlayerState(playerId);
   sessions.delete(playerId);
+});
+
+const cloakHooks = {
+  getArcaneState: (player: Player) => getOrCreateSession(player).arcane,
+  getWorldConfig: () => cachedWorldConfig,
+  getMaxMana: (player: Player) =>
+    getMaxFocus(countDiscovered(getOrCreateSession(player).grimoire.discovered), cachedWorldConfig),
+  onManaChanged: (player: Player) => {
+    const session = sessions.get(player.id);
+    if (session) flushHudNow(player, session);
+  },
+};
+
+world.afterEvents.playerButtonInput.subscribe((event) => {
+  handleCloakButtonInput(event, cloakHooks);
+});
+
+world.beforeEvents.entityHurt.subscribe((event) => {
+  if (handleCloakBeforeHurt(event)) return;
+  handleBootsBeforeHurt(event);
+});
+
+world.afterEvents.entityHitEntity.subscribe((event) => {
+  handleArcaneWeaponHit(event);
+});
+
+world.afterEvents.playerBreakBlock.subscribe((event) => {
+  const player = event.player;
+  if (!player.isValid) return;
+  const port = new MinecraftWorldPort(player, scheduler);
+  handleArcaneToolBreakBlock(event, port, cachedWorldConfig);
 });
 
 world.afterEvents.entityHurt.subscribe(({ hurtEntity }) => {
@@ -390,7 +449,31 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity }) => {
 });
 
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
-  if (!source.isValid || !ARS_ITEM_SET.has(itemStack.typeId)) return;
+  if (!source.isValid) return;
+  if (V31_HELD_ARTIFACT_IDS.has(itemStack.typeId)) {
+    const session = getOrCreateSession(source);
+    system.run(() => {
+      if (!source.isValid) return;
+      const port = new MinecraftWorldPort(source, scheduler);
+      const maxMana = getMaxFocus(countDiscovered(session.grimoire.discovered), cachedWorldConfig);
+      if (
+        handleArcaneGearUse(
+          itemStack.typeId,
+          source,
+          session.arcane,
+          port,
+          cachedWorldConfig,
+          system.currentTick,
+          maxMana,
+        )
+      ) {
+        session.lastActionBarFeedbackTick = system.currentTick;
+        flushHudNow(source, session);
+      }
+    });
+    return;
+  }
+  if (!ARS_ITEM_SET.has(itemStack.typeId)) return;
   const session = getOrCreateSession(source);
   const store = createPlayerPropertyStore(source);
   const ctx = createUiContext(source, session);

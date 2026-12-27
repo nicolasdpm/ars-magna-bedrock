@@ -255,10 +255,35 @@ function validateParticlesAndTextures() {
   const bpRecipeCount = collectFilesRecursive(path.join(BP_DIR, 'recipes')).filter((f) =>
     f.relPath.endsWith('.json'),
   ).length;
-  if (bpItemCount < 6 || bpRecipeCount < 6) {
+  if (bpItemCount < 18 || bpRecipeCount < 18) {
     throw new Error(
-      `Expected >= 6 items & recipes, got items=${bpItemCount}, recipes=${bpRecipeCount}`,
+      `Expected >= 18 items & recipes, got items=${bpItemCount}, recipes=${bpRecipeCount}`,
     );
+  }
+  assertValidPng(path.join(RP_DIR, 'textures', 'entity', 'levitation_cloak.png'), 64, 32);
+  assertValidPng(
+    path.join(RP_DIR, 'textures', 'models', 'armor', 'ars_magna_armor_layer_1.png'),
+    64,
+    32,
+  );
+  assertValidPng(
+    path.join(RP_DIR, 'textures', 'models', 'armor', 'ars_magna_armor_layer_2.png'),
+    64,
+    32,
+  );
+  const attachableCount = collectFilesRecursive(path.join(RP_DIR, 'attachables')).filter((f) =>
+    f.relPath.endsWith('.json'),
+  ).length;
+  if (attachableCount < 4) {
+    throw new Error(`Expected >= 4 attachables, got ${attachableCount}`);
+  }
+  const cloakAnimPath = path.join(RP_DIR, 'animations', 'levitation_cloak.animation.json');
+  if (!fs.existsSync(cloakAnimPath)) {
+    throw new Error('Missing RP/animations/levitation_cloak.animation.json');
+  }
+  const cloakAnimRaw = fs.readFileSync(cloakAnimPath, 'utf8');
+  if (/\bMath\.(sin|cos|floor|abs|pow|sqrt)\b/.test(cloakAnimRaw)) {
+    throw new Error('Capitalized JS Math.* found in levitation_cloak.animation.json');
   }
 
   const particleDir = path.join(RP_DIR, 'particles');

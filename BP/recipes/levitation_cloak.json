@@ -1,0 +1,42 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "ars_magna:recipe_levitation_cloak"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "PNP",
+      "ECE",
+      "ICI"
+    ],
+    "key": {
+      "P": {
+        "item": "minecraft:phantom_membrane"
+      },
+      "N": {
+        "item": "minecraft:nether_star"
+      },
+      "E": {
+        "item": "minecraft:elytra"
+      },
+      "C": {
+        "item": "ars_magna:quintessence_crystal"
+      },
+      "I": {
+        "item": "minecraft:netherite_ingot"
+      }
+    },
+    "unlock": [
+      {
+        "item": "minecraft:elytra"
+      }
+    ],
+    "result": {
+      "item": "ars_magna:levitation_cloak",
+      "count": 1
+    }
+  }
+}

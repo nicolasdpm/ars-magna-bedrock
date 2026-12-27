@@ -1,4 +1,5 @@
 import type {
+  CloakFlightMode,
   DifficultyPreset,
   HudStyle,
   ManaBarVisibility,
@@ -68,6 +69,11 @@ export const MANA_MODE_LABELS: Record<ManaMode, string> = {
   infinitus: 'Infinitus (Sem custo — Criativo/Estudo)',
 };
 
+export const CLOAK_FLIGHT_MODE_LABELS: Record<CloakFlightMode, string> = {
+  mana: 'Consome Mana (Padrão)',
+  infinite: 'Voo Infinito (Sem Custo)',
+};
+
 export const DEFAULT_WORLD_CONFIG: WorldConfig = {
   manaMode: 'fluxus_naturalis',
   difficulty: 'scholasticus',
@@ -81,6 +87,7 @@ export const DEFAULT_WORLD_CONFIG: WorldConfig = {
   allowFurnaceAcceleration: true,
   allowPvP: false,
   masteryMaxManaEnabled: true,
+  cloakFlightMode: 'mana',
 };
 
 export const DEFAULT_HUD_PREFS: PlayerHudPrefs = {
@@ -102,6 +109,7 @@ const VALID_MANA_MODES = new Set<string>([
 const VALID_DIFFICULTIES = new Set<string>(['novitius', 'scholasticus', 'magister', 'asceta']);
 const VALID_HUD_STYLES = new Set<string>(['json_ui', 'actionbar_fallback']);
 const VALID_VISIBILITIES = new Set<string>(['smart', 'always', 'artifact_only', 'hidden']);
+const VALID_CLOAK_MODES = new Set<string>(['mana', 'infinite']);
 
 function clampNum(value: unknown, fallback: number, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
@@ -157,6 +165,10 @@ export function sanitizeWorldConfig(raw: unknown): WorldConfig {
       typeof r.masteryMaxManaEnabled === 'boolean'
         ? r.masteryMaxManaEnabled
         : DEFAULT_WORLD_CONFIG.masteryMaxManaEnabled,
+    cloakFlightMode:
+      typeof r.cloakFlightMode === 'string' && VALID_CLOAK_MODES.has(r.cloakFlightMode)
+        ? (r.cloakFlightMode as CloakFlightMode)
+        : DEFAULT_WORLD_CONFIG.cloakFlightMode,
   };
 }
 

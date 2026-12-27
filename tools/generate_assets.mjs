@@ -10,6 +10,12 @@ import {
   generateUiTextures,
 } from './v2_assets_ext.mjs';
 import { generateParticlesExtra18, stampExtendedAtlasCells } from './v3_particles_ext.mjs';
+import {
+  buildV31ItemTexturesMap,
+  generateV31GearAssets,
+  V31_LANG_EN,
+  V31_LANG_PT,
+} from './v31_gear_assets.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BP_DIR = path.join(ROOT, 'BP');
@@ -879,9 +885,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Edição Comercial v3.0.1: 819 feitiços únicos, 39 Sinergias 100% alinhadas, zero vazamento de polaridade, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.',
+        'Edição Comercial v3.1.0: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens), 819 feitiços únicos e 36 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [3, 0, 1],
+      version: [3, 1, 0],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -889,21 +895,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [3, 0, 1],
+        version: [3, 1, 0],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [3, 0, 1],
+        version: [3, 1, 0],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [3, 0, 1],
+        version: [3, 1, 0],
       },
       {
         module_name: '@minecraft/server',
@@ -922,7 +928,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [3, 0, 1],
+      version: [3, 1, 0],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -930,7 +936,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [3, 0, 1],
+        version: [3, 1, 0],
       },
     ],
   };
@@ -1097,32 +1103,35 @@ function buildItemTextureAtlas() {
       ars_magna_lens: { textures: 'textures/items/epistemic_lens' },
       ars_magna_regula: { textures: 'textures/items/regula_artis' },
       ars_magna_crystal: { textures: 'textures/items/quintessence_crystal' },
+      ...buildV31ItemTexturesMap(),
     },
   };
 }
 
 function buildLangFiles() {
   const ptBr = [
-    'pack.name=Ars Magna v3.0 — Llull, Lavinheta & Kircher',
-    'pack.description=Edição Comercial v3.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h, Barra Azul nativa de Mana e 36 partículas Molang em GPU.',
+    'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
+    'pack.description=Edição Comercial v3.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens), 819 feitiços únicos, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.',
     'item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano',
     'item.ars_magna:kircher_codex.name=Códice de Kircher',
     'item.ars_magna:focus_wand.name=Cajado de Foco Hermético',
     'item.ars_magna:epistemic_lens.name=Espelho Diáfano (Lente Epistemológica)',
     'item.ars_magna:regula_artis.name=Regula Artis (Configurações)',
     'item.ars_magna:quintessence_crystal.name=Cristal de Quintessência',
+    ...V31_LANG_PT,
     '',
   ].join('\n');
 
   const enUs = [
-    'pack.name=Ars Magna v3.0 — Llull, Lavinheta & Kircher',
-    'pack.description=Commercial Edition v3.0: 819 unique spells (Fig. A, T, III & 9 Abaci), 16 Trees of Science, 140 primitives, 24h Elemental Cycle, native Blue Mana Bar, and 36 GPU Molang particles.',
+    'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
+    'pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 unique spells, 16 Trees, 140 primitives, and 36 GPU Molang particles.',
     'item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe',
     'item.ars_magna:kircher_codex.name=Codex of Kircher',
     'item.ars_magna:focus_wand.name=Hermetic Focus Wand',
     'item.ars_magna:epistemic_lens.name=Epistemic Lens',
     'item.ars_magna:regula_artis.name=Regula Artis (Config)',
     'item.ars_magna:quintessence_crystal.name=Quintessence Crystal',
+    ...V31_LANG_EN,
     '',
   ].join('\n');
 
@@ -1231,6 +1240,16 @@ function main() {
   writeJson(path.join(RP_DIR, 'textures', 'item_texture.json'), buildItemTextureAtlas());
   written.push('RP/textures/item_texture.json');
 
+  // v3.1.0 Arsenal Hermético & Capa de Levitação (12 icons, 3D cloak, attachables, items, recipes)
+  const v31Count = generateV31GearAssets(
+    Canvas,
+    (fp, canvas) => writeBinary(fp, canvas.toPngBuffer()),
+    writeJson,
+    RP_DIR,
+    BP_DIR,
+    path,
+  );
+
   // RP Texts & Languages
   writeJson(path.join(RP_DIR, 'texts', 'languages.json'), ['pt_BR', 'en_US']);
   written.push('RP/texts/languages.json');
@@ -1241,7 +1260,7 @@ function main() {
   written.push('RP/texts/en_US.lang');
 
   process.stdout.write(
-    `[generate_assets] Gerados ${written.length} arquivos em BP/ e RP/ (UUIDs preservados em tools/manifest_uuids.json).\n`,
+    `[generate_assets] Gerados ${written.length + v31Count} arquivos em BP/ e RP/ (UUIDs preservados em tools/manifest_uuids.json).\n`,
   );
 }
 

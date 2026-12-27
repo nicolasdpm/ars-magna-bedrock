@@ -1,0 +1,44 @@
+{
+  "format_version": "1.21.50",
+  "minecraft:item": {
+    "description": {
+      "identifier": "ars_magna:catoptric_blade",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.sword"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "ars_magna_catoptric_blade"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.ars_magna:catoptric_blade.name"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:damage": {
+        "value": 8
+      },
+      "minecraft:durability": {
+        "max_durability": 1650
+      },
+      "minecraft:hand_equipped": true,
+      "minecraft:enchantable": {
+        "value": 18,
+        "slot": "sword"
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "ars_magna:quintessence_crystal"
+            ],
+            "repair_amount": 450
+          }
+        ]
+      }
+    }
+  }
+}

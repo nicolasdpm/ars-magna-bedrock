@@ -1,0 +1,26 @@
+{
+  "format_version": "1.21.50",
+  "minecraft:item": {
+    "description": {
+      "identifier": "ars_magna:chronos_pocketwatch",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "ars_magna_chronos_pocketwatch"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.ars_magna:chronos_pocketwatch.name"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:durability": {
+        "max_durability": 256
+      },
+      "minecraft:glint": true
+    }
+  }
+}
