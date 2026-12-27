@@ -2,12 +2,12 @@
   "format_version": 2,
   "header": {
     "name": "Ars Magna — Llull & Kircher (BP)",
-    "description": "Edição Comercial v2.0.1: HUD nativo isolado (title/subtitle atômicos), 810 feitiços, Escala dos Seres e 18 partículas Molang em GPU.",
+    "description": "Edição Comercial v3.0.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h e 36 partículas Molang em GPU.",
     "uuid": "a5363eae-dd0b-4654-880f-19ece0aadbd9",
     "version": [
-      2,
+      3,
       0,
-      1
+      0
     ],
     "min_engine_version": [
       1,
@@ -21,9 +21,9 @@
       "type": "data",
       "uuid": "08e3371f-8cec-442f-b641-e81f2765363e",
       "version": [
-        2,
+        3,
         0,
-        1
+        0
       ]
     },
     {
@@ -32,9 +32,9 @@
       "language": "javascript",
       "uuid": "2ac8dc3d-2375-47ba-9b0e-03ee40ecc1a7",
       "version": [
-        2,
+        3,
         0,
-        1
+        0
       ],
       "entry": "scripts/main.js"
     }
@@ -43,9 +43,9 @@
     {
       "uuid": "d7f9c598-abd0-49d0-8c2f-bd750b2f169e",
       "version": [
-        2,
+        3,
         0,
-        1
+        0
       ]
     },
     {

@@ -2,7 +2,7 @@ export const LULL_LETTERS = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K'] as con
 
 export type LullLetter = (typeof LULL_LETTERS)[number];
 
-export type FigureKind = 'A' | 'III' | 'IV';
+export type FigureKind = 'A' | 'T' | 'III' | 'IV';
 
 export type EvacuationPolarity = 'forward' | 'reverse';
 
@@ -65,36 +65,25 @@ export type MolangPresetId =
   | 'ars_magna:verdant_canopy'
   | 'ars_magna:sylvan_cyclone'
   | 'ars_magna:mineral_sonar'
-  | 'ars_magna:gloria_crown';
-
-export type SpellArchetypeId =
-  | 'exorcism_radiance'
-  | 'sanctuary_ward'
-  | 'pastoral_benediction'
-  | 'blink_translocation'
-  | 'celestial_dash'
-  | 'aerial_levitation'
-  | 'chronos_lock'
-  | 'climate_equilibrium'
-  | 'temporal_echo'
-  | 'storm_strike'
-  | 'athanor_forge'
-  | 'vein_breaker'
-  | 'block_transmutation'
-  | 'copper_concrete_alchemy'
-  | 'item_refinement'
-  | 'fluid_dominion'
-  | 'gravity_vortex'
-  | 'magnet_harvest'
-  | 'sylvan_felling'
-  | 'agrarian_bloom'
-  | 'vital_siphon'
-  | 'ore_prospect'
-  | 'warden_summon'
-  | 'tectonic_sculpt'
-  | 'artifact_mend'
-  | 'harmonic_redstone'
-  | 'luminal_beacon';
+  | 'ars_magna:gloria_crown'
+  | 'ars_magna:catoptric_mirror'
+  | 'ars_magna:optical_prism_fan'
+  | 'ars_magna:planetary_orrery'
+  | 'ars_magna:quadrature_squares'
+  | 'ars_magna:botanical_spiral'
+  | 'ars_magna:graft_helix'
+  | 'ars_magna:subterranean_pillar'
+  | 'ars_magna:seismic_ring'
+  | 'ars_magna:harmonic_staff'
+  | 'ars_magna:bell_resonance'
+  | 'ars_magna:magnetic_dipole'
+  | 'ars_magna:compass_rose'
+  | 'ars_magna:aquatic_gyre'
+  | 'ars_magna:frost_cage'
+  | 'ars_magna:angelic_wings'
+  | 'ars_magna:point_line_plane'
+  | 'ars_magna:cista_matrix'
+  | 'ars_magna:arbor_canopy';
 
 export type EpilogismAction =
   | 'generatio_construct'
@@ -219,20 +208,6 @@ export interface ScalaEntiumEntry {
   readonly roleSummaryPt: string;
   readonly recommendedCounter: string;
   readonly alchemyNotePt: string;
-}
-
-export interface SpellArchetype {
-  readonly id: SpellArchetypeId;
-  readonly outerLetter: LullLetter;
-  readonly triangleId: 1 | 2 | 3;
-  readonly titlePt: string;
-  readonly latinTitle: string;
-  readonly practicalSummaryPt: string;
-  readonly offhandHintPt: string;
-  readonly particlePreset: MolangPresetId;
-  readonly primarySoundId: string;
-  readonly secondarySoundId: string;
-  readonly secondarySoundPitchOffset: number;
 }
 
 export interface ScholasticStudyData {
@@ -412,56 +387,16 @@ export interface SynergyOverride {
   readonly focusDiscount: number;
 }
 
-export interface BedrockSpellSpec {
-  readonly ordinalIndex: number;
-  readonly id: string;
-  readonly chamberCode: string;
-  readonly kircherNotation: string;
-  readonly figure: FigureKind;
-  readonly letters: readonly LullLetter[];
-  readonly polarity: EvacuationPolarity;
-  readonly readingMode: KircherReadingMode;
-  readonly resonance: ResonanceTier;
-  readonly latinName: string;
-  readonly ptName: string;
-  readonly propositionLatin: string;
-  readonly propositionPt: string;
-  readonly effectSummary: string;
+export type BedrockSpellSpec = import('./spellSchema.js').BedrockSpellSpecV3 & {
+  readonly glyphCellIndex: number;
   readonly domainOp: DomainOperation;
   readonly delivery: DeliveryTopology;
   readonly targetMod: TargetConsequence;
-  readonly archetypeId: SpellArchetypeId;
-  readonly archetypeTitlePt: string;
-  readonly offhandHintPt: string;
-  readonly glyphCellIndex: number;
-  readonly synergyId: SynergySpecialKey | null;
-  readonly synergyTitle: string | null;
-  readonly element: LullElement;
-  readonly focusCost: number;
-  readonly cooldownTicks: number;
-  readonly range: number;
-  readonly radius: number;
-  readonly power: number;
-  readonly durationTicks: number;
-  readonly primaryRgb: RgbColor;
-  readonly secondaryRgb: RgbColor;
-  readonly particlePreset: MolangPresetId;
-  readonly particleArms: number;
-  readonly particleSpinDeg: number;
-  readonly particleHeight: number;
-  readonly soundId: string;
-  readonly secondarySoundId: string;
-  readonly soundPitch: number;
-  readonly secondarySoundPitch: number;
-  readonly epizeucticonNextLetter: LullLetter;
-  readonly moralVirtue: LullLetter;
-  readonly moralVice: LullLetter;
-  readonly epistemicQuestion: string;
-  readonly scholasticStudy: ScholasticStudyData;
   readonly mechanicalSignature: string;
-}
+};
 
-export const TOTAL_SPELL_COUNT = 810;
+export const TOTAL_SPELL_COUNT = 819;
 export const FIGURE_A_COUNT = 9;
+export const FIGURE_T_COUNT = 9;
 export const FIGURE_III_POLARIZED_COUNT = 72;
 export const ABACUS_729_COUNT = 729;

@@ -109,6 +109,7 @@ export interface WorldActionPort {
   summonTemporaryAlly(typeId: string, location: Vec3, ttlTicks: number): string | null;
   setWeather(weather: 'Clear' | 'Rain' | 'Thunder'): boolean;
   shiftTimeOfDay(deltaTicks: number): boolean;
+  getTimeOfDay?(): number;
   repairEquippedItem(amount: number): boolean;
   getPlayerEffectsSummary(): readonly string[];
   getOffhandItem(): ItemSnapshot | null;

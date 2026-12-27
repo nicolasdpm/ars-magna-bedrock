@@ -265,8 +265,8 @@ function validateParticlesAndTextures() {
   const particleFiles = collectFilesRecursive(particleDir).filter((f) =>
     f.relPath.endsWith('.json'),
   );
-  if (particleFiles.length < 18) {
-    throw new Error(`Expected >= 18 Molang GPU particles, got ${particleFiles.length}`);
+  if (particleFiles.length < 36) {
+    throw new Error(`Expected >= 36 Molang GPU particles, got ${particleFiles.length}`);
   }
 
   for (const pf of particleFiles) {
@@ -343,7 +343,7 @@ async function runBuild() {
     platform: 'neutral',
     external: ['@minecraft/server', '@minecraft/server-ui'],
     sourcemap: false,
-    minify: false,
+    minify: true,
     legalComments: 'none',
     logLevel: 'warning',
   });

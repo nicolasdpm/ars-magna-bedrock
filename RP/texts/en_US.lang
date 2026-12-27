@@ -1,5 +1,5 @@
-pack.name=Ars Magna v2.0 — Llull & Kircher
-pack.description=Commercial Edition v2.0: 810 unique spells, 27 mechanical archetypes, Scala Entium, native Blue Mana Bar, Regula Artis config, and 18 GPU Molang particles.
+pack.name=Ars Magna v3.0 — Llull, Lavinheta & Kircher
+pack.description=Commercial Edition v3.0: 819 unique spells (Fig. A, T, III & 9 Abaci), 16 Trees of Science, 140 primitives, 24h Elemental Cycle, native Blue Mana Bar, and 36 GPU Molang particles.
 item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe
 item.ars_magna:kircher_codex.name=Codex of Kircher
 item.ars_magna:focus_wand.name=Hermetic Focus Wand

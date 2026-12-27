@@ -1,0 +1,75 @@
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "ars_magna:aquatic_gyre",
+      "basic_render_parameters": {
+        "material": "particles_blend",
+        "texture": "textures/particle/ars_glyphs"
+      }
+    },
+    "components": {
+      "minecraft:emitter_local_space": {
+        "position": true,
+        "rotation": false
+      },
+      "minecraft:emitter_initialization": {
+        "creation_expression": "v.eff_r = (v.custom_color > 0.5) ? v.r : 0.96; v.eff_g = (v.custom_color > 0.5) ? v.g : 0.84; v.eff_b = (v.custom_color > 0.5) ? v.b : 0.35; v.eff_r2 = (v.custom_color > 0.5) ? v.r2 : 0.25; v.eff_g2 = (v.custom_color > 0.5) ? v.g2 : 0.86; v.eff_b2 = (v.custom_color > 0.5) ? v.b2 : 1.0; v.eff_rad = (v.radius > 0.1) ? v.radius : 3.2; v.eff_spin = (v.custom_color > 0.5) ? v.spin : 60.0; v.eff_arms = (v.arms >= 3.0) ? math.clamp(math.floor(v.arms + 0.5), 3, 9) : 6; v.eff_range = (v.range > 0.5) ? v.range : 12.0; v.eff_h = (v.height > 0.2) ? v.height : 3.0; v.eff_gu = (v.custom_color > 0.5) ? math.floor(v.glyph_u * 256.0 + 0.5) : 0.0; v.eff_gv = (v.custom_color > 0.5) ? math.floor(v.glyph_v * 256.0 + 0.5) : 0.0;"
+      },
+      "minecraft:emitter_rate_instant": {
+        "num_particles": 72
+      },
+      "minecraft:emitter_lifetime_once": {
+        "active_time": 1.65
+      },
+      "minecraft:emitter_shape_point": {
+        "offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "minecraft:particle_lifetime_expression": {
+        "max_lifetime": 1.65
+      },
+      "minecraft:particle_initialization": {
+        "per_update_expression": "v.p_ang = v.particle_random_1 * 360.0; v.p_s = v.particle_random_2; v.p_r = v.eff_rad * (0.2 + 0.8 * v.p_s);",
+        "per_render_expression": "v.p_ang = v.particle_random_1 * 360.0; v.p_s = v.particle_random_2; v.p_r = v.eff_rad * (0.2 + 0.8 * v.p_s);"
+      },
+      "minecraft:particle_motion_parametric": {
+        "relative_position": [
+          "v.p_r * math.cos(v.p_ang + v.p_s * 180.0 + v.particle_age * v.eff_spin * 1.9)",
+          "0.18 + 0.55 * math.sin(v.p_ang * 2.0 + v.particle_age * 190.0) * (1.0 - 0.5 * (v.particle_age / math.max(v.particle_lifetime, 0.001)))",
+          "v.p_r * math.sin(v.p_ang + v.p_s * 180.0 + v.particle_age * v.eff_spin * 1.9)"
+        ]
+      },
+      "minecraft:particle_appearance_billboard": {
+        "size": [
+          "0.27",
+          "0.27"
+        ],
+        "facing_camera_mode": "rotate_xyz",
+        "uv": {
+          "texture_width": 256,
+          "texture_height": 256,
+          "uv": [
+            144,
+            16
+          ],
+          "uv_size": [
+            16,
+            16
+          ]
+        }
+      },
+      "minecraft:particle_appearance_tinting": {
+        "color": [
+          "v.eff_r * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_r2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
+          "v.eff_g * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_g2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
+          "v.eff_b * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_b2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
+          "math.clamp(math.min(math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0) * 8.0, (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) * 2.4), 0.0, 1.0)"
+        ]
+      }
+    }
+  }
+}

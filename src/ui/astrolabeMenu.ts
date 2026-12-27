@@ -1,5 +1,6 @@
 import type { Player } from '@minecraft/server';
 import { ActionFormData, ModalFormData } from '@minecraft/server-ui';
+import { ARBOR_SCIENTIAE_16 } from '../domain/arborScientiae.js';
 import { getEpizeucticon } from '../domain/kircherCanon.js';
 import { getAlphabetEntry, getLetterIndex, LULL_ALPHABET } from '../domain/lullianCanon.js';
 import {
@@ -10,6 +11,7 @@ import {
   type LullLetter,
 } from '../domain/types.js';
 import {
+  getAllSpells,
   getSpellById,
   invertSpellPolarity,
   parseSpellCode,
@@ -44,7 +46,7 @@ async function openQuickSlotPicker(
   const form = new ActionFormData()
     .title('§6Gravar em Slot Rápido')
     .body(
-      `§7Escolha o slot (§f1–${MAX_QUICK_SLOTS}§7) para §e${spell.chamberCode}§7 (${spell.archetypeTitlePt}):`,
+      `§7Escolha o slot (§f1–${MAX_QUICK_SLOTS}§7) para §e${spell.chamberCode}§7 (${spell.ptName}):`,
     );
 
   for (let i = 0; i < MAX_QUICK_SLOTS; i += 1) {
@@ -52,7 +54,7 @@ async function openQuickSlotPicker(
     const existingSpell = existingId !== null ? getSpellById(existingId) : null;
     const slotLabel =
       existingSpell !== null
-        ? `§6${i + 1}. §f[${existingSpell.chamberCode}] ${existingSpell.archetypeTitlePt}`
+        ? `§6${i + 1}. §f[${existingSpell.chamberCode}] ${existingSpell.ptName}`
         : `§7${i + 1}. [Slot Vazio]`;
     form.button(slotLabel, existingSpell !== null ? UI_ICONS.wand : UI_ICONS.astrolabe);
   }
@@ -72,7 +74,7 @@ async function openQuickSlotPicker(
     ctx.onAssignQuickSlot(response.selection, spell.id);
     notifyPlayer(
       player,
-      `§aSlot rápido §e${response.selection + 1}§a gravado com §6${spell.chamberCode}§a (${spell.archetypeTitlePt}).`,
+      `§aSlot rápido §e${response.selection + 1}§a gravado com §6${spell.chamberCode}§a (${spell.ptName}).`,
     );
   }
 
@@ -96,7 +98,7 @@ export async function openSpellPreview(
     `§6§l${spell.ptName}`,
     `§7${spell.latinName}`,
     '',
-    `§eArquétipo: §f${spell.archetypeTitlePt}  §7|  §eFigura T: §b${spell.scholasticStudy.figureTTriangleCode}`,
+    `§eÁrvore: §f${spell.arborId} §7(${spell.arborPart})  §7|  §eFigura T: §b${spell.scholasticStudy.figureTTriangleCode}`,
     `§eCódigo: §f${spell.id}  §7|  §eKircher: §b${spell.kircherNotation}  §7|  §eElemento: §f${spell.element}`,
     `§ePolaridade: §f${polarityLabel}  §7|  §eLeitura: §f${formatReadingModeLabel(spell.readingMode)}`,
     `§eEstado: ${isDiscovered ? '§a✦ Descoberto' : '§7☆ Não descoberto'}  §7|  ${isFavorite ? '§e★ Favorito' : '§7☆ Comum'}`,
@@ -138,10 +140,7 @@ export async function openSpellPreview(
       return;
     case 1:
       ctx.onEquipSpell(spell);
-      notifyPlayer(
-        player,
-        `§bEquipado no cajado: §e${spell.chamberCode} §7(${spell.archetypeTitlePt})`,
-      );
+      notifyPlayer(player, `§bEquipado no cajado: §e${spell.chamberCode} §7(${spell.ptName})`);
       return;
     case 2:
       await openScholasticStudyMenu(player, ctx, spell, () =>
@@ -356,11 +355,77 @@ async function openDirectCodeInput(player: Player, ctx: UiSessionContext): Promi
   await openSpellPreview(player, ctx, parsed, () => openAstrolabeMenu(player, ctx));
 }
 
+async function openFigureTMenu(player: Player, ctx: UiSessionContext): Promise<void> {
+  const form = new ActionFormData()
+    .title('§6Figura T — 9 Princípios Relativos')
+    .body('§7Os 3 Triângulos Reais entrelaçados (BCD, EFG, HIK):');
+
+  const tSpells = LULL_LETTERS.map((l) => getSpellById(`T:${l}`));
+  for (const spell of tSpells) {
+    if (!spell) continue;
+    form.button(`§b[${spell.chamberCode}] ${spell.ptName}\n§7${spell.latinName}`, UI_ICONS.lens);
+  }
+  form.button('§7Voltar', UI_ICONS.astrolabe);
+
+  const response = await showActionForm(player, form, 'Figura T');
+  if (response === null || response.selection === undefined) return;
+  if (response.selection === tSpells.length) {
+    await openAstrolabeMenu(player, ctx);
+    return;
+  }
+  const chosen = tSpells[response.selection] ?? null;
+  if (chosen) {
+    await openSpellPreview(player, ctx, chosen, () => openFigureTMenu(player, ctx));
+  }
+}
+
+async function openArborBrowserMenu(player: Player, ctx: UiSessionContext): Promise<void> {
+  const form = new ActionFormData()
+    .title('§6Arbor Scientiae — 16 Árvores')
+    .body('§7Selecione uma das 16 Árvores da Ciência de Raimundo Lúlio:');
+
+  for (const arbor of ARBOR_SCIENTIAE_16) {
+    form.button(`§a${arbor.ptName}\n§7${arbor.latinName}`, UI_ICONS.codex);
+  }
+  form.button('§7Voltar', UI_ICONS.astrolabe);
+
+  const response = await showActionForm(player, form, 'Arbor Scientiae');
+  if (response === null || response.selection === undefined) return;
+  if (response.selection === ARBOR_SCIENTIAE_16.length) {
+    await openAstrolabeMenu(player, ctx);
+    return;
+  }
+  const arbor = ARBOR_SCIENTIAE_16[response.selection];
+  if (!arbor) return;
+
+  const matches = getAllSpells()
+    .filter((s) => s.arborId === arbor.id)
+    .slice(0, 24);
+  const sub = new ActionFormData()
+    .title(`§6${arbor.ptName}`)
+    .body(`§7${arbor.latinName}\n§f${arbor.minecraftDomainPt}`);
+  for (const sp of matches) {
+    sub.button(`§e[${sp.chamberCode}] ${sp.ptName}\n§7${sp.arborPart}`, UI_ICONS.wand);
+  }
+  sub.button('§7Voltar', UI_ICONS.codex);
+
+  const subResp = await showActionForm(player, sub, arbor.ptName);
+  if (subResp === null || subResp.selection === undefined) return;
+  if (subResp.selection === matches.length) {
+    await openArborBrowserMenu(player, ctx);
+    return;
+  }
+  const chosen = matches[subResp.selection];
+  if (chosen) {
+    await openSpellPreview(player, ctx, chosen, () => openArborBrowserMenu(player, ctx));
+  }
+}
+
 export async function openAstrolabeMenu(player: Player, ctx: UiSessionContext): Promise<void> {
   const active = getActiveSpell(ctx);
   const bodyLines: string[] = [
-    '§6§lCâmara Alinhada no Cajado',
-    `§e[${active.chamberCode}] §f${active.archetypeTitlePt} §7(${active.kircherNotation})`,
+    '§6§lCâmara Alinhada no Cajado (v3.0 · 819 Feitiços)',
+    `§e[${active.chamberCode}] §f${active.ptName} §7(${active.kircherNotation})`,
     `§7${formatFigureCategory(active)} · Figura T: §b${active.scholasticStudy.figureTTriangleCode}`,
     `§7§o${getAlphabetEntry(active.letters[0] ?? 'B').principlePt} · ${active.element}`,
   ];
@@ -373,11 +438,13 @@ export async function openAstrolabeMenu(player: Player, ctx: UiSessionContext): 
     .title('§6Astrolábio Luliano')
     .body(bodyLines.join('\n'))
     .button('§6Girar Discos Concêntricos\n§7Quarta Figura / 729 Ábacos', UI_ICONS.astrolabe)
-    .button('§bFigura III — 36 Câmaras\n§7Evacuação In Recto / In Obliquo', UI_ICONS.lens)
+    .button('§bFigura III — 72 Câmaras\n§7Evacuação Direta & Inversa', UI_ICONS.lens)
+    .button('§3Figura T — 9 Relativos\n§7BCD · EFG · HIK', UI_ICONS.lens)
     .button('§eFigura A — 9 Dignidades\n§7Princípios Primordiais (B–K)', UI_ICONS.crystal)
+    .button('§2Arbor Scientiae\n§716 Árvores da Ciência', UI_ICONS.codex)
     .button('§aSlots Rápidos\n§7Arca Combinatoria (1–8)', UI_ICONS.wand)
-    .button('§dEntrada Direta por Código\n§7HBC, EEF, BCD, EEE, BC-', UI_ICONS.lens)
-    .button('§6Abrir Grimório\n§7Tabula Generalis', UI_ICONS.codex)
+    .button('§dEntrada Direta por Código\n§7HBC, EEF, TB, BC-', UI_ICONS.lens)
+    .button('§6Abrir Grimório\n§7Tabula Generalis (819)', UI_ICONS.codex)
     .button('§7Configurações\n§7Regula Artis', UI_ICONS.regula);
 
   const response = await showActionForm(player, form, 'menu do Astrolábio Luliano');
@@ -391,18 +458,24 @@ export async function openAstrolabeMenu(player: Player, ctx: UiSessionContext): 
       await openFigureIIIMenu(player, ctx);
       return;
     case 2:
-      await openFigureAMenu(player, ctx);
+      await openFigureTMenu(player, ctx);
       return;
     case 3:
-      await openQuickCastMenu(player, ctx);
+      await openFigureAMenu(player, ctx);
       return;
     case 4:
-      await openDirectCodeInput(player, ctx);
+      await openArborBrowserMenu(player, ctx);
       return;
     case 5:
-      await openGrimoireMenu(player, ctx);
+      await openQuickCastMenu(player, ctx);
       return;
     case 6:
+      await openDirectCodeInput(player, ctx);
+      return;
+    case 7:
+      await openGrimoireMenu(player, ctx);
+      return;
+    case 8:
       await openConfigMenu(player, ctx);
       return;
     default:

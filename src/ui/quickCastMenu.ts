@@ -20,7 +20,7 @@ async function openSlotActionMenu(
     const form = new ActionFormData()
       .title(`§6Slot Rápido ${slotNumber}`)
       .body(
-        `§7Este slot está vazio.\n§7Feitiço ativo no cajado: §e${active.chamberCode} §7(${active.archetypeTitlePt})`,
+        `§7Este slot está vazio.\n§7Feitiço ativo no cajado: §e${active.chamberCode} §7(${active.ptName})`,
       )
       .button(`§aGravar Feitiço Ativo (${active.chamberCode})`, UI_ICONS.astrolabe)
       .button('§7Voltar aos Slots Rápidos', UI_ICONS.codex);
@@ -32,7 +32,7 @@ async function openSlotActionMenu(
       ctx.onAssignQuickSlot(slotIndex, active.id);
       notifyPlayer(
         player,
-        `§aSlot §e${slotNumber}§a configurado com §6${active.chamberCode}§a (${active.archetypeTitlePt}).`,
+        `§aSlot §e${slotNumber}§a configurado com §6${active.chamberCode}§a (${active.ptName}).`,
       );
     }
     await openQuickCastMenu(player, ctx);
@@ -43,8 +43,8 @@ async function openSlotActionMenu(
     .title(`§6Slot ${slotNumber}: ${slotSpell.chamberCode}`)
     .body(
       [
-        `§e${slotSpell.archetypeTitlePt}`,
-        `§7${slotSpell.ptName}`,
+        `§e${slotSpell.ptName}`,
+        `§7${slotSpell.latinName}`,
         `§bKircher: §f${slotSpell.kircherNotation}  §7|  §eFigura T: §f${slotSpell.scholasticStudy.figureTTriangleCode}`,
         `§dCatalisador: §f${slotSpell.offhandHintPt}`,
       ].join('\n'),
@@ -67,7 +67,7 @@ async function openSlotActionMenu(
       ctx.onEquipSpell(slotSpell);
       notifyPlayer(
         player,
-        `§bEquipado no cajado: §e${slotSpell.chamberCode} §7(${slotSpell.archetypeTitlePt})`,
+        `§bEquipado no cajado: §e${slotSpell.chamberCode} §7(${slotSpell.ptName})`,
       );
       return;
     case 2:
@@ -97,7 +97,7 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
 
   const bodyLines: string[] = [
     '§6§lArca Combinatoria — Slots Rápidos',
-    `§eAtivo: §f[${active.chamberCode}] ${active.archetypeTitlePt}`,
+    `§eAtivo: §f[${active.chamberCode}] ${active.ptName}`,
     `§7Polaridade: §f${active.polarity === 'reverse' ? 'Inversa' : 'Direta'}  §7|  Elemento: §f${active.element}`,
   ];
 
@@ -118,7 +118,7 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
     if (spell !== null) {
       const isActive = spell.id === active.id;
       const mark = isActive ? '§a✦ ' : '§6';
-      const shortName = spell.synergyTitle ?? spell.archetypeTitlePt;
+      const shortName = spell.synergyTitle ?? spell.ptName;
       form.button(
         `${mark}${i + 1}. §f[${spell.chamberCode}] ${shortName}`,
         isActive ? UI_ICONS.crystal : UI_ICONS.wand,

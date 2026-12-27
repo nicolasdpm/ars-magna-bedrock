@@ -148,9 +148,7 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
       session.grimoire.activeSpellId = spell.id;
       saveActiveSpellId(store, spell.id);
       session.lastActionBarFeedbackTick = system.currentTick;
-      player.onScreenDisplay.setActionBar(
-        `§6Equipado: §f[${spell.chamberCode}] ${spell.archetypeTitlePt}`,
-      );
+      player.onScreenDisplay.setActionBar(`§6Equipado: §f[${spell.chamberCode}] ${spell.ptName}`);
       try {
         player.playSound('random.orb', { pitch: spell.soundPitch, volume: 0.65 });
       } catch (err) {
@@ -241,7 +239,7 @@ function grantStarterKitOnce(player: Player): void {
       }
     }
     player.sendMessage(
-      '§6[Ars Magna v2.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
+      '§6[Ars Magna v3.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -348,9 +346,7 @@ function startPeriodicLoop(): void {
           session.hudPrefs.showActiveSpellBadge &&
           nowTick - session.lastActionBarFeedbackTick >= ACTIONBAR_CAST_GRACE_TICKS
         ) {
-          player.onScreenDisplay.setActionBar(
-            `§7[${active.chamberCode}] §f${active.archetypeTitlePt}`,
-          );
+          player.onScreenDisplay.setActionBar(`§7[${active.chamberCode}] §f${active.ptName}`);
         }
 
         session.hudQueue.tick(nowTick, session.hudPrefs, port);
@@ -360,7 +356,7 @@ function startPeriodicLoop(): void {
       ) {
         const active = getActiveSpell(session);
         player.onScreenDisplay.setActionBar(
-          `§f[${active.chamberCode}] §bMana ${Math.floor(session.arcane.focus)}/${maxMana} §7| ${active.archetypeTitlePt}`,
+          `§f[${active.chamberCode}] §bMana ${Math.floor(session.arcane.focus)}/${maxMana} §7| ${active.ptName}`,
         );
       }
     }

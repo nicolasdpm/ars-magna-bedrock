@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPELL_ARCHETYPES_27 } from '../src/domain/archetypes.js';
+import { ARBOR_SCIENTIAE_16 } from '../src/domain/arborScientiae.js';
 import {
   getVirtueViceCell,
   KIRCHER_ALPHABET,
@@ -18,6 +18,7 @@ import {
   ABACUS_729_COUNT,
   FIGURE_A_COUNT,
   FIGURE_III_POLARIZED_COUNT,
+  FIGURE_T_COUNT,
   LULL_LETTERS,
   TOTAL_SPELL_COUNT,
 } from '../src/domain/types.js';
@@ -29,7 +30,7 @@ import {
   parseSpellCode,
 } from '../src/engine/combinatorialEngine.js';
 
-describe('Ars Magna v2.0 Combinatorial Engine (810 spells)', () => {
+describe('Ars Magna v3.0 Combinatorial Engine (819 spells)', () => {
   it('enforces authentic B-K alphabet, REAL Figura T (BCD/EFG/HIK), 162 Kircher reducible terms, and 36 Evacuation chapters', () => {
     expect(LULL_LETTERS).toEqual(['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K']);
     expect(LULL_ALPHABET).toHaveLength(9);
@@ -73,38 +74,39 @@ describe('Ars Magna v2.0 Combinatorial Engine (810 spells)', () => {
     expect(keys.size).toBe(81);
   });
 
-  it('enumerates 810 spells with strict injectivity, 27 archetypes, 18 GPU emitters, and zero tautologies', () => {
+  it('enumerates 819 spells with strict injectivity, 16 Arbores, 36 GPU emitters, and zero tautologies', () => {
     const inputs = enumerateAllSpellInputs();
     expect(inputs).toHaveLength(TOTAL_SPELL_COUNT);
 
     const spells = getAllSpells();
-    expect(spells).toHaveLength(810);
+    expect(spells).toHaveLength(819);
     expect(spells.filter((s) => s.figure === 'A')).toHaveLength(FIGURE_A_COUNT);
+    expect(spells.filter((s) => s.figure === 'T')).toHaveLength(FIGURE_T_COUNT);
     expect(spells.filter((s) => s.figure === 'III')).toHaveLength(FIGURE_III_POLARIZED_COUNT);
     expect(spells.filter((s) => s.figure === 'IV')).toHaveLength(ABACUS_729_COUNT);
 
-    expect(SPELL_ARCHETYPES_27).toHaveLength(27);
+    expect(ARBOR_SCIENTIAE_16).toHaveLength(16);
     const uniqueIds = new Set(spells.map((s) => s.id));
     const uniquePtNames = new Set(spells.map((s) => s.ptName));
     const uniqueLatinNames = new Set(spells.map((s) => s.latinName));
-    const uniqueSignatures = new Set(spells.map((s) => s.mechanicalSignature));
-    const uniqueArchetypesUsed = new Set(spells.map((s) => s.archetypeId));
+    const uniqueSignatures = new Set(spells.map((s) => s.behavioralSignature));
+    const uniqueArborsUsed = new Set(spells.map((s) => s.arborId));
     const uniqueEmittersUsed = new Set(spells.map((s) => s.particlePreset));
 
-    expect(uniqueIds.size).toBe(810);
-    expect(uniquePtNames.size).toBe(810);
-    expect(uniqueLatinNames.size).toBe(810);
-    expect(uniqueSignatures.size).toBe(810);
-    expect(uniqueArchetypesUsed.size).toBe(27);
-    expect(uniqueEmittersUsed.size).toBe(18);
+    expect(uniqueIds.size).toBe(819);
+    expect(uniquePtNames.size).toBe(819);
+    expect(uniqueLatinNames.size).toBe(819);
+    expect(uniqueSignatures.size).toBe(819);
+    expect(uniqueArborsUsed.size).toBe(16);
+    expect(uniqueEmittersUsed.size).toBe(36);
 
     for (const spell of spells) {
       expect(spell.propositionLatin).not.toMatch(/Omne bonum est bonum/i);
       expect(spell.scholasticStudy.sourceCitation.length).toBeGreaterThan(5);
       expect(spell.scholasticStudy.correlativesPt.length).toBeGreaterThan(5);
       expect(spell.offhandHintPt.length).toBeGreaterThan(5);
-      expect(spell.glyphCellIndex).toBeGreaterThanOrEqual(0);
-      expect(spell.glyphCellIndex).toBeLessThanOrEqual(8);
+      expect(spell.glyphCol).toBeGreaterThanOrEqual(0);
+      expect(spell.glyphCol).toBeLessThanOrEqual(15);
     }
   });
 
@@ -132,6 +134,8 @@ describe('Ars Magna v2.0 Combinatorial Engine (810 spells)', () => {
 
   it('parses shorthand and canonical codes and rejects invalid inputs (including J)', () => {
     expect(parseSpellCode('b')?.id).toBe('A:B');
+    expect(parseSpellCode('TB')?.id).toBe('T:B');
+    expect(parseSpellCode('T:K')?.id).toBe('T:K');
     expect(parseSpellCode('BC')?.id).toBe('III:BC:F');
     expect(parseSpellCode('CB')?.id).toBe('III:CB:R');
     expect(parseSpellCode('BCE')?.synergyId).toBe('alae_angeli');

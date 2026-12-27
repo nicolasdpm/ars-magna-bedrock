@@ -309,6 +309,9 @@ export class MockWorldPort implements WorldActionPort {
     this.timeOfDay = (((this.timeOfDay + deltaTicks) % 24000) + 24000) % 24000;
     return true;
   }
+  getTimeOfDay(): number {
+    return this.timeOfDay;
+  }
   repairEquippedItem(amount: number): boolean {
     const before = this.itemDamage;
     this.itemDamage = Math.max(0, this.itemDamage - amount);

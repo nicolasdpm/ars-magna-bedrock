@@ -1,5 +1,8 @@
-import type { Player } from '@minecraft/server';
+import { type Player, world } from '@minecraft/server';
 import { ActionFormData } from '@minecraft/server-ui';
+import { ARBOR_PART_LABELS_PT, getArborById } from '../domain/arborScientiae.js';
+import { getFormaById } from '../domain/centumFormae.js';
+import { getElementalHour } from '../domain/lavinhetaCycle.js';
 import type { BedrockSpellSpec, ScalaEntiumEntry } from '../domain/types.js';
 import { buildEntityScholasticStudy } from '../runtime/epistemicLens.js';
 import type { UiSessionContext } from './uiCallbacks.js';
@@ -12,9 +15,20 @@ export async function openScholasticStudyMenu(
   onBack?: () => Promise<void>,
 ): Promise<void> {
   const s = spell.scholasticStudy;
+  const arbor = getArborById(spell.arborId);
+  const partLabel = ARBOR_PART_LABELS_PT[spell.arborPart];
+  const forma = getFormaById(spell.formaId);
+  const activeHour = getElementalHour(world.getTimeOfDay());
+
   const lines: string[] = [
     `§6§lEstudo Escolástico — Câmara ${spell.chamberCode}`,
+    `§f${spell.ptName} §7(${spell.latinName})`,
     `§7Fonte: ${s.sourceCitation}`,
+    '',
+    `§aÁrvore da Ciência: §f${arbor.ptName} §7(${arbor.latinName})`,
+    `§aParte Botânica: §f${partLabel}`,
+    `§bForma #${spell.formaId}: §f${forma ? `${forma.pt} (${forma.latin})` : `Forma #${spell.formaId}`}`,
+    `§eHora Elemental (Lavinheta): §f${activeHour.element} · ${activeHour.humorPt} (${activeHour.windowLabelPt})`,
     '',
     `§eTriângulo Real da Figura T: §f${s.figureTTriangleCode} §7(${s.figureTTriangleLabel})`,
     `§eLeitura In Recto / In Obliquo:`,
@@ -38,6 +52,7 @@ export async function openScholasticStudyMenu(
     '',
     `§aEpizeucticon: §f${s.epizeucticonFormulaLatin}`,
     `§7${s.readingModeDoctrinePt}`,
+    `§7Assinatura única: §8${spell.behavioralSignature}`,
   ];
 
   if (s.synergyDoctrinePt !== null) {

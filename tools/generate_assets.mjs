@@ -9,6 +9,7 @@ import {
   generateRegulaArtisTexture,
   generateUiTextures,
 } from './v2_assets_ext.mjs';
+import { generateParticlesExtra18, stampExtendedAtlasCells } from './v3_particles_ext.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BP_DIR = path.join(ROOT, 'BP');
@@ -878,9 +879,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Edição Comercial v2.0.1: HUD nativo isolado (title/subtitle atômicos), 810 feitiços, Escala dos Seres e 18 partículas Molang em GPU.',
+        'Edição Comercial v3.0.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h e 36 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [2, 0, 1],
+      version: [3, 0, 0],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -888,21 +889,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [2, 0, 1],
+        version: [3, 0, 0],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [2, 0, 1],
+        version: [3, 0, 0],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [2, 0, 1],
+        version: [3, 0, 0],
       },
       {
         module_name: '@minecraft/server',
@@ -921,7 +922,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [2, 0, 1],
+      version: [3, 0, 0],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -929,7 +930,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [2, 0, 1],
+        version: [3, 0, 0],
       },
     ],
   };
@@ -1102,8 +1103,8 @@ function buildItemTextureAtlas() {
 
 function buildLangFiles() {
   const ptBr = [
-    'pack.name=Ars Magna v2.0 — Llull & Kircher',
-    'pack.description=Edição Comercial v2.0: 810 feitiços únicos, 27 arquétipos mecânicos, Escala dos Seres, Barra Azul nativa de Mana, Regula Artis e 18 partículas Molang em GPU.',
+    'pack.name=Ars Magna v3.0 — Llull, Lavinheta & Kircher',
+    'pack.description=Edição Comercial v3.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h, Barra Azul nativa de Mana e 36 partículas Molang em GPU.',
     'item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano',
     'item.ars_magna:kircher_codex.name=Códice de Kircher',
     'item.ars_magna:focus_wand.name=Cajado de Foco Hermético',
@@ -1114,8 +1115,8 @@ function buildLangFiles() {
   ].join('\n');
 
   const enUs = [
-    'pack.name=Ars Magna v2.0 — Llull & Kircher',
-    'pack.description=Commercial Edition v2.0: 810 unique spells, 27 mechanical archetypes, Scala Entium, native Blue Mana Bar, Regula Artis config, and 18 GPU Molang particles.',
+    'pack.name=Ars Magna v3.0 — Llull, Lavinheta & Kircher',
+    'pack.description=Commercial Edition v3.0: 819 unique spells (Fig. A, T, III & 9 Abaci), 16 Trees of Science, 140 primitives, 24h Elemental Cycle, native Blue Mana Bar, and 36 GPU Molang particles.',
     'item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe',
     'item.ars_magna:kircher_codex.name=Codex of Kircher',
     'item.ars_magna:focus_wand.name=Hermetic Focus Wand',
@@ -1198,15 +1199,15 @@ function main() {
     written.push(`RP/ui/${name}`);
   }
 
-  // 256×256 Glyph Atlas (B-K letter glyphs + sacred primitives)
+  // 256×256 Glyph Atlas (B-K letter glyphs + 9 Kircher Hieroglyphs + 7 Planets + 9 Sigils + Elements)
   writeBinary(
     path.join(RP_DIR, 'textures', 'particle', 'ars_glyphs.png'),
-    generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon),
+    generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon, stampExtendedAtlasCells),
   );
   written.push('RP/textures/particle/ars_glyphs.png');
 
-  // 18 Molang GPU Particles
-  const particles = generateParticles18();
+  // 36 Molang GPU Particles (18 base + 18 v3.0)
+  const particles = { ...generateParticles18(), ...generateParticlesExtra18() };
   for (const [name, spec] of Object.entries(particles)) {
     writeJson(path.join(RP_DIR, 'particles', name), spec);
     written.push(`RP/particles/${name}`);

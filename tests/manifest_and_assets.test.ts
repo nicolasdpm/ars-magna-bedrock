@@ -54,8 +54,8 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-describe('v2.0 Manifests, Native JSON UI, 256×256 Atlas, 18 Molang Particles & .mcaddon', () => {
-  it('validates 5 unique UUID v4 entries, version [2,0,1], BP data+script modules, and 6 items/recipes', () => {
+describe('v3.0 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles & .mcaddon', () => {
+  it('validates 5 unique UUID v4 entries, version [3,0,0], BP data+script modules, and 6 items/recipes', () => {
     const bp = JSON.parse(fs.readFileSync(path.join(BP_DIR, 'manifest.json'), 'utf8')) as {
       header: { uuid: string; version: number[] };
       modules: Array<{ uuid: string; type: string }>;
@@ -66,8 +66,8 @@ describe('v2.0 Manifests, Native JSON UI, 256×256 Atlas, 18 Molang Particles & 
       modules: Array<{ uuid: string; type: string }>;
     };
 
-    expect(bp.header.version).toEqual([2, 0, 1]);
-    expect(rp.header.version).toEqual([2, 0, 1]);
+    expect(bp.header.version).toEqual([3, 0, 0]);
+    expect(rp.header.version).toEqual([3, 0, 0]);
     expect(bp.modules.some((m) => m.type === 'data')).toBe(true);
     expect(bp.modules.some((m) => m.type === 'script')).toBe(true);
 
@@ -89,7 +89,7 @@ describe('v2.0 Manifests, Native JSON UI, 256×256 Atlas, 18 Molang Particles & 
     expect(recipes.length).toBe(6);
   });
 
-  it('validates UI PNG dimensions, 256×256 atlas, native JSON UI files, and all 18 Molang GPU particles', () => {
+  it('validates UI PNG dimensions, 256×256 atlas, native JSON UI files, and all 36 Molang GPU particles', () => {
     const checkPng = (relPath: string, expectedW?: number, expectedH?: number): void => {
       const buf = fs.readFileSync(path.join(ROOT, relPath));
       expect(buf.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
@@ -130,7 +130,7 @@ describe('v2.0 Manifests, Native JSON UI, 256×256 Atlas, 18 Molang Particles & 
     const particleFiles = fs
       .readdirSync(path.join(RP_DIR, 'particles'))
       .filter((f) => f.endsWith('.json'));
-    expect(particleFiles).toHaveLength(18);
+    expect(particleFiles).toHaveLength(36);
 
     for (const name of particleFiles) {
       const raw = fs.readFileSync(path.join(RP_DIR, 'particles', name), 'utf8');

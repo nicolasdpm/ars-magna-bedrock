@@ -1,4 +1,6 @@
+import { ARBOR_PART_LABELS_PT, classifyWorldTargetToArbor } from '../domain/arborScientiae.js';
 import { getVirtueViceCell, KIRCHER_QUESTIONS } from '../domain/kircherCanon.js';
+import { getElementalHour } from '../domain/lavinhetaCycle.js';
 import {
   ELEMENT_QUALITIES,
   getAlphabetEntry,
@@ -67,10 +69,13 @@ export function buildEntityScholasticStudy(
     activeSpell?.moralVirtue ?? scala.virtueLetter,
   );
   const elMult = activeSpell ? getElementalMultiplier(activeSpell.element, scala.element) : 1.0;
+  const arborRef = classifyWorldTargetToArbor(scala.id, 'entity');
+  const arbor = arborRef.arbor;
 
   return [
     `§6§l${scala.displayPt} §7(${scala.displayLatin})`,
     `§eDegrau da Escala dos Seres: §f${scala.rung} · ${scala.rungTitlePt} (${scala.rungTitleLatin})`,
+    `§eÁrvore da Ciência: §f${arbor.ptName} · ${ARBOR_PART_LABELS_PT[arborRef.part]}`,
     `§7Princípio correlato: ${rung.principlePt} (${rung.correlatives.activePt}/${rung.correlatives.passivePt})`,
     `§eElemento: §f${scala.element} — ${el.properQualityPt} · ${el.appropriatedQualityPt}`,
     `§eMatriz Moral 9×9: §f${moralCell.viceName} × ${moralCell.virtueName} (${moralCell.damageMultiplier}×)`,
@@ -95,6 +100,7 @@ export function inspectWithEpistemicLens(
   const prefs = options?.hudPrefs ?? DEFAULT_HUD_PREFS;
   const origin = port.getPlayerLocation();
   const eyeOrigin = { x: origin.x, y: origin.y + 1.62, z: origin.z };
+  const activeHour = getElementalHour(port.getTimeOfDay?.() ?? 6000);
   const entity = port.raycastEntity(18);
 
   if (entity !== null) {
@@ -103,6 +109,9 @@ export function inspectWithEpistemicLens(
       : registerInspection(store, grimoire, `e:${entity.typeId}`);
     const tier = grimoire.epistemicTier;
     const scala = lookupEntityScala(entity.typeId, entity.typeFamilies);
+    const arborRef = classifyWorldTargetToArbor(entity.typeId, 'entity');
+    const arbor = arborRef.arbor;
+    const partLabel = ARBOR_PART_LABELS_PT[arborRef.part];
     const moralCell = getVirtueViceCell(
       scala.viceLetter,
       activeSpell?.moralVirtue ?? scala.virtueLetter,
@@ -113,6 +122,7 @@ export function inspectWithEpistemicLens(
 
     const lines: string[] = [
       `§6§lSpeculum §7${tier}/9 · ${scala.displayPt} (${scala.rung}·${scala.rungTitlePt})`,
+      `§aÁrvore: §f${arbor.ptName} (${partLabel}) · §bHora: §f${activeHour.element} (${activeHour.windowLabelPt})`,
     ];
     if (tier >= 1) lines.push(`§eB·Utrum: §f${scala.displayPt} (${dist}m)`);
     if (tier >= 2) lines.push(`§eC·Quid: §f${scala.rungTitlePt} · ${scala.element}`);
@@ -125,7 +135,7 @@ export function inspectWithEpistemicLens(
       lines.push(`§eG·Quale: §f${moralCell.damageMultiplier}× moral · ${elMult}× elem.`);
     }
     if (tier >= 7) {
-      lines.push(`§eH·Quando: §f${KIRCHER_QUESTIONS[tier - 1]?.perceptionLayer ?? 'Tempo'}`);
+      lines.push(`§eH·Quando: §fHora ${activeHour.element} · ${activeHour.humorPt}`);
     }
     if (tier >= 8) {
       lines.push(
@@ -136,7 +146,7 @@ export function inspectWithEpistemicLens(
 
     const cardTitle = `${scala.displayPt} · ${scala.rung} (${scala.element})`;
     const hpPart = entity.health ? `HP ${entity.health.current}/${entity.health.max} · ` : '';
-    const cardBody = `${hpPart}${scala.rungTitlePt}\n${scala.properQualityPt}\nCounter: ${scala.recommendedCounter} (${elMult}×)`;
+    const cardBody = `${hpPart}${arbor.ptName} (${partLabel})\nHora ${activeHour.element} · ${scala.properQualityPt}\nCounter: ${scala.recommendedCounter} (${elMult}×)`;
 
     if (options?.hudQueue && prefs.hudStyle === 'json_ui' && prefs.lensFloatingCard) {
       options.hudQueue.enqueueLensCard(
@@ -176,6 +186,9 @@ export function inspectWithEpistemicLens(
       : registerInspection(store, grimoire, `b:${block.typeId}`);
     const tier = grimoire.epistemicTier;
     const scala = lookupBlockScala(block.typeId);
+    const arborRef = classifyWorldTargetToArbor(block.typeId, 'block');
+    const arbor = arborRef.arbor;
+    const partLabel = ARBOR_PART_LABELS_PT[arborRef.part];
     const cropSpec = CROP_MAX_GROWTH[block.typeId];
     const transmute =
       ALCHEMY_TRANSMUTATION_MAP[block.typeId] ??
@@ -190,6 +203,7 @@ export function inspectWithEpistemicLens(
 
     const lines: string[] = [
       `§6§lSpeculum §7${tier}/9 · ${scala.displayPt} (${scala.rung}·${scala.rungTitlePt})`,
+      `§aÁrvore: §f${arbor.ptName} (${partLabel}) · §bHora: §f${activeHour.element} (${activeHour.windowLabelPt})`,
     ];
     if (tier >= 1) lines.push(`§eB·Utrum: §f${scala.displayPt} (${dist}m)`);
     if (tier >= 2) lines.push(`§eC·Quid: §f${scala.rungTitlePt} · ${scala.element}`);
@@ -210,7 +224,7 @@ export function inspectWithEpistemicLens(
           ? `Safra ${block.growth ?? 0}/${cropSpec.max}`
           : `Uso: ${scala.recommendedCounter}`;
     const cardTitle = `${scala.displayPt} · ${scala.rung} (${scala.element})`;
-    const cardBody = `${scala.rungTitlePt} · ${dist}m\n${scala.properQualityPt}\n${hintTag}`;
+    const cardBody = `${arbor.ptName} (${partLabel}) · ${dist}m\nHora ${activeHour.element} · ${scala.properQualityPt}\n${hintTag}`;
 
     if (options?.hudQueue && prefs.hudStyle === 'json_ui' && prefs.lensFloatingCard) {
       options.hudQueue.enqueueLensCard(

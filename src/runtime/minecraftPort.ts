@@ -903,6 +903,15 @@ export class MinecraftWorldPort implements WorldActionPort {
     }
   }
 
+  getTimeOfDay(): number {
+    try {
+      return world.getTimeOfDay();
+    } catch (err) {
+      logBridgeWarning('getTimeOfDay', err);
+      return 6000;
+    }
+  }
+
   repairEquippedItem(amount: number): boolean {
     if (!this.player.isValid) return false;
     try {

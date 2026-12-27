@@ -92,6 +92,7 @@ export async function showModalForm(
 
 export function formatFigureCategory(spell: BedrockSpellSpec): string {
   if (spell.figure === 'A') return 'Figura A (Dignidade Primordial)';
+  if (spell.figure === 'T') return 'Figura T (Princípio Relativo)';
   if (spell.figure === 'III') {
     return spell.polarity === 'reverse'
       ? 'Figura III (Câmara Binária · Inversa)'

@@ -26,12 +26,26 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function buildParticleVariables(spec: BedrockSpellSpec, direction: Vec3): ParticleVariables {
+export function buildParticleVariables(
+  spec: Pick<
+    BedrockSpellSpec,
+    | 'glyphCellIndex'
+    | 'primaryRgb'
+    | 'secondaryRgb'
+    | 'radius'
+    | 'particleSpinDeg'
+    | 'particleArms'
+    | 'range'
+    | 'particleHeight'
+  > & { readonly glyphRow?: number; readonly glyphCol?: number },
+  direction: Vec3,
+): ParticleVariables {
   const dir = normalizeVector(direction);
-  const cellIndex = Math.max(0, Math.min(8, Math.floor(spec.glyphCellIndex)));
-  // 256×256 atlas arranged as 16×16 cells of 16×16 px; row 0 cols 0..8 hold B–K letter runes
-  const glyphU = Number((cellIndex / 16).toFixed(4));
-  const glyphV = 0;
+  const col = Math.max(0, Math.min(15, Math.floor(spec.glyphCol ?? spec.glyphCellIndex)));
+  const row = Math.max(0, Math.min(15, Math.floor(spec.glyphRow ?? 0)));
+  // 256×256 atlas arranged as 16×16 cells of 16×16 px
+  const glyphU = Number((col / 16).toFixed(4));
+  const glyphV = Number((row / 16).toFixed(4));
   return {
     custom_color: 1,
     r: clamp(spec.primaryRgb.r, 0, 1),

@@ -53,7 +53,7 @@ function formatSpellButtonLabel(ctx: UiSessionContext, spell: BedrockSpellSpec):
   const discoveredMark = isBitSet(ctx.grimoire.discovered, spell.ordinalIndex) ? '§a✦' : '§7·';
   const synergyMark = spell.synergyId !== null ? '§e★ ' : '';
   const suffix = spell.figure === 'III' && spell.polarity === 'reverse' ? '−' : '';
-  const title = spell.synergyTitle ?? spell.archetypeTitlePt;
+  const title = spell.synergyTitle ?? spell.ptName;
   return `${discoveredMark} ${synergyMark}§f[${spell.chamberCode}${suffix}] ${title}`;
 }
 
@@ -571,9 +571,9 @@ async function openSearchPrompt(player: Player, ctx: UiSessionContext): Promise<
     const haystack = [
       spell.chamberCode,
       spell.id,
-      spell.archetypeTitlePt,
       spell.ptName,
       spell.latinName,
+      spell.arborId,
       spell.synergyTitle ?? '',
       spell.element,
       spell.effectSummary,

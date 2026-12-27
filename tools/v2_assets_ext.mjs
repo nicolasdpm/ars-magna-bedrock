@@ -134,7 +134,7 @@ export function generateUiTextures(Canvas, mixRgb) {
  * Row 0 cols 9..15: geometric sacred symbols (orb, ring, 9-star, triangle, cross, diamond, hexagram).
  * Row 1 cols 0..7: secondary sacred glyphs (spiral, crescent, double seal, leaf, bolt, wave, crown, reticle).
  */
-export function generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon) {
+export function generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon, extendFn) {
   const atlas = new Canvas(256, 256);
   const WHITE = [255, 255, 255];
   const m = 8.0;
@@ -273,6 +273,9 @@ export function generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon) {
     g.drawGlow(m, m, 3.6, WHITE, 0.7, 1.8);
   });
 
+  if (typeof extendFn === 'function') {
+    extendFn(atlas, Canvas, regularPolygon);
+  }
   return atlas.toPngBuffer();
 }
 
