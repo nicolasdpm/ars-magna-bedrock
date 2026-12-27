@@ -4,6 +4,7 @@ import type {
   KircherAlphabetEntry,
   KircherEpizeucticon,
   KircherQuestionEntry,
+  KircherReducibleTerms,
   LullLetter,
   VirtueViceCell,
 } from './types.js';
@@ -101,6 +102,256 @@ export const KIRCHER_ALPHABET: readonly KircherAlphabetEntry[] = [
   },
 ];
 
+/**
+ * 162 Reducible Terms from Athanasius Kircher, Ars Magna Sciendi Tomo I, pp. 372–379.
+ * Eliminates tautologies ("Omne bonum est bonum") when combining principles.
+ */
+export const KIRCHER_REDUCIBLE_TERMS_162: readonly KircherReducibleTerms[] = [
+  {
+    letter: 'B',
+    kircherSymbol: 'B',
+    sourceRef: 'AMS I, p. 372',
+    natural: [
+      'Ente',
+      'Ser',
+      'Essência',
+      'Ação',
+      'Uno',
+      'Substância',
+      'Perfeição',
+      'Simplicidade',
+      'Comunhão',
+    ],
+    moral: [
+      'Aceitável',
+      'Justo',
+      'Bem-aventurado',
+      'Apetecível',
+      'Comunicativo',
+      'Digno',
+      'Difusivo',
+      'Nobre',
+      'Belo e Útil',
+    ],
+  },
+  {
+    letter: 'C',
+    kircherSymbol: 'M',
+    sourceRef: 'AMS I, p. 373',
+    natural: [
+      'Extenso',
+      'Amplo',
+      'Copioso',
+      'Essência',
+      'Imenso',
+      'Infinito',
+      'Capaz',
+      'Uno',
+      'Substância',
+    ],
+    moral: [
+      'Exuberante',
+      'Excelente',
+      'Liberal',
+      'Magnífico',
+      'Multidão',
+      'Digno',
+      'Opulento',
+      'Copioso',
+      'Sublime',
+    ],
+  },
+  {
+    letter: 'D',
+    kircherSymbol: 'D',
+    sourceRef: 'AMS I, p. 374',
+    natural: [
+      'Eterno',
+      'Eviterno',
+      'Temporal',
+      'Sucessivo',
+      'Idade',
+      'Essência',
+      'Existência',
+      'Perpétuo',
+      'Permanente',
+    ],
+    moral: [
+      'Fidelidade',
+      'Constância',
+      'Paciência',
+      'Perseverança',
+      'Esperança',
+      'Leis e Decretos',
+      'Firmeza',
+      'Tempo',
+      'Lugar',
+    ],
+  },
+  {
+    letter: 'E',
+    kircherSymbol: 'P',
+    sourceRef: 'AMS I, p. 375',
+    natural: [
+      'Forças das Coisas',
+      'Violência',
+      'Simpatia e Antipatia',
+      'Ativo',
+      'Vigor',
+      'Propriedades',
+      'Faculdades',
+      'Virtude Natural',
+      'Lei da Natureza',
+    ],
+    moral: [
+      'Autoridade',
+      'Dignidade',
+      'Domínio',
+      'Principado',
+      'Jurisdição',
+      'Riqueza',
+      'Vigor',
+      'Leis',
+      'Preceitos',
+    ],
+  },
+  {
+    letter: 'F',
+    kircherSymbol: 'S',
+    sourceRef: 'AMS I, p. 376',
+    natural: [
+      'Cognição',
+      'Inteligência',
+      'Intelectual',
+      'Racional',
+      'Ciência',
+      'Perícia',
+      'Indústria',
+      'Experiência',
+      'Artes',
+    ],
+    moral: [
+      'Perito',
+      'Ciente',
+      'Conforme à Razão',
+      'Prudência',
+      'Razão',
+      'Sagacidade',
+      'Estudo',
+      'Doutrina',
+      'Graus das Artes',
+    ],
+  },
+  {
+    letter: 'G',
+    kircherSymbol: 'Vo.',
+    sourceRef: 'AMS I, p. 377',
+    natural: [
+      'Apetite Intelectual',
+      'Apetite Racional',
+      'Apetite Natural',
+      'Apetite Sensual',
+      'Instinto',
+      'Vis Apetitiva',
+      'Regulada pelo Intelecto',
+      'Apetite do Bem',
+      'Inclinações',
+    ],
+    moral: [
+      'Amor',
+      'Desejo',
+      'Concupiscência',
+      'Liberdade',
+      'Cobiça',
+      'Dileção',
+      'Livre-Arbítrio',
+      'Benevolência',
+      'Leis',
+    ],
+  },
+  {
+    letter: 'H',
+    kircherSymbol: 'Vi.',
+    sourceRef: 'AMS I, p. 377–378',
+    natural: [
+      'Ativo',
+      'Vis Generativa',
+      'Potência',
+      'Faculdade Nativa',
+      'Eficácia',
+      'Simpatia e Antipatia',
+      'Engenho',
+      'Propriedades',
+      'Natureza',
+    ],
+    moral: [
+      'Eficaz',
+      'Robusto',
+      'Generoso',
+      'Estudioso',
+      'Intenção',
+      'Zelo',
+      'Glória',
+      'Ações Virtuosas',
+      'Veemência',
+    ],
+  },
+  {
+    letter: 'I',
+    kircherSymbol: 'Ve.',
+    sourceRef: 'AMS I, p. 378',
+    natural: [
+      'Ente',
+      'Ser',
+      'Essência',
+      'Conformidade do Intelecto',
+      'Adequação',
+      'Quididade',
+      'Propriedade',
+      'Virtudes Naturais',
+      'Proporcionado',
+    ],
+    moral: [
+      'Adequação',
+      'Conformidade',
+      'Conformação',
+      'Aprovação',
+      'Fé',
+      'Lei',
+      'Constituição',
+      'Decretos',
+      'Aprovações',
+    ],
+  },
+  {
+    letter: 'K',
+    kircherSymbol: 'G',
+    sourceRef: 'AMS I, p. 379',
+    natural: [
+      'Glória Intelectual',
+      'Glória Racional',
+      'Glória Instintiva',
+      'Beatitude',
+      'Júbilo',
+      'Honra',
+      'Majestade Natural',
+      'Beleza',
+      'Esplendor das Coisas',
+    ],
+    moral: [
+      'Júbilo',
+      'Triunfo',
+      'Honra',
+      'Dignidade',
+      'Nobreza',
+      'Louvor',
+      'Fama',
+      'Felicidade',
+      'Festivo',
+    ],
+  },
+];
+
 export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
   {
     index: 1,
@@ -108,7 +359,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'B',
     nextAbacusLetter: 'C',
     latinFormula: 'Per B iungitur ad M (C).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por C em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por C em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 2,
@@ -116,7 +367,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'M',
     nextAbacusLetter: 'D',
     latinFormula: 'Per M iungitur ad D.',
-    chainRulePt: 'Encadeie com um feitiço iniciado por D em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por D em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 3,
@@ -124,7 +375,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'D',
     nextAbacusLetter: 'E',
     latinFormula: 'Per D iungitur ad P (E).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por E em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por E em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 4,
@@ -132,7 +383,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'P',
     nextAbacusLetter: 'F',
     latinFormula: 'Per P iungitur ad S (F).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por F em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por F em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 5,
@@ -140,7 +391,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'S',
     nextAbacusLetter: 'G',
     latinFormula: 'Per S iungitur ad Vo. (G).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por G em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por G em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 6,
@@ -148,7 +399,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'Vo.',
     nextAbacusLetter: 'H',
     latinFormula: 'Per Vo. iungitur ad Vi. (H).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por H em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por H em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 7,
@@ -156,7 +407,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'Vi.',
     nextAbacusLetter: 'I',
     latinFormula: 'Per Vi. iungitur ad Ve. (I).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por I em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por I em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 8,
@@ -164,7 +415,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'Ve.',
     nextAbacusLetter: 'K',
     latinFormula: 'Per Ve. iungitur ad G (K).',
-    chainRulePt: 'Encadeie com um feitiço iniciado por K em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por K em até 8s (-35% Mana, +25% Potência).',
   },
   {
     index: 9,
@@ -172,7 +423,7 @@ export const KIRCHER_EPIZEUCTICA: readonly KircherEpizeucticon[] = [
     kircherSymbol: 'G',
     nextAbacusLetter: 'B',
     latinFormula: 'Per G iungitur ad B.',
-    chainRulePt: 'Encadeie com um feitiço iniciado por B em até 8s (-35% Foco, +25% Potência).',
+    chainRulePt: 'Encadeie com um feitiço iniciado por B em até 8s (-35% Mana, +25% Potência).',
   },
 ];
 
@@ -191,7 +442,7 @@ export const KIRCHER_QUESTIONS: readonly KircherQuestionEntry[] = [
     latin: 'Quid?',
     portuguese: 'Que é?',
     perceptionLayer: 'Essência',
-    description: 'Revela espécie, família ontológica ou natureza do bloco.',
+    description: 'Revela espécie, degrau da Escala dos Seres e elemento.',
   },
   {
     order: 3,
@@ -199,7 +450,7 @@ export const KIRCHER_QUESTIONS: readonly KircherQuestionEntry[] = [
     latin: 'De quo?',
     portuguese: 'De quê?',
     perceptionLayer: 'Matéria',
-    description: 'Expõe composição material, estados e equipamentos.',
+    description: 'Expõe qualidades próprias/apropriadas e estados do bloco.',
   },
   {
     order: 4,
@@ -259,6 +510,7 @@ export const AUTOMATION_TIERS: readonly AutomationTierSpec[] = [
     latinSource: 'Ars Brevis',
     focusCostMultiplier: 1.0,
     focusRegenPerSecond: 6.5,
+    maxMana: 100,
     quickSlotsUnlocked: 8,
     description: 'Rotação direta dos anéis de Raimundo Lúlio.',
   },
@@ -269,8 +521,9 @@ export const AUTOMATION_TIERS: readonly AutomationTierSpec[] = [
     latinSource: 'Ars Magna Sciendi, Tomo I',
     focusCostMultiplier: 0.9,
     focusRegenPerSecond: 7.5,
+    maxMana: 125,
     quickSlotsUnlocked: 8,
-    description: 'Destaca o Termo Médio e reduz o custo de Foco em 10%.',
+    description: 'Destaca o Termo Médio, reduz custo em 10% e eleva a Mana Máxima.',
   },
   {
     tier: 'abacus_kircherianus',
@@ -279,8 +532,9 @@ export const AUTOMATION_TIERS: readonly AutomationTierSpec[] = [
     latinSource: 'Ars Magna Sciendi, Cap. VI–VII',
     focusCostMultiplier: 0.8,
     focusRegenPerSecond: 8.8,
+    maxMana: 160,
     quickSlotsUnlocked: 8,
-    description: 'Colunas móveis sincronizadas: -20% custo de Foco.',
+    description: 'Colunas móveis sincronizadas: -20% custo e reserva ampliada.',
   },
   {
     tier: 'arca_combinatoria',
@@ -289,13 +543,18 @@ export const AUTOMATION_TIERS: readonly AutomationTierSpec[] = [
     latinSource: 'Ars Magna Sciendi, Tomo II',
     focusCostMultiplier: 0.7,
     focusRegenPerSecond: 10.5,
+    maxMana: 200,
     quickSlotsUnlocked: 8,
-    description: 'Automação suprema de Kircher: -30% custo de Foco e máxima fluência.',
+    description: 'Automação suprema de Kircher: -30% custo e máxima capacidade.',
   },
 ];
 
 const KIRCHER_BY_LETTER = new Map<LullLetter, KircherAlphabetEntry>(
   KIRCHER_ALPHABET.map((entry) => [entry.lullLetter, entry]),
+);
+
+const REDUCIBLE_BY_LETTER = new Map<LullLetter, KircherReducibleTerms>(
+  KIRCHER_REDUCIBLE_TERMS_162.map((entry) => [entry.letter, entry]),
 );
 
 const EPIZEUCTICON_BY_LETTER = new Map<LullLetter, KircherEpizeucticon>(
@@ -308,6 +567,27 @@ export function getKircherEntry(letter: LullLetter): KircherAlphabetEntry {
     throw new Error(`Invalid Kircher letter: ${letter}`);
   }
   return found;
+}
+
+export function getReducibleTerms(letter: LullLetter): KircherReducibleTerms {
+  const found = REDUCIBLE_BY_LETTER.get(letter);
+  if (!found) {
+    throw new Error(`Invalid reducible terms letter: ${letter}`);
+  }
+  return found;
+}
+
+export function getReducibleTermPair(
+  letter: LullLetter,
+  slotIndex: number,
+): { readonly natural: string; readonly moral: string; readonly sourceRef: string } {
+  const terms = getReducibleTerms(letter);
+  const idx = Math.abs(Math.floor(slotIndex)) % 9;
+  return {
+    natural: terms.natural[idx] ?? terms.natural[0] ?? 'Ente',
+    moral: terms.moral[idx] ?? terms.moral[0] ?? 'Digno',
+    sourceRef: terms.sourceRef,
+  };
 }
 
 export function getEpizeucticon(letter: LullLetter): KircherEpizeucticon {

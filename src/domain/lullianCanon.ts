@@ -1,7 +1,10 @@
 import {
   type AlphabetEntry,
+  type ElementQualitySpec,
+  type EvacuationSummary,
   type FigureTTriangle,
   LULL_LETTERS,
+  type LullElement,
   type LullLetter,
 } from './types.js';
 
@@ -11,29 +14,110 @@ export const HARMONIC_SCALES = {
   diatonic: [0, 2, 4, 5, 7, 9, 11] as const,
 } as const;
 
+/**
+ * Real historical interleaving of Figura T (AGU pp. 15–16, cod. M3 clm 10522 fol. 1v,
+ * Bonner p. 128, AGU §68, Kircher AMS I p. 8):
+ * B(0°)-E(40°)-H(80°)-C(120°)-F(160°)-I(200°)-D(240°)-G(280°)-K(320°).
+ */
+export const FIGURE_T_RING_ORDER: readonly LullLetter[] = [
+  'B',
+  'E',
+  'H',
+  'C',
+  'F',
+  'I',
+  'D',
+  'G',
+  'K',
+];
+
 export const FIGURE_T_TRIANGLES: readonly FigureTTriangle[] = [
   {
     id: 1,
-    code: 'BEH',
+    code: 'BCD',
+    colorName: 'Verde',
     label: 'Diferença / Concordância / Contrariedade',
     latinTerms: ['Differentia', 'Concordantia', 'Contrarietas'],
-    letters: ['B', 'E', 'H'],
+    letters: ['B', 'C', 'D'],
   },
   {
     id: 2,
-    code: 'CFI',
+    code: 'EFG',
+    colorName: 'Vermelho',
     label: 'Princípio / Meio / Fim',
     latinTerms: ['Principium', 'Medium', 'Finis'],
-    letters: ['C', 'F', 'I'],
+    letters: ['E', 'F', 'G'],
   },
   {
     id: 3,
-    code: 'DGK',
+    code: 'HIK',
+    colorName: 'Dourado',
     label: 'Maioridade / Igualdade / Minoridade',
     latinTerms: ['Maioritas', 'Aequalitas', 'Minoritas'],
-    letters: ['D', 'G', 'K'],
+    letters: ['H', 'I', 'K'],
   },
 ];
+
+export const ELEMENT_QUALITIES: Record<LullElement, ElementQualitySpec> = {
+  Ignis: {
+    element: 'Ignis',
+    properQualityPt: 'Calor (própria)',
+    appropriatedQualityPt: 'Secura (apropriada)',
+    motionPt: 'Ascendente e expansivo',
+    contraryElement: 'Aqua',
+    concordantElements: ['Aer', 'Terra'],
+    descriptionPt:
+      'Fogo: purifica, funde minérios, inflama hostis e vence a Água por Contrariedade.',
+  },
+  Aer: {
+    element: 'Aer',
+    properQualityPt: 'Umidade (própria)',
+    appropriatedQualityPt: 'Calor (apropriada)',
+    motionPt: 'Difusivo e translativo',
+    contraryElement: 'Terra',
+    concordantElements: ['Ignis', 'Aqua'],
+    descriptionPt: 'Ar: propulsão, translação de lugar, dispersão e oposição direta à Terra.',
+  },
+  Aqua: {
+    element: 'Aqua',
+    properQualityPt: 'Frio (própria)',
+    appropriatedQualityPt: 'Umidade (apropriada)',
+    motionPt: 'Convergente e nutritivo',
+    contraryElement: 'Ignis',
+    concordantElements: ['Aer', 'Terra'],
+    descriptionPt:
+      'Água: refria, atrai, congela, irriga culturas e vence o Fogo por Contrariedade.',
+  },
+  Terra: {
+    element: 'Terra',
+    properQualityPt: 'Secura (própria)',
+    appropriatedQualityPt: 'Frio (apropriada)',
+    motionPt: 'Descendente e estabilizador',
+    contraryElement: 'Aer',
+    concordantElements: ['Aqua', 'Ignis'],
+    descriptionPt: 'Terra: ancora, estagna, molda rocha/artefatos e vence o Ar por Contrariedade.',
+  },
+  Caelum: {
+    element: 'Caelum',
+    properQualityPt: 'Quinta Essência (sem contrário)',
+    appropriatedQualityPt: 'Harmonia das quatro qualidades',
+    motionPt: 'Circular e incorruptível',
+    contraryElement: null,
+    concordantElements: ['Ignis', 'Aer', 'Aqua', 'Terra'],
+    descriptionPt:
+      'Quinta Essência celeste: harmoniza todos os elementos sem sofrer Contrariedade direta.',
+  },
+};
+
+export const ELEMENT_CONTRARIETY_MULT = 1.35;
+export const ELEMENT_CONCORDANCE_MULT = 1.12;
+
+export function getElementalMultiplier(caster: LullElement, target: LullElement): number {
+  const spec = ELEMENT_QUALITIES[caster];
+  if (spec.contraryElement === target) return ELEMENT_CONTRARIETY_MULT;
+  if (spec.concordantElements.includes(target)) return ELEMENT_CONCORDANCE_MULT;
+  return 1.0;
+}
 
 export const LULL_ALPHABET: readonly AlphabetEntry[] = [
   {
@@ -57,15 +141,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Avaritia',
     principleDef: 'Aquilo em razão do qual o bom faz o bem; assim é bom ser e mau não ser.',
     element: 'Caelum',
+    correlatives: {
+      activeLatin: 'bonificativum',
+      passiveLatin: 'bonificabile',
+      actLatin: 'bonificare',
+      activePt: 'bonificador',
+      passivePt: 'bonificável',
+      actPt: 'bonificar',
+    },
     domainOp: 'sanctify_heal',
     delivery: 'trident_split',
     targetMod: 'purify_undead',
-    domainSummary: 'Cura, purificação de debuffs e dano radiante vs. mortos-vivos',
+    domainSummary: 'Cura, purificação de debuffs, exorcismo e bênção pastoral',
     deliverySummary: 'Três focos em leque (-25°, 0°, +25°)',
     targetSummary: 'Purificação sagrada contra mortos-vivos',
     primaryRgb: { r: 1.0, g: 0.82, b: 0.4 },
     secondaryRgb: { r: 1.0, g: 0.96, b: 0.75 },
-    particlePreset: 'ars_magna:lullian_wheel',
+    particlePreset: 'ars_magna:solar_sanctuary',
     soundId: 'random.orb',
     baseFocusCost: 14,
     baseCooldownTicks: 32,
@@ -95,15 +187,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Gula',
     principleDef: 'Aquilo mediante o qual a Bondade e a Duração abarcam todos os extremos do ente.',
     element: 'Aer',
+    correlatives: {
+      activeLatin: 'magnificativum',
+      passiveLatin: 'magnificabile',
+      actLatin: 'magnificare',
+      activePt: 'magnificador',
+      passivePt: 'magnificável',
+      actPt: 'magnificar',
+    },
     domainOp: 'aer_mobility',
     delivery: 'harmonic_chain',
     targetMod: 'aerial_haste',
-    domainSummary: 'Impulso aéreo, teleporte tático seguro e queda suave',
+    domainSummary: 'Blink preciso, dash celeste, levitação e queda suave',
     deliverySummary: 'Cadeia harmônica entre até 4 alvos',
     targetSummary: 'Celeridade e sustentação aérea breve',
     primaryRgb: { r: 0.45, g: 0.88, b: 1.0 },
     secondaryRgb: { r: 1.0, g: 0.76, b: 0.35 },
-    particlePreset: 'ars_magna:double_helix',
+    particlePreset: 'ars_magna:seraphic_vortex',
     soundId: 'mob.endermen.portal',
     baseFocusCost: 16,
     baseCooldownTicks: 40,
@@ -133,15 +233,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Luxuria',
     principleDef: 'Aquilo mediante o qual os princípios permanecem e perduram no tempo.',
     element: 'Terra',
+    correlatives: {
+      activeLatin: 'durativum',
+      passiveLatin: 'durabile',
+      actLatin: 'durare',
+      activePt: 'durador',
+      passivePt: 'durável',
+      actPt: 'durar',
+    },
     domainOp: 'chronos_stasis',
     delivery: 'radial_repulsor',
     targetMod: 'temporal_extend',
-    domainSummary: 'Estase/lentidão em inimigos, manipulação climática e solar',
+    domainSummary: 'Estase temporal, equilíbrio climático/solar e eco prolongado',
     deliverySummary: 'Onda radial de 360° ao redor do conjurador',
     targetSummary: 'Estende a duração dos efeitos e retarda hostis',
     primaryRgb: { r: 0.18, g: 0.77, b: 0.71 },
     secondaryRgb: { r: 0.79, g: 0.95, b: 0.94 },
-    particlePreset: 'ars_magna:epilogism_wave',
+    particlePreset: 'ars_magna:temporal_astrolabe',
     soundId: 'block.bell.hit',
     baseFocusCost: 18,
     baseCooldownTicks: 50,
@@ -171,15 +279,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Superbia',
     principleDef: 'Aquilo em razão do qual os princípios podem existir e agir com vigor.',
     element: 'Ignis',
+    correlatives: {
+      activeLatin: 'potestativum',
+      passiveLatin: 'potestabile',
+      actLatin: 'potestare',
+      activePt: 'potestativo',
+      passivePt: 'potestável',
+      actPt: 'potestar',
+    },
     domainOp: 'potestas_mining_strike',
     delivery: 'kircher_beam',
     targetMod: 'impact_stagger',
-    domainSummary: 'Dano ígneo/relâmpago, quebra controlada e auto-smelt de minérios',
+    domainSummary: 'Relâmpagos, aceleração de fornalha e mineração em veio c/ auto-smelt',
     deliverySummary: 'Feixe linear de Kircher de longo alcance',
     targetSummary: 'Impulso de impacto e ignição em inimigos',
     primaryRgb: { r: 0.93, g: 0.19, b: 0.24 },
     secondaryRgb: { r: 1.0, g: 0.56, b: 0.26 },
-    particlePreset: 'ars_magna:kircher_beam',
+    particlePreset: 'ars_magna:thunder_lance',
     soundId: 'mob.blaze.shoot',
     baseFocusCost: 17,
     baseCooldownTicks: 36,
@@ -209,15 +325,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Acedia',
     principleDef: 'A propriedade pela qual o sábio entende e transmuta as espécies.',
     element: 'Aer',
+    correlatives: {
+      activeLatin: 'intellectivum',
+      passiveLatin: 'intelligibile',
+      actLatin: 'intelligere',
+      activePt: 'intelectivo',
+      passivePt: 'inteligível',
+      actPt: 'entender',
+    },
     domainOp: 'sapientia_alchemy',
     delivery: 'refraction_field',
     targetMod: 'epistemic_scan',
-    domainSummary: 'Transmutação alquímica reversível de blocos e visão noturna',
+    domainSummary: 'Transmutação de blocos, cobre/concreto e refino de itens na mão secundária',
     deliverySummary: 'Campo refratado persistente de 3 pulsos',
-    targetSummary: 'Diagnóstico epistemológico rápido na ActionBar',
+    targetSummary: 'Diagnóstico epistemológico rápido no cartão da Lente',
     primaryRgb: { r: 0.31, g: 0.66, b: 0.87 },
     secondaryRgb: { r: 0.68, g: 0.91, b: 0.96 },
-    particlePreset: 'ars_magna:hermetic_polygon',
+    particlePreset: 'ars_magna:alchemical_prism',
     soundId: 'block.enchanting_table.use',
     baseFocusCost: 15,
     baseCooldownTicks: 38,
@@ -247,15 +371,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Invidia',
     principleDef: 'Aquilo pelo qual os princípios são desejáveis e movem ao seu fim.',
     element: 'Aqua',
+    correlatives: {
+      activeLatin: 'amativum',
+      passiveLatin: 'amabile',
+      actLatin: 'amare',
+      activePt: 'amante',
+      passivePt: 'amável',
+      actPt: 'amar',
+    },
     domainOp: 'voluntas_gravity_aqua',
     delivery: 'focal_detonation',
     targetMod: 'magnetic_pull',
-    domainSummary: 'Poço gravitacional, magnetismo de drops e controle de água/lava',
+    domainSummary: 'Domínio de fluidos/gelo, vórtice gravitacional e colheita magnética',
     deliverySummary: 'Detonação concentrada no ponto mirado',
     targetSummary: 'Atração magnética de itens e inimigos',
     primaryRgb: { r: 0.71, g: 0.1, b: 0.62 },
     secondaryRgb: { r: 0.97, g: 0.25, b: 0.56 },
-    particlePreset: 'ars_magna:epilogism_wave',
+    particlePreset: 'ars_magna:tidal_surge',
     soundId: 'beacon.activate',
     baseFocusCost: 16,
     baseCooldownTicks: 42,
@@ -285,15 +417,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Ira',
     principleDef: 'A origem da união e força operativa que amadurece e fortalece os entes.',
     element: 'Ignis',
+    correlatives: {
+      activeLatin: 'virtuificativum',
+      passiveLatin: 'virtuificabile',
+      actLatin: 'virtuificare',
+      activePt: 'virtuificador',
+      passivePt: 'virtuificável',
+      actPt: 'virtuificar',
+    },
     domainOp: 'virtus_flora_drain',
     delivery: 'amplified_dome',
     targetMod: 'vital_bloom',
-    domainSummary: 'Crescimento de plantações, florescimento e dreno vital em hostis',
+    domainSummary: 'Corte seguro de árvores c/ replantio, colheita agrária e dreno vital',
     deliverySummary: 'Domo amplificado (+35% raio)',
     targetSummary: 'Regeneração sutil e estímulo vegetal',
     primaryRgb: { r: 0.32, g: 0.72, b: 0.53 },
     secondaryRgb: { r: 0.72, g: 0.9, b: 0.78 },
-    particlePreset: 'ars_magna:lullian_wheel',
+    particlePreset: 'ars_magna:verdant_canopy',
     soundId: 'item.bone_meal.use',
     baseFocusCost: 13,
     baseCooldownTicks: 34,
@@ -323,15 +463,23 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     viceLatin: 'Mendacium',
     principleDef: 'Aquilo que é verdadeiro e claro nos elementos, desvelando o oculto.',
     element: 'Caelum',
+    correlatives: {
+      activeLatin: 'verificativum',
+      passiveLatin: 'verificabile',
+      actLatin: 'verificare',
+      activePt: 'verificador',
+      passivePt: 'verificável',
+      actPt: 'verificar',
+    },
     domainOp: 'veritas_summon_prospect',
     delivery: 'mirror_self',
     targetMod: 'terrain_focus',
-    domainSummary: 'Radar geológico de minérios, invocação temporária e escudo espelho',
+    domainSummary: 'Radar mineral preciso, invocação de sentinela e ponte/escada de blocos',
     deliverySummary: 'Manifestação simétrica centrada no conjurador',
     targetSummary: 'Amplia o alcance de leitura e ação em blocos',
     primaryRgb: { r: 0.92, g: 0.95, b: 1.0 },
     secondaryRgb: { r: 0.56, g: 0.88, b: 0.94 },
-    particlePreset: 'ars_magna:hermetic_polygon',
+    particlePreset: 'ars_magna:mineral_sonar',
     soundId: 'block.amethyst_block.chime',
     baseFocusCost: 18,
     baseCooldownTicks: 48,
@@ -355,21 +503,29 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     questionPt: 'Como / Com quê?',
     subjectPt: 'Instrumentativa',
     subjectLatin: 'Instrumentativa',
-    virtuePt: 'Compaixão',
-    virtueLatin: 'Misericordia',
+    virtuePt: 'Piedade',
+    virtueLatin: 'Pietas',
     vicePt: 'Inconstância',
     viceLatin: 'Inconstantia',
     principleDef: 'O deleite e repouso harmônico no qual todos os princípios operam com arte.',
     element: 'Terra',
+    correlatives: {
+      activeLatin: 'glorificativum',
+      passiveLatin: 'glorificabile',
+      actLatin: 'glorificare',
+      activePt: 'glorificador',
+      passivePt: 'glorificável',
+      actPt: 'glorificar',
+    },
     domainOp: 'gloria_utility_nova',
     delivery: 'precision_siphon',
     targetMod: 'artifact_construct',
-    domainSummary: 'Reparo de durabilidade, iluminação, âncora e Gloria Nova',
+    domainSummary: 'Reparo de artefatos, pulso harmônico de redstone/sinos e farol de luz',
     deliverySummary: 'Foco cirúrgico em alvo único (+40% potência)',
     targetSummary: 'Constrói luz mágica segura ou preserva equipamentos',
     primaryRgb: { r: 0.96, g: 0.83, b: 0.37 },
     secondaryRgb: { r: 0.98, g: 0.94, b: 0.79 },
-    particlePreset: 'ars_magna:glyph_sigil_burst',
+    particlePreset: 'ars_magna:gloria_crown',
     soundId: 'random.levelup',
     baseFocusCost: 19,
     baseCooldownTicks: 46,
@@ -379,6 +535,354 @@ export const LULL_ALPHABET: readonly AlphabetEntry[] = [
     baseDurationTicks: 150,
   },
 ];
+
+/**
+ * 36 authentic Evacuation summaries of the Third Figure (Ars Generalis Ultima, Pars V).
+ */
+export const EVACUATION_SUMMARIES_36: Record<string, EvacuationSummary> = {
+  BC: {
+    chamberCode: 'BC',
+    chapter: 1,
+    paragraphRange: '§§59–67',
+    formulaPt: 'A bondade é grande, diferente e concordante.',
+    middleTermPt: 'O que é magnificado pela grandeza é grande; a bondade o é.',
+    rulingQuestionPt: 'Utrum? / Quid?',
+    summaryPt:
+      'Une os correlativos essenciais da bondade com grandeza, distinguindo bonificador, bonificável e bonificar.',
+  },
+  BD: {
+    chamberCode: 'BD',
+    chapter: 2,
+    paragraphRange: '§§68–70',
+    formulaPt: 'A bondade é durável, diferente e contrária.',
+    middleTermPt: 'A bondade substancial persevera enquanto a contrariedade reside nos acidentes.',
+    rulingQuestionPt: 'De quo?',
+    summaryPt:
+      'Mostra que o bem primordial perdura por si e disciplina os hábitos contrários dos elementados.',
+  },
+  BE: {
+    chamberCode: 'BE',
+    chapter: 3,
+    paragraphRange: '§§71–72',
+    formulaPt: 'A bondade é poderosa e iniciante.',
+    middleTermPt: 'Sem poder a bondade não poderia existir nem agir como causa formal.',
+    rulingQuestionPt: 'Quare?',
+    summaryPt:
+      'Estabelece a bondade como princípio eficiente que habilita os entes a agir com bons hábitos.',
+  },
+  BF: {
+    chamberCode: 'BF',
+    chapter: 4,
+    paragraphRange: '§§73–75',
+    formulaPt: 'A bondade é cognoscível e possui meio.',
+    middleTermPt: 'O bonificar atua como meio contínuo entre o bonificador e o bonificável.',
+    rulingQuestionPt: 'Quantum?',
+    summaryPt:
+      'Fundamenta a quantidade contínua da essência boa e a quantidade discreta de suas relações.',
+  },
+  BG: {
+    chamberCode: 'BG',
+    chapter: 5,
+    paragraphRange: '§§76–77',
+    formulaPt: 'A bondade é amável e ordenada a um fim.',
+    middleTermPt: 'A ausência de fim recairia em privação, impossível à bondade plena.',
+    rulingQuestionPt: 'Quale?',
+    summaryPt:
+      'Ordena a bondade substancial e moral ao fim supremo e às paixões próprias do apetite.',
+  },
+  BH: {
+    chamberCode: 'BH',
+    chapter: 6,
+    paragraphRange: '§§78–79',
+    formulaPt: 'A bondade é virtuosa e maior.',
+    middleTermPt: 'Há bondade maior na substância e na caridade posta em prática.',
+    rulingQuestionPt: 'Quando?',
+    summaryPt:
+      'Declara quando a bondade é naturalmente e moralmente virtuosa em graus de maioridade.',
+  },
+  BI: {
+    chamberCode: 'BI',
+    chapter: 7,
+    paragraphRange: '§§80–81',
+    formulaPt: 'A bondade é verdadeira e igual.',
+    middleTermPt: 'A verdade verifica a igualdade dos correlativos em cada grau da escala.',
+    rulingQuestionPt: 'Ubi?',
+    summaryPt:
+      'Posiciona a bondade verdadeira em si mesma e nos concretos da escala sensual e substancial.',
+  },
+  BK: {
+    chamberCode: 'BK',
+    chapter: 8,
+    paragraphRange: '§§82–84',
+    formulaPt: 'A bondade é gloriosa e sujeita a menoridade nos graus inferiores.',
+    middleTermPt: 'Há menos bondade na pedra que na planta, e menos no acidente que na substância.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt:
+      'Esclarece o modo glorioso pelo qual a bondade evita confusão e opera nos graus do ser.',
+  },
+  CD: {
+    chamberCode: 'CD',
+    chapter: 9,
+    paragraphRange: '§§85–87',
+    formulaPt: 'A grandeza é eterna e concordante.',
+    middleTermPt: 'Correlativos infinitos excluem corrupção e sujeição acidental.',
+    rulingQuestionPt: 'De quo?',
+    summaryPt:
+      'Distingue a grande concordância substancial da grande contrariedade que corrompe elementados.',
+  },
+  CE: {
+    chamberCode: 'CE',
+    chapter: 10,
+    paragraphRange: '§§88–89',
+    formulaPt: 'O poder é grande e princípio.',
+    middleTermPt: 'Grandeza e poder convertem-se no magnificador e potestativo.',
+    rulingQuestionPt: 'Quare?',
+    summaryPt:
+      'Demonstra como o grande poder habilita outros entes e atua sobre sujeitos apropriados.',
+  },
+  CF: {
+    chamberCode: 'CF',
+    chapter: 11,
+    paragraphRange: '§§90–92',
+    formulaPt: 'O intelecto é grande e medeia.',
+    middleTermPt:
+      'Sem meio, a grandeza intelectual seria ociosa; sem grandeza, não haveria ciência.',
+    rulingQuestionPt: 'Quantum?',
+    summaryPt: 'Mostra o intelecto subindo e descendo passo a passo pela escala do meio cognitivo.',
+  },
+  CG: {
+    chamberCode: 'CG',
+    chapter: 12,
+    paragraphRange: '§§93–94',
+    formulaPt: 'A vontade é grande e consuma-se em grande fim.',
+    middleTermPt: 'O amante está formalmente no amado mediante o amar.',
+    rulingQuestionPt: 'Quale?',
+    summaryPt: 'Apresenta o grande fim como consumador no qual os desejos apropriados repousam.',
+  },
+  CH: {
+    chamberCode: 'CH',
+    chapter: 13,
+    paragraphRange: '§§95–97',
+    formulaPt: 'A grandeza é virtuosa e maior.',
+    middleTermPt: 'Afastada da pequenez e da corrupção, rege virtudes no tempo.',
+    rulingQuestionPt: 'Quando?',
+    summaryPt:
+      'Declara a virtude maior como substância que domina os acidentes antes e dentro do tempo.',
+  },
+  CI: {
+    chamberCode: 'CI',
+    chapter: 14,
+    paragraphRange: '§§98–101',
+    formulaPt: 'A grandeza é verdadeira e igual.',
+    middleTermPt: 'A igualdade subsiste separada da maioridade e da menoridade no espaço.',
+    rulingQuestionPt: 'Ubi?',
+    summaryPt:
+      'Situa a verdadeira magnitude no espaço e fora dele, com ação sobre todo sujeito novo.',
+  },
+  CK: {
+    chamberCode: 'CK',
+    chapter: 15,
+    paragraphRange: '§§102–106',
+    formulaPt: 'A grandeza é gloriosa e distancia-se da menoridade.',
+    middleTermPt: 'A menoridade pertence propriamente ao acidente, vizinho do não-ser.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt:
+      'Explica como a causa primeira e as causas secundas glorificam com identidade de essência.',
+  },
+  DE: {
+    chamberCode: 'DE',
+    chapter: 16,
+    paragraphRange: '§§107–109',
+    formulaPt: 'A duração é poderosa e princípio.',
+    middleTermPt: 'Os correlativos do durar mesclam-se aos do potestar nos compostos.',
+    rulingQuestionPt: 'De quo? / Quare?',
+    summaryPt:
+      'Sustenta a permanência dos poderes compostos e das relações contrárias habituadas neles.',
+  },
+  DF: {
+    chamberCode: 'DF',
+    chapter: 17,
+    paragraphRange: '§§110–111',
+    formulaPt: 'A duração é cognoscível e medida.',
+    middleTermPt: 'Dura o meio tanto quanto existe entre o durador e o durado.',
+    rulingQuestionPt: 'Quantum?',
+    summaryPt: 'Quantifica a duração da contrariedade e da mediação contínua nos sujeitos.',
+  },
+  DG: {
+    chamberCode: 'DG',
+    chapter: 18,
+    paragraphRange: '§§112–113',
+    formulaPt: 'A duração é amável e repousa no fim.',
+    middleTermPt: 'O consumador perdura até onde o apetite não encontra outro repouso.',
+    rulingQuestionPt: 'Quale?',
+    summaryPt: 'Distingue paixões próprias e apropriadas das durações contrárias e finais.',
+  },
+  DH: {
+    chamberCode: 'DH',
+    chapter: 19,
+    paragraphRange: '§§114–115',
+    formulaPt: 'A duração é virtuosa e maior.',
+    middleTermPt: 'A maioridade dura sempre que as potências exercem seus atos.',
+    rulingQuestionPt: 'Quando?',
+    summaryPt: 'Conecta duração à geração e corrupção e ao aumento virtuoso nos entes.',
+  },
+  DI: {
+    chamberCode: 'DI',
+    chapter: 20,
+    paragraphRange: '§§116–117',
+    formulaPt: 'A duração é verdadeira e igual.',
+    middleTermPt: 'O igualador e o durador coexistem na modalidade e instrumentalidade.',
+    rulingQuestionPt: 'Ubi?',
+    summaryPt: 'Localiza a duração da contrariedade nos sujeitos compostos e na disputa dialética.',
+  },
+  DK: {
+    chamberCode: 'DK',
+    chapter: 21,
+    paragraphRange: '§§118–119',
+    formulaPt: 'A duração é glorificável; a menoridade divide.',
+    middleTermPt: 'Ativo, passivo e neutro cooperam no durar e no glorificar.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt:
+      'Explica a transição entre duração gloriosa, oposição de qualidades e divisão/corrupção.',
+  },
+  EF: {
+    chamberCode: 'EF',
+    chapter: 22,
+    paragraphRange: '§120',
+    formulaPt: 'O poder é cognoscível e mediado.',
+    middleTermPt: 'O poder entra em um meio para que o potestar proceda entre agente e paciente.',
+    rulingQuestionPt: 'Quare? / Quantum?',
+    summaryPt: 'Proporciona a ciência à força operativa e mede o quanto o princípio entra no meio.',
+  },
+  EG: {
+    chamberCode: 'EG',
+    chapter: 23,
+    paragraphRange: '§§121–122',
+    formulaPt: 'O poder é amável e repousa em fim.',
+    middleTermPt: 'Três espécies de fim: perfetivo, terminativo e privativo.',
+    rulingQuestionPt: 'Quale?',
+    summaryPt: 'Separa qualidades próprias (potestabilidade) e apropriadas (amabilidade) do poder.',
+  },
+  EH: {
+    chamberCode: 'EH',
+    chapter: 24,
+    paragraphRange: '§§123–124',
+    formulaPt: 'O poder é virtuoso e maior.',
+    middleTermPt: 'Criado no tempo, o poder torna-se maior quando seus efeitos o são.',
+    rulingQuestionPt: 'Quando?',
+    summaryPt: 'Vincula primordialidade do princípio ao tempo em que o poder executa atos maiores.',
+  },
+  EI: {
+    chamberCode: 'EI',
+    chapter: 25,
+    paragraphRange: '§§125–126',
+    formulaPt: 'O poder é verdadeiro e igual.',
+    middleTermPt: 'A verdade reveste o poder e distribui-o igualmente nos correlativos.',
+    rulingQuestionPt: 'Ubi?',
+    summaryPt:
+      'Assegura que a potência verdadeira reside nos correlativos revestidos de igualdade.',
+  },
+  EK: {
+    chamberCode: 'EK',
+    chapter: 26,
+    paragraphRange: '§§127–129',
+    formulaPt: 'O poder é glorioso; a menoridade causa divisão.',
+    middleTermPt: 'A menoridade inicia com divisão, diminuição e corrupção controlada.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt:
+      'Distingue o modo glorioso de iniciar entes peregrinos do modo redutor da menoridade.',
+  },
+  FG: {
+    chamberCode: 'FG',
+    chapter: 27,
+    paragraphRange: '§§130–131',
+    formulaPt: 'A sabedoria é amável e o fim é repouso da ciência.',
+    middleTermPt: 'O intelecto e a vontade possuem correlativos iguais em medida.',
+    rulingQuestionPt: 'Quantum? / Quale?',
+    summaryPt: 'Descreve como espécies peregrinas são acolhidas na inteligibilidade inata.',
+  },
+  FH: {
+    chamberCode: 'FH',
+    chapter: 28,
+    paragraphRange: '§§132–133',
+    formulaPt: 'O intelecto é virtuoso e maior.',
+    middleTermPt: 'O intelecto cresce quando atinge o ato essencial da virtude.',
+    rulingQuestionPt: 'Quantum? / Quando?',
+    summaryPt: 'Converte virtude natural e moral em medida do entendimento maior.',
+  },
+  FI: {
+    chamberCode: 'FI',
+    chapter: 29,
+    paragraphRange: '§134',
+    formulaPt: 'O intelecto é verdadeiro e igual.',
+    middleTermPt: 'A verdade reside entre o cognoscente e o conhecer em seus objetos.',
+    rulingQuestionPt: 'Quantum? / Ubi?',
+    summaryPt: 'Garante igualdade entre o ato de entender e a verdade habitada nos objetos.',
+  },
+  FK: {
+    chamberCode: 'FK',
+    chapter: 30,
+    paragraphRange: '§§135–137',
+    formulaPt: 'O intelecto é glorioso; a ignorância o diminui.',
+    middleTermPt: 'O crer sem prova e a ociosidade reduzem o entendimento.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt: 'Articula sensitiva e imaginativa no ato de entender e alerta contra a acídia.',
+  },
+  GH: {
+    chamberCode: 'GH',
+    chapter: 31,
+    paragraphRange: '§§138–139',
+    formulaPt: 'A vontade é virtuosa e maior.',
+    middleTermPt: 'O fim apropriado serve de instrumento ao fim supremo amado.',
+    rulingQuestionPt: 'Quale? / Quando?',
+    summaryPt: 'Eleva o desejo pela união com a virtude maior e o amor ordenado.',
+  },
+  GI: {
+    chamberCode: 'GI',
+    chapter: 32,
+    paragraphRange: '§§140–141',
+    formulaPt: 'A vontade é verdadeira e igual.',
+    middleTermPt: 'A verdade é amada na amabilidade inata da vontade.',
+    rulingQuestionPt: 'Quale? / Ubi?',
+    summaryPt: 'Alinha o querer a um fim verdadeiro e perfeito, sem desvio nem falsidade.',
+  },
+  GK: {
+    chamberCode: 'GK',
+    chapter: 33,
+    paragraphRange: '§§142–144',
+    formulaPt: 'A vontade é gloriosa; o querer menor a reduz.',
+    middleTermPt: 'O desejante acolhe desejáveis peregrinos em sua desejabilidade inata.',
+    rulingQuestionPt: 'Quomodo? / Cum quo?',
+    summaryPt: 'Supera a menoridade voltando o querer ao maior bem verdadeiro e glorioso.',
+  },
+  HI: {
+    chamberCode: 'HI',
+    chapter: 34,
+    paragraphRange: '§§145–146',
+    formulaPt: 'A virtude é verdadeira e igual.',
+    middleTermPt: 'É igual quando move conjuntamente entender, recordar e amar.',
+    rulingQuestionPt: 'Quando? / Ubi?',
+    summaryPt: 'Equilibra as três potências da alma na substância e no acidente virtuoso.',
+  },
+  HK: {
+    chamberCode: 'HK',
+    chapter: 35,
+    paragraphRange: '§§147–149',
+    formulaPt: 'A virtude é gloriosa por atos maiores.',
+    middleTermPt: 'A glória cresce com atos maiores e decresce com atos menores.',
+    rulingQuestionPt: 'Quando? / Quomodo?',
+    summaryPt: 'Harmoniza grandeza e minoridade operativa através do glorificar virtuoso.',
+  },
+  IK: {
+    chamberCode: 'IK',
+    chapter: 36,
+    paragraphRange: '§§150–152',
+    formulaPt: 'A verdade é gloriosa; o acidente a diminui.',
+    middleTermPt: 'A verdade é maior na substância e menor nos acidentes.',
+    rulingQuestionPt: 'Ubi? / Quomodo?',
+    summaryPt: 'Coroa a Terceira Figura mostrando o repouso da verdade e da minoridade na glória.',
+  },
+};
 
 const ALPHABET_BY_LETTER = new Map<LullLetter, AlphabetEntry>(
   LULL_ALPHABET.map((entry) => [entry.letter, entry]),
@@ -400,6 +904,15 @@ export function getLetterIndex(letter: LullLetter): number {
   return getAlphabetEntry(letter).index;
 }
 
+export function getFigureTTriangleOfLetter(letter: LullLetter): FigureTTriangle {
+  for (const triangle of FIGURE_T_TRIANGLES) {
+    if (triangle.letters.includes(letter)) {
+      return triangle;
+    }
+  }
+  return FIGURE_T_TRIANGLES[0] as FigureTTriangle;
+}
+
 export function getSharedFigureTTriangle(a: LullLetter, b: LullLetter): FigureTTriangle | null {
   for (const triangle of FIGURE_T_TRIANGLES) {
     if (triangle.letters.includes(a) && triangle.letters.includes(b)) {
@@ -407,4 +920,25 @@ export function getSharedFigureTTriangle(a: LullLetter, b: LullLetter): FigureTT
     }
   }
   return null;
+}
+
+export function getEvacuationSummary(a: LullLetter, b: LullLetter): EvacuationSummary {
+  if (a === b) {
+    const entry = getAlphabetEntry(a);
+    return {
+      chamberCode: `${a}${b}`,
+      chapter: 0,
+      paragraphRange: 'Duplicatio',
+      formulaPt: `${entry.principlePt} em si mesma (${entry.correlatives.actPt}).`,
+      middleTermPt: `A equiparância reitera ${entry.correlatives.activePt}, ${entry.correlatives.passivePt} e ${entry.correlatives.actPt}.`,
+      rulingQuestionPt: entry.questionPt,
+      summaryPt: `Evacuação por identidade (Kircher AMS I p. 379): evita tautologia empregando os correlativos e termos redutíveis de ${entry.principlePt}.`,
+    };
+  }
+  const idxA = getLetterIndex(a);
+  const idxB = getLetterIndex(b);
+  const key = idxA < idxB ? `${a}${b}` : `${b}${a}`;
+  const found = EVACUATION_SUMMARIES_36[key];
+  if (found) return found;
+  return EVACUATION_SUMMARIES_36.BC as EvacuationSummary;
 }

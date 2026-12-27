@@ -9,8 +9,7 @@ import {
   system,
   world,
 } from '@minecraft/server';
-import type { BedrockSpellSpec } from './domain/types.js';
-import { TOTAL_SPELL_COUNT } from './domain/types.js';
+import type { BedrockSpellSpec, PlayerHudPrefs, WorldConfig } from './domain/types.js';
 import {
   getDefaultSpell,
   getSpellById,
@@ -18,30 +17,45 @@ import {
 } from './engine/combinatorialEngine.js';
 import {
   createPlayerArcaneState,
-  MAX_FOCUS,
+  getMaxFocus,
+  markPlayerDamaged,
   type PlayerArcaneState,
   pruneExpiredCooldowns,
   regenerateFocus,
 } from './engine/focusSystem.js';
 import {
+  DEFAULT_WORLD_CONFIG,
+  getEffectiveDifficultyModifiers,
+  sanitizeHudPrefs,
+  sanitizeWorldConfig,
+} from './engine/worldConfig.js';
+import {
   assignQuickSlot,
   countDiscovered,
   type GrimoireState,
   loadGrimoireState,
+  loadPlayerHudPrefs,
+  loadWorldConfig,
   STORAGE_KEYS,
   saveActiveSpellId,
+  savePlayerHudPrefs,
+  saveWorldConfig,
   toggleFavoriteSpell,
 } from './persistence/grimoireStorage.js';
 import { inspectWithEpistemicLens } from './runtime/epistemicLens.js';
+import { PlayerHudQueue, shouldShowManaBar } from './runtime/hudBridge.js';
 import {
   createPlayerPropertyStore,
+  createWorldPropertyStore,
   MinecraftWorldPort,
   WorldRuntimeScheduler,
 } from './runtime/minecraftPort.js';
 import { executeSpell } from './runtime/spellExecutor.js';
 import { openAstrolabeMenu, openSpellPreview } from './ui/astrolabeMenu.js';
+import { openConfigMenu } from './ui/configMenu.js';
 import { openGrimoireMenu } from './ui/grimoireMenu.js';
 import { openQuickCastMenu } from './ui/quickCastMenu.js';
+import { openEntityScholasticStudyMenu } from './ui/scholasticStudyMenu.js';
 import type { UiSessionContext } from './ui/uiCallbacks.js';
 
 const ITEM_IDS = {
@@ -50,20 +64,24 @@ const ITEM_IDS = {
   wand: 'ars_magna:focus_wand',
   lens: 'ars_magna:epistemic_lens',
   crystal: 'ars_magna:quintessence_crystal',
+  regula: 'ars_magna:regula_artis',
 } as const;
 
 const ARS_ITEM_SET: ReadonlySet<string> = new Set(Object.values(ITEM_IDS));
-const LOOP_INTERVAL_TICKS = 10; // 2 Hz budget-safe loop (never 1 tick!)
+const LOOP_INTERVAL_TICKS = 10; // Single 2 Hz budget-safe loop (never 1 tick!)
 const ACTIONBAR_CAST_GRACE_TICKS = 35;
 
 interface PlayerSession {
   readonly arcane: PlayerArcaneState;
   readonly grimoire: GrimoireState;
+  readonly hudQueue: PlayerHudQueue;
+  hudPrefs: PlayerHudPrefs;
   lastActionBarFeedbackTick: number;
 }
 
 const sessions = new Map<string, PlayerSession>();
 const scheduler = new WorldRuntimeScheduler();
+let cachedWorldConfig: WorldConfig = DEFAULT_WORLD_CONFIG;
 let loopHandle: number | null = null;
 
 function getOrCreateSession(player: Player): PlayerSession {
@@ -73,6 +91,8 @@ function getOrCreateSession(player: Player): PlayerSession {
   const created: PlayerSession = {
     arcane: createPlayerArcaneState(),
     grimoire: loadGrimoireState(store),
+    hudQueue: new PlayerHudQueue(),
+    hudPrefs: loadPlayerHudPrefs(store),
     lastActionBarFeedbackTick: -100,
   };
   sessions.set(player.id, created);
@@ -83,17 +103,44 @@ function getActiveSpell(session: PlayerSession): BedrockSpellSpec {
   return getSpellById(session.grimoire.activeSpellId) ?? getDefaultSpell();
 }
 
+function flushHudNow(player: Player, session: PlayerSession): void {
+  if (!player.isValid) return;
+  const discoveredCount = countDiscovered(session.grimoire.discovered);
+  const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
+  const port = new MinecraftWorldPort(player, scheduler);
+  session.hudQueue.tick(
+    system.currentTick,
+    session.hudPrefs,
+    port,
+    `§bMana ${Math.floor(session.arcane.focus)}/${maxMana} §7| [${getActiveSpell(session).chamberCode}]`,
+  );
+}
+
 function createUiContext(player: Player, session: PlayerSession): UiSessionContext {
   const store = createPlayerPropertyStore(player);
+  const worldStore = createWorldPropertyStore();
+  const port = new MinecraftWorldPort(player, scheduler);
+  const discoveredCount = countDiscovered(session.grimoire.discovered);
+  const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
+
   return {
     grimoire: session.grimoire,
     currentFocus: session.arcane.focus,
+    maxMana,
+    worldConfig: cachedWorldConfig,
+    hudPrefs: session.hudPrefs,
+    isOperator: port.isOperator(),
     onCastSpell(spell: BedrockSpellSpec): void {
       if (!player.isValid) return;
-      const port = new MinecraftWorldPort(player, scheduler);
-      const res = executeSpell(spell, session.arcane, session.grimoire, store, port);
+      const castPort = new MinecraftWorldPort(player, scheduler);
+      const res = executeSpell(spell, session.arcane, session.grimoire, store, castPort, {
+        config: cachedWorldConfig,
+        hudPrefs: session.hudPrefs,
+        hudQueue: session.hudQueue,
+      });
       if (res.castOk || res.reason !== 'ok') {
         session.lastActionBarFeedbackTick = system.currentTick;
+        flushHudNow(player, session);
       }
     },
     onEquipSpell(spell: BedrockSpellSpec): void {
@@ -101,7 +148,9 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
       session.grimoire.activeSpellId = spell.id;
       saveActiveSpellId(store, spell.id);
       session.lastActionBarFeedbackTick = system.currentTick;
-      player.onScreenDisplay.setActionBar(`§6Equipado: §f[${spell.chamberCode}] ${spell.ptName}`);
+      player.onScreenDisplay.setActionBar(
+        `§6Equipado: §f[${spell.chamberCode}] ${spell.archetypeTitlePt}`,
+      );
       try {
         player.playSound('random.orb', { pitch: spell.soundPitch, volume: 0.65 });
       } catch (err) {
@@ -116,9 +165,12 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
     },
     onTeleportAnchor(): void {
       if (!player.isValid || !session.grimoire.anchor) return;
-      const port = new MinecraftWorldPort(player, scheduler);
+      const tpPort = new MinecraftWorldPort(player, scheduler);
       const anchor = session.grimoire.anchor;
-      const ok = port.teleportPlayer({ x: anchor.x, y: anchor.y, z: anchor.z }, anchor.dimensionId);
+      const ok = tpPort.teleportPlayer(
+        { x: anchor.x, y: anchor.y, z: anchor.z },
+        anchor.dimensionId,
+      );
       session.lastActionBarFeedbackTick = system.currentTick;
       player.onScreenDisplay.setActionBar(
         ok
@@ -132,6 +184,26 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
         });
       } catch (err) {
         console.warn('[ArsMagna] Failed to play anchor sound:', err);
+      }
+    },
+    onSaveWorldConfig(next: WorldConfig): void {
+      if (!port.isOperator()) return;
+      const sanitized = sanitizeWorldConfig(next);
+      cachedWorldConfig = sanitized;
+      saveWorldConfig(worldStore, sanitized);
+    },
+    onSaveHudPrefs(next: PlayerHudPrefs): void {
+      const prevStyle = session.hudPrefs.hudStyle;
+      const sanitized = sanitizeHudPrefs(next);
+      session.hudPrefs = sanitized;
+      savePlayerHudPrefs(store, sanitized);
+      if (prevStyle === 'json_ui' && sanitized.hudStyle === 'actionbar_fallback') {
+        session.hudQueue.queueClearAll();
+      } else if (!sanitized.lensFloatingCard) {
+        session.hudQueue.clearLensCard(true, system.currentTick);
+      }
+      if (session.hudQueue.hasPending()) {
+        flushHudNow(player, session);
       }
     },
   };
@@ -154,25 +226,22 @@ function grantStarterKitOnce(player: Player): void {
       new ItemStack(ITEM_IDS.codex, 1),
       new ItemStack(ITEM_IDS.wand, 1),
       new ItemStack(ITEM_IDS.lens, 1),
+      new ItemStack(ITEM_IDS.regula, 1),
       new ItemStack(ITEM_IDS.crystal, 4),
     ];
-    let deliveredAll = true;
+    player.setDynamicProperty(STORAGE_KEYS.starterKitGiven, true);
     for (const item of starterItems) {
       const remainder = container.addItem(item);
       if (remainder !== undefined) {
         try {
           player.dimension.spawnItem(remainder, player.location);
         } catch (dropErr) {
-          deliveredAll = false;
           console.warn('[ArsMagna] Failed to drop overflow starter item:', dropErr);
         }
       }
     }
-    if (deliveredAll) {
-      player.setDynamicProperty(STORAGE_KEYS.starterKitGiven, true);
-    }
     player.sendMessage(
-      '§6[Ars Magna] §eBem-vindo, erudito! Você recebeu o §fAstrolábio Lulliano§e, o §fCódice de Kircher§e, o §fCajado Hermético§e e o §fEspelho Diáfano§e. Use o Astrolábio para alinhar qualquer um dos §b810 feitiços§e.',
+      '§6[Ars Magna v2.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -181,8 +250,10 @@ function grantStarterKitOnce(player: Player): void {
 
 function consumeQuintessenceCrystal(player: Player, session: PlayerSession): void {
   if (!player.isValid) return;
-  if (session.arcane.focus >= MAX_FOCUS) {
-    player.onScreenDisplay.setActionBar('§eContemplatio já está plena (100/100).');
+  const discoveredCount = countDiscovered(session.grimoire.discovered);
+  const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
+  if (session.arcane.focus >= maxMana) {
+    player.onScreenDisplay.setActionBar('§eReserva de Mana já está plena.');
     return;
   }
   const eq = player.getComponent(EntityComponentTypes.Equippable) as
@@ -191,7 +262,8 @@ function consumeQuintessenceCrystal(player: Player, session: PlayerSession): voi
   const mainhand = eq?.getEquipment(EquipmentSlot.Mainhand);
   if (!eq || !mainhand || mainhand.typeId !== ITEM_IDS.crystal) return;
 
-  session.arcane.focus = Math.min(MAX_FOCUS, session.arcane.focus + 45);
+  const restoreAmt = getEffectiveDifficultyModifiers(cachedWorldConfig).crystalRestore;
+  session.arcane.focus = Math.min(maxMana, session.arcane.focus + restoreAmt);
   session.lastActionBarFeedbackTick = system.currentTick;
   if (player.getGameMode() !== GameMode.Creative) {
     if (mainhand.amount > 1) {
@@ -201,9 +273,13 @@ function consumeQuintessenceCrystal(player: Player, session: PlayerSession): voi
       eq.setEquipment(EquipmentSlot.Mainhand, undefined);
     }
   }
-  player.onScreenDisplay.setActionBar(
-    `§b✦ Quintessentia absorvida! §fFoco: ${Math.floor(session.arcane.focus)}/${MAX_FOCUS}`,
+  session.hudQueue.enqueueMana(
+    session.arcane.focus,
+    maxMana,
+    shouldShowManaBar(session.hudPrefs.manaBarVisibility, true, session.arcane.focus, maxMana),
   );
+  flushHudNow(player, session);
+  player.onScreenDisplay.setActionBar(`§b✦ Quintessentia absorvida (+${restoreAmt} Mana)`);
   try {
     player.playSound('block.amethyst_block.chime', { pitch: 1.35, volume: 0.85 });
   } catch (err) {
@@ -233,36 +309,67 @@ function startPeriodicLoop(): void {
       if (!player.isValid) continue;
       const session = getOrCreateSession(player);
       const discoveredCount = countDiscovered(session.grimoire.discovered);
-      regenerateFocus(session.arcane, discoveredCount, LOOP_INTERVAL_TICKS);
+      const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
+
+      regenerateFocus(session.arcane, discoveredCount, LOOP_INTERVAL_TICKS, cachedWorldConfig, {
+        isSneaking: player.isSneaking,
+        currentTick: nowTick,
+      });
       pruneExpiredCooldowns(session.arcane, nowTick);
 
-      if (nowTick - session.lastActionBarFeedbackTick < ACTIONBAR_CAST_GRACE_TICKS) {
-        continue;
-      }
       const heldId = getHeldItemTypeId(player);
-      if (heldId === null || !ARS_ITEM_SET.has(heldId)) continue;
+      const holdingArtifact = heldId !== null && ARS_ITEM_SET.has(heldId);
+      const port = new MinecraftWorldPort(player, scheduler);
 
-      const active = getActiveSpell(session);
-      const synergyMark = active.synergyId !== null ? '§6★' : '§7';
-      const hint =
-        heldId === ITEM_IDS.wand
-          ? 'Agachar: Atalhos'
-          : heldId === ITEM_IDS.astrolabe
-            ? 'Agachar: Evacuação'
-            : heldId === ITEM_IDS.codex
-              ? 'Agachar: Ficha'
-              : heldId === ITEM_IDS.lens
-                ? 'Inspecionar 18m'
-                : '+45 Foco';
-      player.onScreenDisplay.setActionBar(
-        `${synergyMark}[${active.chamberCode}] §fFoco §b${Math.floor(session.arcane.focus)}/${MAX_FOCUS} §7| ${discoveredCount}/${TOTAL_SPELL_COUNT} | ${hint}`,
-      );
+      if (session.hudPrefs.hudStyle === 'json_ui') {
+        const showBar = shouldShowManaBar(
+          session.hudPrefs.manaBarVisibility,
+          holdingArtifact,
+          session.arcane.focus,
+          maxMana,
+        );
+        session.hudQueue.enqueueMana(session.arcane.focus, maxMana, showBar);
+
+        const active = getActiveSpell(session);
+        if (heldId !== ITEM_IDS.lens) {
+          session.hudQueue.clearLensCard(true, nowTick);
+        } else if (session.hudPrefs.lensFloatingCard && session.hudPrefs.lensContinuousMode) {
+          const store = createPlayerPropertyStore(player);
+          inspectWithEpistemicLens(session.grimoire, store, port, active, {
+            hudPrefs: session.hudPrefs,
+            hudQueue: session.hudQueue,
+            silent: true,
+            ttlTicks: 30,
+          });
+        }
+
+        if (
+          holdingArtifact &&
+          session.hudPrefs.showActiveSpellBadge &&
+          nowTick - session.lastActionBarFeedbackTick >= ACTIONBAR_CAST_GRACE_TICKS
+        ) {
+          player.onScreenDisplay.setActionBar(
+            `§7[${active.chamberCode}] §f${active.archetypeTitlePt}`,
+          );
+        }
+
+        session.hudQueue.tick(nowTick, session.hudPrefs, port);
+      } else if (
+        holdingArtifact &&
+        nowTick - session.lastActionBarFeedbackTick >= ACTIONBAR_CAST_GRACE_TICKS
+      ) {
+        const active = getActiveSpell(session);
+        player.onScreenDisplay.setActionBar(
+          `§f[${active.chamberCode}] §bMana ${Math.floor(session.arcane.focus)}/${maxMana} §7| ${active.archetypeTitlePt}`,
+        );
+      }
     }
   }, LOOP_INTERVAL_TICKS);
 }
 
-// Register subscriptions safely (EarlyExecution compliant — zero world mutations at top-level!)
+// EarlyExecution-safe event subscriptions (zero world mutations at top-level!)
 world.afterEvents.worldLoad.subscribe(() => {
+  cachedWorldConfig = loadWorldConfig(createWorldPropertyStore());
   startPeriodicLoop();
 });
 
@@ -276,6 +383,14 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
   sessions.delete(playerId);
+});
+
+world.afterEvents.entityHurt.subscribe(({ hurtEntity }) => {
+  if (hurtEntity.typeId !== 'minecraft:player') return;
+  const session = sessions.get(hurtEntity.id);
+  if (session) {
+    markPlayerDamaged(session.arcane, system.currentTick);
+  }
 });
 
 world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
@@ -293,8 +408,13 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
         } else {
           const active = getActiveSpell(session);
           const port = new MinecraftWorldPort(source, scheduler);
-          executeSpell(active, session.arcane, session.grimoire, store, port);
+          executeSpell(active, session.arcane, session.grimoire, store, port, {
+            config: cachedWorldConfig,
+            hudPrefs: session.hudPrefs,
+            hudQueue: session.hudQueue,
+          });
           session.lastActionBarFeedbackTick = system.currentTick;
+          flushHudNow(source, session);
         }
         break;
       }
@@ -302,9 +422,6 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
         if (source.isSneaking) {
           const inverted = invertSpellPolarity(getActiveSpell(session));
           ctx.onEquipSpell(inverted);
-          source.onScreenDisplay.setActionBar(
-            `§dEvacuação invertida: §f[${inverted.chamberCode}] (${inverted.polarity === 'reverse' ? 'Inversa' : 'Direta'})`,
-          );
         } else {
           void openAstrolabeMenu(source, ctx);
         }
@@ -320,8 +437,26 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
       }
       case ITEM_IDS.lens: {
         const port = new MinecraftWorldPort(source, scheduler);
-        inspectWithEpistemicLens(session.grimoire, store, port, getActiveSpell(session));
+        const report = inspectWithEpistemicLens(
+          session.grimoire,
+          store,
+          port,
+          getActiveSpell(session),
+          {
+            hudPrefs: session.hudPrefs,
+            hudQueue: session.hudQueue,
+            ttlTicks: 120,
+          },
+        );
         session.lastActionBarFeedbackTick = system.currentTick;
+        flushHudNow(source, session);
+        if (source.isSneaking && report.scala !== null) {
+          void openEntityScholasticStudyMenu(source, report.scala, getActiveSpell(session));
+        }
+        break;
+      }
+      case ITEM_IDS.regula: {
+        void openConfigMenu(source, ctx);
         break;
       }
       case ITEM_IDS.crystal: {

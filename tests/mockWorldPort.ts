@@ -5,6 +5,10 @@ import {
   type BlockSnapshot,
   distanceVec3,
   type EntitySnapshot,
+  FURNACE_BLOCK_IDS,
+  FURNACE_SMELT_RECIPES,
+  type FurnaceAccelerationResult,
+  type ItemSnapshot,
   isProtectedBlock,
   type RefractionZoneRequest,
   type Vec3,
@@ -33,29 +37,47 @@ export interface SpawnedParticleRecord {
   readonly vars: ParticleVariables;
 }
 
+export interface FurnaceState {
+  input: ItemSnapshot | null;
+  output: ItemSnapshot | null;
+}
+
 export class MockWorldPort implements WorldActionPort {
   currentTick = 100;
   playerLocation: Vec3 = { x: 0, y: 64, z: 0 };
   viewDirection: Vec3 = { x: 0, y: 0, z: 1 };
   dimensionId = 'minecraft:overworld';
   sneaking = false;
+  operator = true;
   playerHp = 14;
   playerHunger = 12;
   weather: 'Clear' | 'Rain' | 'Thunder' = 'Rain';
   timeOfDay = 6000;
   itemDamage = 40;
+  offhandItem: ItemSnapshot | null = null;
+  furnaces = new Map<string, FurnaceState>();
   blocks = new Map<string, BlockSnapshot>();
   entities: EntitySnapshot[] = [];
   spawnedParticles: SpawnedParticleRecord[] = [];
   actionBars: string[] = [];
+  titles: string[] = [];
+  subtitles: string[] = [];
   messages: string[] = [];
   sounds: Array<{ id: string; pitch: number }> = [];
   refractionZones: RefractionZoneRequest[] = [];
-  tempBlocks: Array<{ location: Vec3; previousTypeId: string; ttlTicks: number }> = [];
+  tempBlocks: Array<{
+    location: Vec3;
+    previousTypeId: string;
+    expectedTypeId: string;
+    ttlTicks: number;
+  }> = [];
   protectedBlockMutations = 0;
   lightningCount = 0;
   summonedAllies = 0;
+  shearedCount = 0;
+  pulsedBlocks: string[] = [];
   damagedEntities: string[] = [];
+  damageAmounts: Array<{ id: string; amount: number }> = [];
   dropsSpawned: string[] = [];
   playerEffects: string[] = [];
   private allyCounter = 0;
@@ -70,7 +92,7 @@ export class MockWorldPort implements WorldActionPort {
 
   seedDefaultWorld(): void {
     this.blocks.clear();
-    // Mix of mineable, alchemical, crop, liquid, ore, air, and protected blocks
+    this.furnaces.clear();
     this.setSeedBlock({ x: 0, y: 66, z: 0 }, 'minecraft:air');
     this.setSeedBlock({ x: 0, y: 63, z: 0 }, 'minecraft:air');
     this.setSeedBlock({ x: 1, y: 63, z: 0 }, 'minecraft:water');
@@ -139,6 +161,11 @@ export class MockWorldPort implements WorldActionPort {
     this.blocks.set(this.blockKey(loc), growth !== undefined ? { ...base, growth } : base);
   }
 
+  seedFurnace(loc: Vec3, input: ItemSnapshot, output: ItemSnapshot | null = null): void {
+    this.setSeedBlock(loc, 'minecraft:furnace');
+    this.furnaces.set(this.blockKey(loc), { input, output });
+  }
+
   getPlayerId(): string {
     return 'player_mock_1';
   }
@@ -160,8 +187,15 @@ export class MockWorldPort implements WorldActionPort {
   isSneaking(): boolean {
     return this.sneaking;
   }
+  isOperator(): boolean {
+    return this.operator;
+  }
   setActionBar(message: string): void {
     this.actionBars.push(message);
+  }
+  setTitle(rawTitle: string, rawSubtitle?: string): void {
+    this.titles.push(rawTitle);
+    this.subtitles.push(rawSubtitle ?? '');
   }
   sendMessage(message: string): void {
     this.messages.push(message);
@@ -216,8 +250,9 @@ export class MockWorldPort implements WorldActionPort {
   getEntitiesInRadius(center: Vec3, radius: number): readonly EntitySnapshot[] {
     return this.entities.filter((e) => distanceVec3(e.location, center) <= radius);
   }
-  damageEntity(entityId: string): boolean {
+  damageEntity(entityId: string, amount: number): boolean {
     this.damagedEntities.push(entityId);
+    this.damageAmounts.push({ id: entityId, amount });
     return true;
   }
   healPlayer(amount: number): boolean {
@@ -282,10 +317,66 @@ export class MockWorldPort implements WorldActionPort {
   getPlayerEffectsSummary(): readonly string[] {
     return this.playerEffects;
   }
+  getOffhandItem(): ItemSnapshot | null {
+    return this.offhandItem;
+  }
+  consumeOffhandItem(amount: number): boolean {
+    if (!this.offhandItem || this.offhandItem.amount < amount) return false;
+    this.offhandItem =
+      this.offhandItem.amount === amount
+        ? null
+        : { typeId: this.offhandItem.typeId, amount: this.offhandItem.amount - amount };
+    return true;
+  }
+  replaceOffhandItem(newTypeId: string, amount: number): boolean {
+    this.offhandItem = { typeId: newTypeId, amount };
+    return true;
+  }
+  accelerateFurnace(location: Vec3, maxItems: number): FurnaceAccelerationResult {
+    const key = this.blockKey(location);
+    const block = this.blocks.get(key);
+    if (!block || !FURNACE_BLOCK_IDS.has(block.typeId)) return { smelted: 0, outputId: null };
+    const state = this.furnaces.get(key);
+    if (!state?.input) return { smelted: 0, outputId: null };
+    const outputId = FURNACE_SMELT_RECIPES[state.input.typeId];
+    if (!outputId) return { smelted: 0, outputId: null };
+    if (state.output && state.output.typeId !== outputId) return { smelted: 0, outputId: null };
+    const count = Math.min(maxItems, state.input.amount, 64 - (state.output?.amount ?? 0));
+    if (count <= 0) return { smelted: 0, outputId: null };
+    state.output = { typeId: outputId, amount: (state.output?.amount ?? 0) + count };
+    state.input =
+      state.input.amount <= count
+        ? null
+        : { typeId: state.input.typeId, amount: state.input.amount - count };
+    return { smelted: count, outputId };
+  }
+  shearSheepEntity(entityId: string): boolean {
+    const target = this.entities.find((e) => e.id === entityId);
+    if (target?.typeId !== 'minecraft:sheep') return false;
+    this.shearedCount += 1;
+    this.dropsSpawned.push('minecraft:white_wool');
+    return true;
+  }
+  triggerBlockPulse(location: Vec3): boolean {
+    const key = this.blockKey(location);
+    if (!this.blocks.has(key)) return false;
+    this.pulsedBlocks.push(key);
+    return true;
+  }
+  enqueueBlockWork(tasks: readonly (() => void)[]): void {
+    for (const task of tasks) {
+      task();
+    }
+  }
   registerRefractionZone(zone: RefractionZoneRequest): void {
     this.refractionZones.push(zone);
   }
-  registerTempBlock(location: Vec3, previousTypeId: string, ttlTicks: number): void {
-    this.tempBlocks.push({ location, previousTypeId, ttlTicks });
+  registerTempBlock(
+    location: Vec3,
+    previousTypeId: string,
+    expectedTypeId: string,
+    ttlTicks: number,
+  ): void {
+    this.tempBlocks.push({ location, previousTypeId, expectedTypeId, ttlTicks });
   }
 }

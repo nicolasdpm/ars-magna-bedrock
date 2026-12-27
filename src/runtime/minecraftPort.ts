@@ -1,6 +1,10 @@
 import {
+  BlockComponentTypes,
+  type BlockInventoryComponent,
   BlockPermutation,
+  CommandPermissionLevel,
   type Entity,
+  type EntityColorComponent,
   EntityComponentTypes,
   EntityDamageCause,
   type EntityEquippableComponent,
@@ -13,6 +17,7 @@ import {
   ItemStack,
   MolangVariableMap,
   type Player,
+  PlayerPermissionLevel,
   system,
   WeatherType,
   world,
@@ -21,14 +26,22 @@ import type { MolangPresetId } from '../domain/types.js';
 import type { PropertyStore } from '../persistence/grimoireStorage.js';
 import type { ParticleVariables } from './particleBridge.js';
 import {
+  BLAST_FURNACE_SMELT_RECIPES,
   type BlockSnapshot,
   CROP_MAX_GROWTH,
   type EntitySnapshot,
+  FURNACE_BLOCK_IDS,
+  FURNACE_SMELT_RECIPES,
+  type FurnaceAccelerationResult,
   HOSTILE_FAMILIES,
+  type ItemSnapshot,
   isProtectedBlock,
+  NATURAL_LEAF_IDS,
   NEGATIVE_EFFECT_IDS,
   RAW_DROP_MAP,
   type RefractionZoneRequest,
+  SHEEP_COLOR_TO_WOOL,
+  SMOKER_SMELT_RECIPES,
   UNDEAD_FAMILIES,
   type Vec3,
   type WorldActionPort,
@@ -55,8 +68,35 @@ interface TrackedTempBlock {
   readonly dimensionId: string;
   readonly location: Vec3;
   readonly previousTypeId: string;
+  readonly expectedTypeId: string;
   readonly expiresAtTick: number;
   unloadedRetries: number;
+}
+
+/**
+ * Amortizes bulk block operations via system.runJob with <= 8 operations per tick
+ * to safeguard the 20 TPS (50ms) frame budget.
+ */
+export function scheduleAmortizedWork(tasks: readonly (() => void)[], opsPerTick = 8): void {
+  if (tasks.length === 0) return;
+  const safeOps = Math.max(1, Math.min(8, Math.floor(opsPerTick)));
+  system.runJob(
+    (function* () {
+      let count = 0;
+      for (const task of tasks) {
+        try {
+          task();
+        } catch (err) {
+          logBridgeWarning('runJobTask', err);
+        }
+        count += 1;
+        if (count >= safeOps) {
+          count = 0;
+          yield;
+        }
+      }
+    })(),
+  );
 }
 
 export class WorldRuntimeScheduler {
@@ -103,6 +143,7 @@ export class WorldRuntimeScheduler {
     dimensionId: string,
     location: Vec3,
     previousTypeId: string,
+    expectedTypeId: string,
     expiresAtTick: number,
   ): void {
     const key = `${dimensionId}:${location.x},${location.y},${location.z}`;
@@ -127,6 +168,7 @@ export class WorldRuntimeScheduler {
       dimensionId,
       location,
       previousTypeId,
+      expectedTypeId,
       expiresAtTick,
       unloadedRetries: 0,
     });
@@ -137,7 +179,8 @@ export class WorldRuntimeScheduler {
       const dim = world.getDimension(entry.dimensionId);
       const block = dim.getBlock(entry.location);
       if (!block) return false;
-      if (!isProtectedBlock(block.typeId)) {
+      // Only restore if the block is still the temporary block we placed (never overwrite player builds)
+      if (block.typeId === entry.expectedTypeId && !isProtectedBlock(block.typeId)) {
         block.setType(entry.previousTypeId);
       }
       return true;
@@ -148,7 +191,6 @@ export class WorldRuntimeScheduler {
   }
 
   tick(currentTick: number): void {
-    // 1. Process persistent refraction zones (at 2 Hz, zero 1-tick spam)
     for (let i = this.activeZones.length - 1; i >= 0; i -= 1) {
       const zone = this.activeZones[i];
       if (!zone) continue;
@@ -207,7 +249,6 @@ export class WorldRuntimeScheduler {
       }
     }
 
-    // 2. Clean expired temporary allies (retry while chunk is unloaded)
     for (let i = this.trackedAllies.length - 1; i >= 0; i -= 1) {
       const entry = this.trackedAllies[i];
       if (!entry) continue;
@@ -232,7 +273,6 @@ export class WorldRuntimeScheduler {
       }
     }
 
-    // 3. Restore expired temporary blocks (retry while chunk is unloaded)
     for (let i = this.trackedBlocks.length - 1; i >= 0; i -= 1) {
       const entry = this.trackedBlocks[i];
       if (!entry) continue;
@@ -270,6 +310,8 @@ export function toMolangVariableMap(vars: ParticleVariables): MolangVariableMap 
   map.setFloat('variable.dir_y', vars.dir_y);
   map.setFloat('variable.dir_z', vars.dir_z);
   map.setFloat('variable.height', vars.height);
+  map.setFloat('variable.glyph_u', vars.glyph_u);
+  map.setFloat('variable.glyph_v', vars.glyph_v);
   return map;
 }
 
@@ -290,6 +332,26 @@ export function createPlayerPropertyStore(player: Player): PropertyStore {
     set(key: string, value: string | number | boolean | undefined): void {
       if (!player.isValid) return;
       player.setDynamicProperty(key, value);
+    },
+  };
+}
+
+export function createWorldPropertyStore(): PropertyStore {
+  return {
+    get(key: string): string | number | boolean | undefined {
+      const val = world.getDynamicProperty(key);
+      if (
+        typeof val === 'string' ||
+        typeof val === 'number' ||
+        typeof val === 'boolean' ||
+        val === undefined
+      ) {
+        return val;
+      }
+      return undefined;
+    },
+    set(key: string, value: string | number | boolean | undefined): void {
+      world.setDynamicProperty(key, value);
     },
   };
 }
@@ -332,6 +394,15 @@ function snapshotEntity(entity: Entity): EntitySnapshot {
     typeFamilies,
   };
   return health !== undefined ? { ...base, health } : base;
+}
+
+function readLeafPersistent(
+  typeId: string,
+  getState: (name: string) => unknown,
+): boolean | undefined {
+  if (!NATURAL_LEAF_IDS.has(typeId)) return undefined;
+  const val = getState('persistent_bit');
+  return typeof val === 'boolean' ? val : undefined;
 }
 
 function readCropStage(typeId: string, getState: (name: string) => unknown): number | undefined {
@@ -379,9 +450,35 @@ export class MinecraftWorldPort implements WorldActionPort {
     return this.player.isSneaking;
   }
 
+  isOperator(): boolean {
+    if (!this.player.isValid) return false;
+    try {
+      return (
+        this.player.playerPermissionLevel === PlayerPermissionLevel.Operator ||
+        this.player.commandPermissionLevel >= CommandPermissionLevel.GameDirectors
+      );
+    } catch (err) {
+      logBridgeWarning('isOperator', err);
+      return false;
+    }
+  }
+
   setActionBar(message: string): void {
     if (!this.player.isValid) return;
     this.player.onScreenDisplay.setActionBar(message);
+  }
+
+  setTitle(rawTitle: string, rawSubtitle?: string): void {
+    if (!this.player.isValid) return;
+    try {
+      const options =
+        rawSubtitle !== undefined
+          ? { fadeInDuration: 0, stayDuration: 100000, fadeOutDuration: 0, subtitle: rawSubtitle }
+          : { fadeInDuration: 0, stayDuration: 100000, fadeOutDuration: 0 };
+      this.player.onScreenDisplay.setTitle(rawTitle, options);
+    } catch (err) {
+      logBridgeWarning('setTitle', err);
+    }
   }
 
   sendMessage(message: string): void {
@@ -449,11 +546,18 @@ export class MinecraftWorldPort implements WorldActionPort {
       const growth = readCropStage(block.typeId, (name) =>
         block.permutation.getState(name as Parameters<typeof block.permutation.getState>[0]),
       );
-      const base: Omit<BlockSnapshot, 'growth'> = {
+      const isPersistent = readLeafPersistent(block.typeId, (name) =>
+        block.permutation.getState(name as Parameters<typeof block.permutation.getState>[0]),
+      );
+      const base: Omit<BlockSnapshot, 'growth' | 'isPersistent'> = {
         typeId: block.typeId,
         location: { x: block.location.x, y: block.location.y, z: block.location.z },
       };
-      return growth !== undefined ? { ...base, growth } : base;
+      return {
+        ...base,
+        ...(growth !== undefined ? { growth } : {}),
+        ...(isPersistent !== undefined ? { isPersistent } : {}),
+      };
     } catch (err) {
       logBridgeWarning('getBlock', err);
       return null;
@@ -846,15 +950,200 @@ export class MinecraftWorldPort implements WorldActionPort {
     }
   }
 
+  getOffhandItem(): ItemSnapshot | null {
+    if (!this.player.isValid) return null;
+    try {
+      const eq = this.player.getComponent(EntityComponentTypes.Equippable) as
+        | EntityEquippableComponent
+        | undefined;
+      const stack = eq?.getEquipment(EquipmentSlot.Offhand);
+      if (!stack) return null;
+      return { typeId: stack.typeId, amount: stack.amount };
+    } catch (err) {
+      logBridgeWarning('getOffhandItem', err);
+      return null;
+    }
+  }
+
+  consumeOffhandItem(amount: number): boolean {
+    if (!this.player.isValid || amount <= 0) return false;
+    try {
+      const eq = this.player.getComponent(EntityComponentTypes.Equippable) as
+        | EntityEquippableComponent
+        | undefined;
+      const stack = eq?.getEquipment(EquipmentSlot.Offhand);
+      if (!eq || !stack || stack.amount < amount) return false;
+      if (stack.amount === amount) {
+        eq.setEquipment(EquipmentSlot.Offhand, undefined);
+      } else {
+        stack.amount -= amount;
+        eq.setEquipment(EquipmentSlot.Offhand, stack);
+      }
+      return true;
+    } catch (err) {
+      logBridgeWarning('consumeOffhandItem', err);
+      return false;
+    }
+  }
+
+  replaceOffhandItem(newTypeId: string, amount: number): boolean {
+    if (!this.player.isValid) return false;
+    try {
+      const eq = this.player.getComponent(EntityComponentTypes.Equippable) as
+        | EntityEquippableComponent
+        | undefined;
+      if (!eq) return false;
+      const stack = new ItemStack(newTypeId, Math.max(1, Math.min(64, Math.floor(amount))));
+      eq.setEquipment(EquipmentSlot.Offhand, stack);
+      return true;
+    } catch (err) {
+      logBridgeWarning(`replaceOffhandItem(${newTypeId})`, err);
+      return false;
+    }
+  }
+
+  accelerateFurnace(location: Vec3, maxItems: number): FurnaceAccelerationResult {
+    try {
+      const floored = {
+        x: Math.floor(location.x),
+        y: Math.floor(location.y),
+        z: Math.floor(location.z),
+      };
+      const block = this.player.dimension.getBlock(floored);
+      if (!block || !FURNACE_BLOCK_IDS.has(block.typeId)) {
+        return { smelted: 0, outputId: null };
+      }
+      const inv = block.getComponent(BlockComponentTypes.Inventory) as
+        | BlockInventoryComponent
+        | undefined;
+      const container = inv?.container;
+      if (!container || container.size < 3) {
+        return { smelted: 0, outputId: null };
+      }
+      const input = container.getItem(0);
+      if (!input) return { smelted: 0, outputId: null };
+      const recipeTable = block.typeId.includes('smoker')
+        ? SMOKER_SMELT_RECIPES
+        : block.typeId.includes('blast_furnace')
+          ? BLAST_FURNACE_SMELT_RECIPES
+          : FURNACE_SMELT_RECIPES;
+      const outputId = recipeTable[input.typeId];
+      if (!outputId) return { smelted: 0, outputId: null };
+
+      const existingOut = container.getItem(2);
+      if (existingOut && existingOut.typeId !== outputId) {
+        return { smelted: 0, outputId: null };
+      }
+      const outMax = existingOut ? existingOut.maxAmount : 64;
+      const availableSpace = outMax - (existingOut?.amount ?? 0);
+      const count = Math.min(Math.max(1, maxItems), input.amount, availableSpace);
+      if (count <= 0) return { smelted: 0, outputId: null };
+
+      const newOut = new ItemStack(outputId, (existingOut?.amount ?? 0) + count);
+      container.setItem(2, newOut);
+      if (input.amount <= count) {
+        container.setItem(0, undefined);
+      } else {
+        input.amount -= count;
+        container.setItem(0, input);
+      }
+      // Also grant slight furnace XP reward directly
+      try {
+        this.player.addExperience(Math.max(1, Math.min(8, Math.ceil(count * 0.5))));
+      } catch (err) {
+        logBridgeWarning('accelerateFurnace.xp', err);
+      }
+      return { smelted: count, outputId };
+    } catch (err) {
+      logBridgeWarning('accelerateFurnace', err);
+      return { smelted: 0, outputId: null };
+    }
+  }
+
+  shearSheepEntity(entityId: string): boolean {
+    const entity = this.resolveEntity(entityId);
+    if (!entity?.isValid || entity.typeId !== 'minecraft:sheep') return false;
+    try {
+      if (
+        entity.getComponent(EntityComponentTypes.IsSheared) !== undefined ||
+        entity.getComponent(EntityComponentTypes.IsBaby) !== undefined
+      ) {
+        return false;
+      }
+      entity.triggerEvent('minecraft:on_sheared');
+      const colorComp = entity.getComponent(EntityComponentTypes.Color) as
+        | EntityColorComponent
+        | undefined;
+      const woolId =
+        SHEEP_COLOR_TO_WOOL[Math.max(0, Math.min(15, Math.floor(colorComp?.value ?? 0)))] ??
+        'minecraft:white_wool';
+      return this.spawnItemDrop(woolId, entity.location, 2);
+    } catch (err) {
+      logBridgeWarning('shearSheepEntity', err);
+      return false;
+    }
+  }
+
+  triggerBlockPulse(location: Vec3): boolean {
+    try {
+      const floored = {
+        x: Math.floor(location.x),
+        y: Math.floor(location.y),
+        z: Math.floor(location.z),
+      };
+      const block = this.player.dimension.getBlock(floored);
+      if (!block) return false;
+      if (block.typeId === 'minecraft:redstone_lamp') {
+        block.setType('minecraft:lit_redstone_lamp');
+        return true;
+      }
+      if (block.typeId === 'minecraft:lit_redstone_lamp') {
+        block.setType('minecraft:redstone_lamp');
+        return true;
+      }
+      if (block.typeId === 'minecraft:bell') {
+        this.player.playSound('block.bell.hit', { pitch: 1.0, volume: 1.0 });
+        return true;
+      }
+      if (block.typeId === 'minecraft:noteblock') {
+        this.player.playSound('note.harp', { pitch: 1.25, volume: 0.9 });
+        return true;
+      }
+      if (block.typeId.includes('copper_bulb')) {
+        const perm = block.permutation;
+        const litVal = perm.getState('lit' as Parameters<typeof perm.getState>[0]);
+        const nextLit = litVal !== true;
+        block.setPermutation(
+          perm.withState('lit' as Parameters<typeof perm.withState>[0], nextLit),
+        );
+        return true;
+      }
+      return false;
+    } catch (err) {
+      logBridgeWarning('triggerBlockPulse', err);
+      return false;
+    }
+  }
+
+  enqueueBlockWork(tasks: readonly (() => void)[]): void {
+    scheduleAmortizedWork(tasks, 8);
+  }
+
   registerRefractionZone(zone: RefractionZoneRequest): void {
     this.scheduler.registerZone(this.player.dimension.id, zone);
   }
 
-  registerTempBlock(location: Vec3, previousTypeId: string, ttlTicks: number): void {
+  registerTempBlock(
+    location: Vec3,
+    previousTypeId: string,
+    expectedTypeId: string,
+    ttlTicks: number,
+  ): void {
     this.scheduler.trackBlock(
       this.player.dimension.id,
       { x: Math.floor(location.x), y: Math.floor(location.y), z: Math.floor(location.z) },
       previousTypeId,
+      expectedTypeId,
       system.currentTick + Math.max(60, ttlTicks),
     );
   }

@@ -5,9 +5,9 @@
     "description": "pack.description",
     "uuid": "d7f9c598-abd0-49d0-8c2f-bd750b2f169e",
     "version": [
-      1,
+      2,
       0,
-      0
+      1
     ],
     "min_engine_version": [
       1,
@@ -21,9 +21,9 @@
       "type": "resources",
       "uuid": "2f0f2131-9c00-41a6-83ee-eef4114276f0",
       "version": [
-        1,
+        2,
         0,
-        0
+        1
       ]
     }
   ]

@@ -1,7 +1,8 @@
-pack.name=Ars Magna — Llull & Kircher
-pack.description=Add-on combinatório inspirado na Ars Magna de Raimundo Lúlio e nos Ábacos de Athanasius Kircher: 810 feitiços únicos e partículas geométricas Molang em GPU.
+pack.name=Ars Magna v2.0 — Llull & Kircher
+pack.description=Edição Comercial v2.0: 810 feitiços únicos, 27 arquétipos mecânicos, Escala dos Seres, Barra Azul nativa de Mana, Regula Artis e 18 partículas Molang em GPU.
 item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano
 item.ars_magna:kircher_codex.name=Códice de Kircher
 item.ars_magna:focus_wand.name=Cajado de Foco Hermético
-item.ars_magna:epistemic_lens.name=Espelho Diáfano (Lente de Kircher)
+item.ars_magna:epistemic_lens.name=Espelho Diáfano (Lente Epistemológica)
+item.ars_magna:regula_artis.name=Regula Artis (Configurações)
 item.ars_magna:quintessence_crystal.name=Cristal de Quintessência

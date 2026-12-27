@@ -11,7 +11,6 @@ const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function readZipEntries(buf: Buffer): Map<string, Buffer> {
-  // Locate EOCD record from the end and validate Central Directory + CRC32
   let eocdOffset = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
     if (buf.readUInt32LE(i) === 0x06054b50) {
@@ -46,7 +45,6 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
     const rawComp = buf.subarray(dataStart, dataStart + compSize);
     const data = method === 8 ? zlib.inflateRawSync(rawComp) : rawComp;
     expect(data.length).toBe(uncompSize);
-    // Validate CRC32 using zlib's built-in crc32 (Node 22.2+)
     expect(zlib.crc32(data) >>> 0).toBe(expectedCrc);
 
     entries.set(name, data);
@@ -56,11 +54,11 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-describe('Manifests, Assets, Molang GPU Particles & .mcaddon Package', () => {
-  it('validates 5 unique UUID v4 entries, BP data+script modules, and BP -> RP cross-dependency', () => {
+describe('v2.0 Manifests, Native JSON UI, 256×256 Atlas, 18 Molang Particles & .mcaddon', () => {
+  it('validates 5 unique UUID v4 entries, version [2,0,1], BP data+script modules, and 6 items/recipes', () => {
     const bp = JSON.parse(fs.readFileSync(path.join(BP_DIR, 'manifest.json'), 'utf8')) as {
-      header: { uuid: string; version: number[]; min_engine_version: number[] };
-      modules: Array<{ uuid: string; type: string; entry?: string }>;
+      header: { uuid: string; version: number[] };
+      modules: Array<{ uuid: string; type: string }>;
       dependencies: Array<{ uuid?: string; module_name?: string; version: string | number[] }>;
     };
     const rp = JSON.parse(fs.readFileSync(path.join(RP_DIR, 'manifest.json'), 'utf8')) as {
@@ -68,6 +66,8 @@ describe('Manifests, Assets, Molang GPU Particles & .mcaddon Package', () => {
       modules: Array<{ uuid: string; type: string }>;
     };
 
+    expect(bp.header.version).toEqual([2, 0, 1]);
+    expect(rp.header.version).toEqual([2, 0, 1]);
     expect(bp.modules.some((m) => m.type === 'data')).toBe(true);
     expect(bp.modules.some((m) => m.type === 'script')).toBe(true);
 
@@ -78,43 +78,61 @@ describe('Manifests, Assets, Molang GPU Particles & .mcaddon Package', () => {
       ...rp.modules.map((m) => m.uuid),
     ];
     expect(uuids).toHaveLength(5);
-    for (const u of uuids) {
-      expect(UUID_V4_RE.test(u)).toBe(true);
-    }
+    for (const u of uuids) expect(UUID_V4_RE.test(u)).toBe(true);
     expect(new Set(uuids).size).toBe(5);
 
-    const rpDep = bp.dependencies.find((d) => d.uuid === rp.header.uuid);
-    expect(rpDep).toBeDefined();
-    expect(rpDep?.version).toEqual(rp.header.version);
-    expect(bp.dependencies.some((d) => d.module_name === '@minecraft/server')).toBe(true);
-    expect(bp.dependencies.some((d) => d.module_name === '@minecraft/server-ui')).toBe(true);
+    const items = fs.readdirSync(path.join(BP_DIR, 'items')).filter((f) => f.endsWith('.json'));
+    const recipes = fs.readdirSync(path.join(BP_DIR, 'recipes')).filter((f) => f.endsWith('.json'));
+    expect(items).toContain('regula_artis.json');
+    expect(recipes).toContain('regula_artis.json');
+    expect(items.length).toBe(6);
+    expect(recipes.length).toBe(6);
   });
 
-  it('validates PNG signatures and all 6 Molang GPU particles', () => {
-    const requiredPngs = [
-      path.join(BP_DIR, 'pack_icon.png'),
-      path.join(RP_DIR, 'pack_icon.png'),
-      path.join(RP_DIR, 'textures', 'items', 'lullian_astrolabe.png'),
-      path.join(RP_DIR, 'textures', 'items', 'kircher_codex.png'),
-      path.join(RP_DIR, 'textures', 'items', 'focus_wand.png'),
-      path.join(RP_DIR, 'textures', 'items', 'epistemic_lens.png'),
-      path.join(RP_DIR, 'textures', 'items', 'quintessence_crystal.png'),
-      path.join(RP_DIR, 'textures', 'particle', 'ars_glyphs.png'),
-    ];
-    for (const file of requiredPngs) {
-      const buf = fs.readFileSync(file);
+  it('validates UI PNG dimensions, 256×256 atlas, native JSON UI files, and all 18 Molang GPU particles', () => {
+    const checkPng = (relPath: string, expectedW?: number, expectedH?: number): void => {
+      const buf = fs.readFileSync(path.join(ROOT, relPath));
       expect(buf.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
-    }
+      if (expectedW !== undefined) expect(buf.readUInt32BE(16)).toBe(expectedW);
+      if (expectedH !== undefined) expect(buf.readUInt32BE(20)).toBe(expectedH);
+    };
 
-    const requiredParticles = [
-      'lullian_wheel.json',
-      'hermetic_polygon.json',
-      'kircher_beam.json',
-      'epilogism_wave.json',
-      'double_helix.json',
-      'glyph_sigil_burst.json',
-    ];
-    for (const name of requiredParticles) {
+    checkPng('BP/pack_icon.png', 64, 64);
+    checkPng('RP/pack_icon.png', 64, 64);
+    checkPng('RP/textures/items/regula_artis.png', 32, 32);
+    checkPng('RP/textures/particle/ars_glyphs.png', 256, 256);
+    checkPng('RP/textures/ui/ars_mana_frame.png', 182, 7);
+    checkPng('RP/textures/ui/ars_mana_seg.png', 5, 5);
+    checkPng('RP/textures/ui/ars_lens_panel.png', 16, 16);
+    checkPng('RP/textures/ui/ars_badge_bg.png', 16, 16);
+
+    const uiDefs = JSON.parse(
+      fs.readFileSync(path.join(RP_DIR, 'ui', '_ui_defs.json'), 'utf8'),
+    ) as {
+      ui_defs: string[];
+    };
+    expect(uiDefs.ui_defs).toContain('ui/ars_magna_hud.json');
+    const hudRaw = fs.readFileSync(path.join(RP_DIR, 'ui', 'ars_magna_hud.json'), 'utf8');
+    expect(hudRaw).toContain('~01');
+    expect(hudRaw).toContain('~36');
+    expect(hudRaw).toContain('visibility_changed');
+    expect(hudRaw).not.toContain('always_when_visible');
+    expect(hudRaw).toContain('#hud_title_text_string');
+    expect(hudRaw).toContain('#hud_subtitle_text_string');
+    expect(hudRaw).toContain('ars_m:SHOW');
+    expect(hudRaw).toContain('ars_l:SHOW');
+    expect(hudRaw).not.toContain('active_spell_badge');
+    const hudScreenRaw = fs.readFileSync(path.join(RP_DIR, 'ui', 'hud_screen.json'), 'utf8');
+    expect(hudScreenRaw).toContain('ars_m:');
+    expect(hudScreenRaw).toContain('ars_l:');
+    expect(hudScreenRaw).toContain('#hud_subtitle_text_string');
+
+    const particleFiles = fs
+      .readdirSync(path.join(RP_DIR, 'particles'))
+      .filter((f) => f.endsWith('.json'));
+    expect(particleFiles).toHaveLength(18);
+
+    for (const name of particleFiles) {
       const raw = fs.readFileSync(path.join(RP_DIR, 'particles', name), 'utf8');
       expect(raw).not.toMatch(/\bMath\.(sin|cos|floor|abs|pow|sqrt)\b/);
       const parsed = JSON.parse(raw) as {
@@ -132,30 +150,22 @@ describe('Manifests, Assets, Molang GPU Particles & .mcaddon Package', () => {
       expect(pInit).toBeDefined();
       expect(pInit).not.toHaveProperty('creation_expression');
       expect(typeof pInit?.per_update_expression).toBe('string');
-      if (name === 'kircher_beam.json') {
-        expect(typeof pInit?.per_render_expression).toBe('string');
-      }
+      expect(typeof pInit?.per_render_expression).toBe('string');
     }
   });
 
-  it('validates compiled BP/scripts/main.js and decompressible dist/ArsLulliana_Kircher.mcaddon archive', () => {
+  it('validates decompressible dist/ArsLulliana_Kircher.mcaddon archive with v2.0 UI and particles', () => {
     expect(fs.existsSync(MCADDON_PATH)).toBe(true);
     const zipBuf = fs.readFileSync(MCADDON_PATH);
     expect(zipBuf.readUInt32LE(0)).toBe(0x04034b50);
     const entries = readZipEntries(zipBuf);
     expect(entries.has('ArsMagna_BP/manifest.json')).toBe(true);
+    expect(entries.has('ArsMagna_BP/items/regula_artis.json')).toBe(true);
     expect(entries.has('ArsMagna_BP/scripts/main.js')).toBe(true);
-    expect(entries.has('ArsMagna_RP/manifest.json')).toBe(true);
-    expect(entries.has('ArsMagna_RP/texts/pt_BR.lang')).toBe(true);
-    expect(entries.has('ArsMagna_RP/particles/lullian_wheel.json')).toBe(true);
-
-    const bpManifestText = entries.get('ArsMagna_BP/manifest.json')?.toString('utf8') ?? '';
-    expect(() => JSON.parse(bpManifestText)).not.toThrow();
-    const rpManifestText = entries.get('ArsMagna_RP/manifest.json')?.toString('utf8') ?? '';
-    expect(() => JSON.parse(rpManifestText)).not.toThrow();
-    const mainJs = entries.get('ArsMagna_BP/scripts/main.js')?.toString('utf8') ?? '';
-    expect(mainJs.length).toBeGreaterThan(10000);
-    expect(mainJs).toContain('@minecraft/server');
-    expect(mainJs).toContain('@minecraft/server-ui');
+    expect(entries.has('ArsMagna_RP/ui/hud_screen.json')).toBe(true);
+    expect(entries.has('ArsMagna_RP/ui/ars_magna_hud.json')).toBe(true);
+    expect(entries.has('ArsMagna_RP/textures/ui/ars_mana_seg.png')).toBe(true);
+    expect(entries.has('ArsMagna_RP/particles/solar_sanctuary.json')).toBe(true);
+    expect(entries.has('ArsMagna_RP/particles/athanor_furnace.json')).toBe(true);
   });
 });

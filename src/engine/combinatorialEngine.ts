@@ -1,5 +1,13 @@
-import { getEpizeucticon, getKircherEntry } from '../domain/kircherCanon.js';
-import { getAlphabetEntry, HARMONIC_SCALES, isLullLetter } from '../domain/lullianCanon.js';
+import { getArchetypeFor } from '../domain/archetypes.js';
+import { getEpizeucticon, getKircherEntry, getReducibleTermPair } from '../domain/kircherCanon.js';
+import {
+  ELEMENT_QUALITIES,
+  getAlphabetEntry,
+  getEvacuationSummary,
+  getFigureTTriangleOfLetter,
+  HARMONIC_SCALES,
+  isLullLetter,
+} from '../domain/lullianCanon.js';
 import { getSynergyByCode } from '../domain/synergies.js';
 import {
   type BedrockSpellSpec,
@@ -9,9 +17,9 @@ import {
   type KircherReadingMode,
   LULL_LETTERS,
   type LullLetter,
-  type MolangPresetId,
   type ResonanceTier,
   type RgbColor,
+  type ScholasticStudyData,
   type SpellInput,
   type TargetConsequence,
 } from '../domain/types.js';
@@ -45,6 +53,12 @@ function computeResonance(letters: readonly LullLetter[]): ResonanceTier {
 }
 
 function deriveReadingMode(letters: readonly LullLetter[]): KircherReadingMode {
+  if (letters.length === 3 && letters[0] === letters[1] && letters[1] === letters[2]) {
+    return 'diagonios';
+  }
+  if (letters.length >= 2 && letters[0] === letters[1]) {
+    return 'diagonios';
+  }
   let sum = 0;
   for (const letter of letters) {
     sum += getAlphabetEntry(letter).index;
@@ -67,31 +81,6 @@ function computeHarmonicPitch(
   const semitoneOffset = polarity === 'forward' ? s0 + s1 * 0.25 + s2 * 0.1 : -(s0 * 0.35);
   const rawPitch = 2 ** ((semitoneOffset - 4) / 12);
   return Number(Math.max(0.55, Math.min(1.85, rawPitch)).toFixed(3));
-}
-
-function chooseParticlePreset(
-  delivery: DeliveryTopology,
-  resonance: ResonanceTier,
-  synergyPreset: MolangPresetId | null,
-): MolangPresetId {
-  if (synergyPreset !== null) return synergyPreset;
-  if (resonance === 'triplicatio') return 'ars_magna:glyph_sigil_burst';
-  switch (delivery) {
-    case 'kircher_beam':
-    case 'harmonic_chain':
-      return 'ars_magna:kircher_beam';
-    case 'radial_repulsor':
-    case 'focal_detonation':
-      return 'ars_magna:epilogism_wave';
-    case 'mirror_self':
-    case 'precision_siphon':
-      return 'ars_magna:double_helix';
-    case 'trident_split':
-      return 'ars_magna:hermetic_polygon';
-    case 'refraction_field':
-    case 'amplified_dome':
-      return 'ars_magna:lullian_wheel';
-  }
 }
 
 export function deriveCanonicalId(
@@ -215,15 +204,86 @@ function buildReadingModeModifier(readingMode: KircherReadingMode): {
   radiusBonus: number;
   durationBonus: number;
   label: string;
+  doctrinePt: string;
 } {
   switch (readingMode) {
     case 'perpendiculariter':
-      return { rangeBonus: 0, radiusBonus: 0, durationBonus: 20, label: 'Perpendicular' };
+      return {
+        rangeBonus: 0,
+        radiusBonus: 0,
+        durationBonus: 20,
+        label: 'Perpendicular',
+        doctrinePt:
+          'Leitura Perpendicular (Epizeucticon): encadeia a coluna do Ábaco ao próximo princípio.',
+      };
     case 'transversim':
-      return { rangeBonus: 2, radiusBonus: 0.5, durationBonus: 0, label: 'Transversal' };
+      return {
+        rangeBonus: 2,
+        radiusBonus: 0.5,
+        durationBonus: 0,
+        label: 'Transversal',
+        doctrinePt:
+          'Leitura Transversal: atravessa o ábaco em linha horizontal reunindo nove provas sobre o mesmo efeito.',
+      };
     case 'diagonios':
-      return { rangeBonus: 3, radiusBonus: -0.25, durationBonus: 40, label: 'Diagonal' };
+      return {
+        rangeBonus: 3,
+        radiusBonus: -0.25,
+        durationBonus: 40,
+        label: 'Diagonal',
+        doctrinePt:
+          'Leitura Diagonal (Equiparância): evita tautologia mediante os 162 termos redutíveis de Kircher (AMS I p. 379).',
+      };
   }
+}
+
+function buildScholasticStudy(
+  outerLetter: LullLetter,
+  mediumLetter: LullLetter,
+  innerLetter: LullLetter,
+  readingMode: KircherReadingMode,
+  synergyDoctrinePt: string | null,
+): ScholasticStudyData {
+  const outer = getAlphabetEntry(outerLetter);
+  const med = getAlphabetEntry(mediumLetter);
+  const inner = getAlphabetEntry(innerLetter);
+  const kOuter = getKircherEntry(outerLetter);
+  const kMed = getKircherEntry(mediumLetter);
+  const kInner = getKircherEntry(innerLetter);
+  const triangle = getFigureTTriangleOfLetter(mediumLetter);
+  const evac = getEvacuationSummary(outerLetter, innerLetter);
+  const epi = getEpizeucticon(outerLetter);
+  const elSpec = ELEMENT_QUALITIES[outer.element];
+  const readingMod = buildReadingModeModifier(readingMode);
+
+  const outerTerms = getReducibleTermPair(outerLetter, med.index);
+  const innerTerms = getReducibleTermPair(innerLetter, outer.index + med.index);
+
+  const inRectoTerm = `${outer.principlePt} (${kOuter.kircherSymbol}: ${outerTerms.natural})`;
+  const inObliquoTerm = `${inner.principlePt} (${kInner.kircherSymbol}: ${innerTerms.moral})`;
+  const binaryReadingPt =
+    outerLetter === innerLetter
+      ? `Diagonal não-tautológica (${outer.principlePt} × ${outerTerms.natural}): ${outer.correlatives.activePt}, ${outer.correlatives.passivePt} e ${outer.correlatives.actPt}.`
+      : `In recto: ${outer.principlePt} (${kOuter.kircherSymbol}) aplicada in obliquo a ${inner.principlePt} (${kInner.kircherSymbol}) por meio de ${med.relativePt} (${kMed.relativeSymbol}).`;
+
+  return {
+    sourceCitation: `${outerTerms.sourceRef} | AGU Cap. ${evac.chapter} (${evac.paragraphRange})`,
+    figureTTriangleCode: triangle.code,
+    figureTTriangleLabel: `${triangle.colorName} — ${triangle.label}`,
+    inRectoTerm,
+    inObliquoTerm,
+    binaryReadingPt,
+    kircherReducibleNatural: `${outerTerms.natural} → ${innerTerms.natural}`,
+    kircherReducibleMoral: `${outerTerms.moral} → ${innerTerms.moral}`,
+    correlativesPt: `${outer.correlatives.activePt} (${outer.correlatives.activeLatin}) / ${outer.correlatives.passivePt} (${outer.correlatives.passiveLatin}) / ${outer.correlatives.actPt} (${outer.correlatives.actLatin})`,
+    evacuationChapter: evac.chapter,
+    evacuationSummaryPt: `${evac.formulaPt} ${evac.summaryPt}`,
+    epizeucticonFormulaLatin: epi.latinFormula,
+    elementProperPt: elSpec.properQualityPt,
+    elementAppropriatedPt: elSpec.appropriatedQualityPt,
+    readingModeDoctrinePt: readingMod.doctrinePt,
+    synergyDoctrinePt,
+  };
 }
 
 export function synthesizeBedrockSpell(
@@ -256,6 +316,9 @@ export function synthesizeBedrockSpell(
   const kOuter = getKircherEntry(outerLetter);
   const kMed = getKircherEntry(mediumLetter);
   const kInner = getKircherEntry(innerLetter);
+
+  const triangle = getFigureTTriangleOfLetter(mediumLetter);
+  const archetype = getArchetypeFor(outerLetter, triangle.id);
 
   const chamberCode = letters.join('');
   const readingMode = input.readingMode ?? deriveReadingMode(letters);
@@ -351,8 +414,11 @@ export function synthesizeBedrockSpell(
         ? `${kOuter.kircherSymbol}.${kMed.kircherSymbol}`
         : `${kOuter.kircherSymbol}.${kMed.kircherSymbol}.${kInner.kircherSymbol}`;
 
-  const polarityTagPt = polarity === 'reverse' ? ' (Evacuação Inversa)' : '';
+  const polarityTagPt = polarity === 'reverse' ? ' (Inversa)' : '';
   const polarityTagLat = polarity === 'reverse' ? ' [Inversa]' : '';
+
+  const outerRed = getReducibleTermPair(outerLetter, medEntry.index);
+  const innerRed = getReducibleTermPair(innerLetter, outerEntry.index + medEntry.index * 2);
 
   let latinName: string;
   let ptName: string;
@@ -362,20 +428,25 @@ export function synthesizeBedrockSpell(
   if (figure === 'A') {
     latinName = `${outerEntry.principleLatin} Primordialis [${chamberCode}]`;
     ptName = `${outerEntry.principlePt} Primordial [${chamberCode}]`;
-    propositionLatin = `${outerEntry.principleLatin} per se est ${outerEntry.absAdjLatin}.`;
-    propositionPt = `A ${outerEntry.principlePt} primordial opera diretamente como ${outerEntry.absAdjPt}.`;
+    propositionLatin = `${outerEntry.correlatives.activeLatin} agit ${outerEntry.correlatives.passiveLatin} per ${outerEntry.correlatives.actLatin}.`;
+    propositionPt = `O ${outerEntry.correlatives.activePt} realiza ${outerEntry.correlatives.actPt} sobre o ${outerEntry.correlatives.passivePt}.`;
   } else if (figure === 'III') {
-    latinName = `${outerEntry.principleLatin} ${medEntry.absAdjLatin} [${chamberCode}${polarity === 'reverse' ? '-' : ''}]${polarityTagLat}`;
-    ptName = `${outerEntry.principlePt} ${medEntry.absAdjPt} [${chamberCode}]${polarityTagPt}`;
-    propositionLatin = `${outerEntry.principleLatin} evacuata per ${medEntry.relativeLatin} ad ${medEntry.principleLatin}.`;
-    propositionPt = `${outerEntry.principlePt} (${polarity === 'reverse' ? 'inversa' : 'direta'}) opera sobre ${medEntry.principlePt} mediante ${medEntry.relativePt}.`;
+    latinName = `${outerEntry.principleLatin} (${medEntry.relativeLatin}) [${chamberCode}]${polarityTagLat}`;
+    ptName = `${archetype.titlePt}: ${outerEntry.principlePt} → ${medEntry.principlePt} [${chamberCode}]${polarityTagPt}`;
+    propositionLatin = `${outerEntry.principleLatin} in recto, ${medEntry.principleLatin} in obliquo (${polarity === 'reverse' ? 'inversa' : 'directa'}).`;
+    propositionPt = `${outerEntry.principlePt} (${outerRed.natural}) opera sobre ${medEntry.principlePt} (${medEntry.correlatives.passivePt}) via ${medEntry.relativePt}.`;
   } else {
-    const synPrefix = synergy !== null ? `${synergy.ptTitle} — ` : '';
-    const synLatPrefix = synergy !== null ? `${synergy.latinTitle} — ` : '';
+    const synPrefix = synergy !== null ? `${synergy.ptTitle} — ` : `${archetype.titlePt} — `;
+    const synLatPrefix =
+      synergy !== null ? `${synergy.latinTitle} — ` : `${archetype.latinTitle} — `;
+    const nonTautologicalTag =
+      outerLetter === innerLetter
+        ? `${outerRed.natural} / ${innerRed.moral}`
+        : innerEntry.principlePt;
     latinName = `${synLatPrefix}${outerEntry.principleLatin} per ${medEntry.relativeLatin} ad ${innerEntry.principleLatin} [${chamberCode}]${polarityTagLat}`;
-    ptName = `${synPrefix}${outerEntry.principlePt} por ${medEntry.relativePt} até ${innerEntry.principlePt} [${chamberCode}]${polarityTagPt}`;
-    propositionLatin = `Omne ${outerEntry.absAdjLatin} per ${medEntry.relAdjLatin} est ${innerEntry.absAdjLatin} (${readingMode}).`;
-    propositionPt = `Todo ente ${outerEntry.absAdjPt} mediado por ${medEntry.relativePt} opera como ${innerEntry.absAdjPt} (${readingMod.label}).`;
+    ptName = `${synPrefix}${outerEntry.principlePt} (${medEntry.relativePt}) → ${nonTautologicalTag} [${chamberCode}]${polarityTagPt}`;
+    propositionLatin = `${outerEntry.correlatives.activeLatin} per ${medEntry.relAdjLatin} ad ${innerEntry.principleLatin} (${readingMode}).`;
+    propositionPt = `${outerEntry.principlePt} (${outerRed.natural}) mediada por ${medEntry.relativePt} manifesta ${innerRed.moral} [${readingMod.label}].`;
   }
 
   const primaryRgb =
@@ -387,7 +458,7 @@ export function synthesizeBedrockSpell(
       ? mixRgb(medEntry.secondaryRgb, innerEntry.secondaryRgb, 0.45)
       : mixRgb(innerEntry.primaryRgb, outerEntry.secondaryRgb, 0.4);
 
-  const particlePreset = chooseParticlePreset(delivery, resonance, synergy?.particlePreset ?? null);
+  const particlePreset = synergy?.particlePreset ?? archetype.particlePreset;
   const particleArms =
     3 +
     ((outerEntry.index + medEntry.index + innerEntry.index) % 6) +
@@ -399,14 +470,30 @@ export function synthesizeBedrockSpell(
     (2.2 + (innerEntry.index % 4) * 0.55 + (resonance === 'triplicatio' ? 0.8 : 0)).toFixed(2),
   );
 
+  const soundId = synergy?.soundId ?? archetype.primarySoundId;
+  const secondarySoundId = synergy?.secondarySoundId ?? archetype.secondarySoundId;
+  const soundPitch = computeHarmonicPitch(letters, polarity);
+  const secondarySoundPitch = Number(
+    Math.max(0.5, Math.min(2.0, soundPitch + archetype.secondarySoundPitchOffset)).toFixed(3),
+  );
+
   const epizeucticonNextLetter = getEpizeucticon(outerLetter).nextAbacusLetter;
   const effectSummary =
     synergy !== null
-      ? `${synergy.description} (${outerEntry.domainSummary} | ${medEntry.deliverySummary})`
-      : `${outerEntry.domainSummary}. Entrega: ${medEntry.deliverySummary}. Alvo: ${innerEntry.targetSummary}.`;
+      ? `${synergy.description} | Arquétipo: ${archetype.titlePt}. ${innerEntry.targetSummary}.`
+      : `${archetype.practicalSummaryPt} Entrega: ${medEntry.deliverySummary}. Alvo: ${innerEntry.targetSummary}.`;
+
+  const scholasticStudy = buildScholasticStudy(
+    outerLetter,
+    mediumLetter,
+    innerLetter,
+    readingMode,
+    synergy?.doctrineNotePt ?? null,
+  );
 
   const mechanicalSignature = [
     figure,
+    archetype.id,
     domainOp,
     delivery,
     targetMod,
@@ -438,6 +525,10 @@ export function synthesizeBedrockSpell(
     domainOp,
     delivery,
     targetMod,
+    archetypeId: archetype.id,
+    archetypeTitlePt: archetype.titlePt,
+    offhandHintPt: archetype.offhandHintPt,
+    glyphCellIndex: outerEntry.index,
     synergyId: synergy?.id ?? null,
     synergyTitle: synergy?.ptTitle ?? null,
     element: outerEntry.element,
@@ -453,12 +544,15 @@ export function synthesizeBedrockSpell(
     particleArms,
     particleSpinDeg,
     particleHeight,
-    soundId: synergy?.soundId ?? outerEntry.soundId,
-    soundPitch: computeHarmonicPitch(letters, polarity),
+    soundId,
+    secondarySoundId,
+    soundPitch,
+    secondarySoundPitch,
     epizeucticonNextLetter,
     moralVirtue: medEntry.letter,
     moralVice: innerEntry.letter,
     epistemicQuestion: outerEntry.questionLatin,
+    scholasticStudy,
     mechanicalSignature,
   };
 }
@@ -545,7 +639,6 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
   const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
   if (!cleaned) return null;
 
-  // Format: A:B[:R] | III:BC:F | III:CB:R | IV:BCD[:F|R][:P|T|D]
   const parts = cleaned.split(':');
   if (parts.length >= 2) {
     const fig = parts[0];
@@ -559,17 +652,10 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
     }
     if (fig === 'A' && parsedLetters.length === 1) {
       if (parts.length > 3) return null;
-      const aPol: EvacuationPolarity =
-        polPart === undefined
-          ? 'forward'
-          : polPart === 'R' || polPart === 'REV'
-            ? 'reverse'
-            : polPart === 'F'
-              ? 'forward'
-              : 'forward';
       if (polPart !== undefined && polPart !== 'F' && polPart !== 'R' && polPart !== 'REV') {
         return null;
       }
+      const aPol: EvacuationPolarity = polPart === 'R' || polPart === 'REV' ? 'reverse' : 'forward';
       return synthesizeBedrockSpell({ figure: 'A', letters: parsedLetters, polarity: aPol });
     }
     if (fig === 'III' && parsedLetters.length === 2) {
@@ -577,7 +663,6 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
       const [a, b] = parsedLetters;
       if (!a || !b || a === b) return null;
       const isDescending = getAlphabetEntry(a).index > getAlphabetEntry(b).index;
-      // Enforce consistent Figure III polarity vs. letter order (no III:CB:F / III:BC:R collisions)
       if (polPart === 'F' && isDescending) return null;
       if ((polPart === 'R' || polPart === 'REV') && !isDescending) return null;
       const effectivePol: EvacuationPolarity = isDescending ? 'reverse' : 'forward';
@@ -617,7 +702,6 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
     return null;
   }
 
-  // Shorthand: B, BC, BC-, BCD, BCD-
   const hasReverseSuffix = cleaned.endsWith('-');
   const letterStr = hasReverseSuffix ? cleaned.slice(0, -1) : cleaned;
   if (letterStr.length < 1 || letterStr.length > 3) return null;
@@ -636,8 +720,15 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
     const [a, b] = letters;
     if (!a || !b || a === b) return null;
     const isDescending = getAlphabetEntry(a).index > getAlphabetEntry(b).index;
-    const effectivePol: EvacuationPolarity =
-      hasReverseSuffix || isDescending ? 'reverse' : 'forward';
+    if (hasReverseSuffix) {
+      const normalizedLetters: readonly [LullLetter, LullLetter] = isDescending ? [a, b] : [b, a];
+      return synthesizeBedrockSpell({
+        figure: 'III',
+        letters: normalizedLetters,
+        polarity: 'reverse',
+      });
+    }
+    const effectivePol: EvacuationPolarity = isDescending ? 'reverse' : 'forward';
     return synthesizeBedrockSpell({ figure: 'III', letters, polarity: effectivePol });
   }
   return synthesizeBedrockSpell({ figure: 'IV', letters, polarity });

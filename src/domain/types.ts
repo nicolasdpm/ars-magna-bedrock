@@ -12,6 +12,8 @@ export type ResonanceTier = 'simplex' | 'duplicatio' | 'triplicatio';
 
 export type LullElement = 'Ignis' | 'Aer' | 'Aqua' | 'Terra' | 'Caelum';
 
+export type PrimaryElement = 'Ignis' | 'Aer' | 'Aqua' | 'Terra';
+
 export type DomainOperation =
   | 'sanctify_heal'
   | 'aer_mobility'
@@ -51,7 +53,48 @@ export type MolangPresetId =
   | 'ars_magna:kircher_beam'
   | 'ars_magna:epilogism_wave'
   | 'ars_magna:double_helix'
-  | 'ars_magna:glyph_sigil_burst';
+  | 'ars_magna:glyph_sigil_burst'
+  | 'ars_magna:solar_sanctuary'
+  | 'ars_magna:seraphic_vortex'
+  | 'ars_magna:temporal_astrolabe'
+  | 'ars_magna:thunder_lance'
+  | 'ars_magna:athanor_furnace'
+  | 'ars_magna:alchemical_prism'
+  | 'ars_magna:magnetic_well'
+  | 'ars_magna:tidal_surge'
+  | 'ars_magna:verdant_canopy'
+  | 'ars_magna:sylvan_cyclone'
+  | 'ars_magna:mineral_sonar'
+  | 'ars_magna:gloria_crown';
+
+export type SpellArchetypeId =
+  | 'exorcism_radiance'
+  | 'sanctuary_ward'
+  | 'pastoral_benediction'
+  | 'blink_translocation'
+  | 'celestial_dash'
+  | 'aerial_levitation'
+  | 'chronos_lock'
+  | 'climate_equilibrium'
+  | 'temporal_echo'
+  | 'storm_strike'
+  | 'athanor_forge'
+  | 'vein_breaker'
+  | 'block_transmutation'
+  | 'copper_concrete_alchemy'
+  | 'item_refinement'
+  | 'fluid_dominion'
+  | 'gravity_vortex'
+  | 'magnet_harvest'
+  | 'sylvan_felling'
+  | 'agrarian_bloom'
+  | 'vital_siphon'
+  | 'ore_prospect'
+  | 'warden_summon'
+  | 'tectonic_sculpt'
+  | 'artifact_mend'
+  | 'harmonic_redstone'
+  | 'luminal_beacon';
 
 export type EpilogismAction =
   | 'generatio_construct'
@@ -78,6 +121,38 @@ export type RelativeOperator =
 export type KircherAutomationTier =
   'manual_disks' | 'tabula_combinatoria' | 'abacus_kircherianus' | 'arca_combinatoria';
 
+export type ManaMode = 'fluxus_naturalis' | 'lapis_tantum' | 'contemplatio' | 'infinitus';
+
+export type DifficultyPreset = 'novitius' | 'scholasticus' | 'magister' | 'asceta';
+
+export type HudStyle = 'json_ui' | 'actionbar_fallback';
+
+export type ManaBarVisibility = 'smart' | 'always' | 'artifact_only' | 'hidden';
+
+export interface WorldConfig {
+  readonly manaMode: ManaMode;
+  readonly difficulty: DifficultyPreset;
+  readonly costMultiplier: number;
+  readonly regenMultiplier: number;
+  readonly cooldownMultiplier: number;
+  readonly crystalRestoreAmount: number;
+  readonly allowTerrainModification: boolean;
+  readonly allowTreeFelling: boolean;
+  readonly requireNaturalLeaves: boolean;
+  readonly allowFurnaceAcceleration: boolean;
+  readonly allowPvP: boolean;
+  readonly masteryMaxManaEnabled: boolean;
+}
+
+export interface PlayerHudPrefs {
+  readonly hudStyle: HudStyle;
+  readonly manaBarVisibility: ManaBarVisibility;
+  readonly lensFloatingCard: boolean;
+  readonly lensContinuousMode: boolean;
+  readonly showActiveSpellBadge: boolean;
+  readonly harmonicAudioLayer: boolean;
+}
+
 export interface RgbColor {
   readonly r: number;
   readonly g: number;
@@ -89,6 +164,94 @@ export interface SpellInput {
   readonly letters: readonly LullLetter[];
   readonly polarity: EvacuationPolarity;
   readonly readingMode?: KircherReadingMode;
+}
+
+export interface LullCorrelatives {
+  readonly activeLatin: string;
+  readonly passiveLatin: string;
+  readonly actLatin: string;
+  readonly activePt: string;
+  readonly passivePt: string;
+  readonly actPt: string;
+}
+
+export interface ElementQualitySpec {
+  readonly element: LullElement;
+  readonly properQualityPt: string;
+  readonly appropriatedQualityPt: string;
+  readonly motionPt: string;
+  readonly contraryElement: LullElement | null;
+  readonly concordantElements: readonly LullElement[];
+  readonly descriptionPt: string;
+}
+
+export interface EvacuationSummary {
+  readonly chamberCode: string;
+  readonly chapter: number;
+  readonly paragraphRange: string;
+  readonly formulaPt: string;
+  readonly middleTermPt: string;
+  readonly rulingQuestionPt: string;
+  readonly summaryPt: string;
+}
+
+export interface KircherReducibleTerms {
+  readonly letter: LullLetter;
+  readonly kircherSymbol: string;
+  readonly sourceRef: string;
+  readonly natural: readonly string[];
+  readonly moral: readonly string[];
+}
+
+export interface ScalaEntiumEntry {
+  readonly id: string;
+  readonly kind: 'entity' | 'block';
+  readonly displayPt: string;
+  readonly displayLatin: string;
+  readonly rung: LullLetter;
+  readonly rungTitlePt: string;
+  readonly rungTitleLatin: string;
+  readonly element: LullElement;
+  readonly properQualityPt: string;
+  readonly appropriatedQualityPt: string;
+  readonly virtueLetter: LullLetter;
+  readonly viceLetter: LullLetter;
+  readonly roleSummaryPt: string;
+  readonly recommendedCounter: string;
+  readonly alchemyNotePt: string;
+}
+
+export interface SpellArchetype {
+  readonly id: SpellArchetypeId;
+  readonly outerLetter: LullLetter;
+  readonly triangleId: 1 | 2 | 3;
+  readonly titlePt: string;
+  readonly latinTitle: string;
+  readonly practicalSummaryPt: string;
+  readonly offhandHintPt: string;
+  readonly particlePreset: MolangPresetId;
+  readonly primarySoundId: string;
+  readonly secondarySoundId: string;
+  readonly secondarySoundPitchOffset: number;
+}
+
+export interface ScholasticStudyData {
+  readonly sourceCitation: string;
+  readonly figureTTriangleCode: string;
+  readonly figureTTriangleLabel: string;
+  readonly inRectoTerm: string;
+  readonly inObliquoTerm: string;
+  readonly binaryReadingPt: string;
+  readonly kircherReducibleNatural: string;
+  readonly kircherReducibleMoral: string;
+  readonly correlativesPt: string;
+  readonly evacuationChapter: number;
+  readonly evacuationSummaryPt: string;
+  readonly epizeucticonFormulaLatin: string;
+  readonly elementProperPt: string;
+  readonly elementAppropriatedPt: string;
+  readonly readingModeDoctrinePt: string;
+  readonly synergyDoctrinePt: string | null;
 }
 
 export interface AlphabetEntry {
@@ -112,6 +275,7 @@ export interface AlphabetEntry {
   readonly viceLatin: string;
   readonly principleDef: string;
   readonly element: LullElement;
+  readonly correlatives: LullCorrelatives;
   readonly domainOp: DomainOperation;
   readonly delivery: DeliveryTopology;
   readonly targetMod: TargetConsequence;
@@ -133,6 +297,7 @@ export interface AlphabetEntry {
 export interface FigureTTriangle {
   readonly id: 1 | 2 | 3;
   readonly code: string;
+  readonly colorName: string;
   readonly label: string;
   readonly latinTerms: readonly [string, string, string];
   readonly letters: readonly [LullLetter, LullLetter, LullLetter];
@@ -186,6 +351,7 @@ export interface AutomationTierSpec {
   readonly latinSource: string;
   readonly focusCostMultiplier: number;
   readonly focusRegenPerSecond: number;
+  readonly maxMana: number;
   readonly quickSlotsUnlocked: number;
   readonly description: string;
 }
@@ -206,9 +372,12 @@ export type SynergySpecialKey =
   | 'glacies_aeterna'
   | 'purificatio_mundi'
   | 'tuba_ignis'
+  | 'triangulum_differentiae'
   | 'triangulum_causae'
-  | 'triangulum_relationis'
   | 'triangulum_mensurae'
+  | 'transversum_relationis'
+  | 'transversum_medii'
+  | 'transversum_magnitudinis'
   | 'transmutatio_vera'
   | 'fons_aquae_vivae'
   | 'horologium_vitae'
@@ -217,7 +386,16 @@ export type SynergySpecialKey =
   | 'malleus_elementorum'
   | 'pons_temporis'
   | 'speculum_diafanum'
-  | 'pyrophilia_artis';
+  | 'pyrophilia_artis'
+  | 'securis_sylvarum'
+  | 'furnus_ignis_celer'
+  | 'transmutatio_cuprum'
+  | 'catena_aquae'
+  | 'campana_harmonica'
+  | 'scala_metallorum'
+  | 'messis_perennis'
+  | 'pons_geometriae'
+  | 'restauratio_fabri';
 
 export interface SynergyOverride {
   readonly id: SynergySpecialKey;
@@ -225,8 +403,10 @@ export interface SynergyOverride {
   readonly latinTitle: string;
   readonly ptTitle: string;
   readonly description: string;
+  readonly doctrineNotePt: string;
   readonly particlePreset: MolangPresetId;
   readonly soundId: string;
+  readonly secondarySoundId: string;
   readonly powerMultiplier: number;
   readonly radiusBonus: number;
   readonly focusDiscount: number;
@@ -250,6 +430,10 @@ export interface BedrockSpellSpec {
   readonly domainOp: DomainOperation;
   readonly delivery: DeliveryTopology;
   readonly targetMod: TargetConsequence;
+  readonly archetypeId: SpellArchetypeId;
+  readonly archetypeTitlePt: string;
+  readonly offhandHintPt: string;
+  readonly glyphCellIndex: number;
   readonly synergyId: SynergySpecialKey | null;
   readonly synergyTitle: string | null;
   readonly element: LullElement;
@@ -266,11 +450,14 @@ export interface BedrockSpellSpec {
   readonly particleSpinDeg: number;
   readonly particleHeight: number;
   readonly soundId: string;
+  readonly secondarySoundId: string;
   readonly soundPitch: number;
+  readonly secondarySoundPitch: number;
   readonly epizeucticonNextLetter: LullLetter;
   readonly moralVirtue: LullLetter;
   readonly moralVice: LullLetter;
   readonly epistemicQuestion: string;
+  readonly scholasticStudy: ScholasticStudyData;
   readonly mechanicalSignature: string;
 }
 

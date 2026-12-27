@@ -122,13 +122,25 @@ function createZipBuffer(entries) {
   return Buffer.concat([...localParts, centralDirBuf, eocd]);
 }
 
-function assertValidPng(filePath) {
+function assertValidPng(filePath, expectedWidth, expectedHeight) {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Missing texture PNG: ${filePath}`);
   }
   const buf = fs.readFileSync(filePath);
   if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_MAGIC)) {
     throw new Error(`Invalid PNG header: ${filePath}`);
+  }
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (expectedWidth !== undefined && width !== expectedWidth) {
+    throw new Error(
+      `Unexpected PNG width for ${filePath}: got ${width}, expected ${expectedWidth}`,
+    );
+  }
+  if (expectedHeight !== undefined && height !== expectedHeight) {
+    throw new Error(
+      `Unexpected PNG height for ${filePath}: got ${height}, expected ${expectedHeight}`,
+    );
   }
 }
 
@@ -194,8 +206,8 @@ function validateParticlesAndTextures() {
   const itemTex = JSON.parse(fs.readFileSync(itemTexPath, 'utf8'));
   const texData = itemTex?.texture_data ?? {};
   const texKeys = Object.keys(texData);
-  if (texKeys.length < 5) {
-    throw new Error(`Expected >= 5 item textures in item_texture.json, got ${texKeys.length}`);
+  if (texKeys.length < 6) {
+    throw new Error(`Expected >= 6 item textures in item_texture.json, got ${texKeys.length}`);
   }
   for (const key of texKeys) {
     const texRel = texData[key]?.textures;
@@ -207,13 +219,54 @@ function validateParticlesAndTextures() {
 
   assertValidPng(path.join(BP_DIR, 'pack_icon.png'));
   assertValidPng(path.join(RP_DIR, 'pack_icon.png'));
+  assertValidPng(path.join(RP_DIR, 'textures', 'particle', 'ars_glyphs.png'), 256, 256);
+  assertValidPng(path.join(RP_DIR, 'textures', 'ui', 'ars_mana_frame.png'), 182, 7);
+  assertValidPng(path.join(RP_DIR, 'textures', 'ui', 'ars_mana_seg.png'), 5, 5);
+  assertValidPng(path.join(RP_DIR, 'textures', 'ui', 'ars_lens_panel.png'), 16, 16);
+  assertValidPng(path.join(RP_DIR, 'textures', 'ui', 'ars_badge_bg.png'), 16, 16);
+
+  const uiDefsPath = path.join(RP_DIR, 'ui', '_ui_defs.json');
+  const hudPath = path.join(RP_DIR, 'ui', 'ars_magna_hud.json');
+  const hudScreenPath = path.join(RP_DIR, 'ui', 'hud_screen.json');
+  if (!fs.existsSync(uiDefsPath) || !fs.existsSync(hudPath) || !fs.existsSync(hudScreenPath)) {
+    throw new Error('Missing native JSON UI files in RP/ui/.');
+  }
+  const hudRaw = fs.readFileSync(hudPath, 'utf8');
+  const hudScreenRaw = fs.readFileSync(hudScreenPath, 'utf8');
+  if (
+    !hudRaw.includes('~01') ||
+    !hudRaw.includes('~36') ||
+    !hudRaw.includes('visibility_changed') ||
+    hudRaw.includes('always_when_visible') ||
+    !hudRaw.includes('ars_m:SHOW') ||
+    !hudRaw.includes('ars_l:SHOW') ||
+    !hudRaw.includes('#hud_title_text_string') ||
+    !hudRaw.includes('#hud_subtitle_text_string') ||
+    !hudScreenRaw.includes('#hud_subtitle_text_string')
+  ) {
+    throw new Error(
+      'RP/ui/ars_magna_hud.json or hud_screen.json failed isolated title/subtitle HUD validation.',
+    );
+  }
+
+  const bpItemCount = collectFilesRecursive(path.join(BP_DIR, 'items')).filter((f) =>
+    f.relPath.endsWith('.json'),
+  ).length;
+  const bpRecipeCount = collectFilesRecursive(path.join(BP_DIR, 'recipes')).filter((f) =>
+    f.relPath.endsWith('.json'),
+  ).length;
+  if (bpItemCount < 6 || bpRecipeCount < 6) {
+    throw new Error(
+      `Expected >= 6 items & recipes, got items=${bpItemCount}, recipes=${bpRecipeCount}`,
+    );
+  }
 
   const particleDir = path.join(RP_DIR, 'particles');
   const particleFiles = collectFilesRecursive(particleDir).filter((f) =>
     f.relPath.endsWith('.json'),
   );
-  if (particleFiles.length < 6) {
-    throw new Error(`Expected >= 6 Molang GPU particles, got ${particleFiles.length}`);
+  if (particleFiles.length < 18) {
+    throw new Error(`Expected >= 18 Molang GPU particles, got ${particleFiles.length}`);
   }
 
   for (const pf of particleFiles) {
@@ -262,6 +315,8 @@ function validateParticlesAndTextures() {
         'dir_y',
         'dir_z',
         'height',
+        'glyph_u',
+        'glyph_v',
       ]) {
         const overwriteRe = new RegExp(`(?:variable|v)\\.${inputVar}\\s*=[^=]`);
         if (overwriteRe.test(expr)) {

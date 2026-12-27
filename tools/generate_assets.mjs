@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import {
+  buildUiFiles,
+  generateGlyphAtlas256,
+  generateParticles18,
+  generateRegulaArtisTexture,
+  generateUiTextures,
+} from './v2_assets_ext.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BP_DIR = path.join(ROOT, 'BP');
@@ -713,24 +720,6 @@ function generateCrystalTexture() {
   return c.toPngBuffer();
 }
 
-// ---------------------------------------------------------------------------
-// 128x128 Particle Glyph Atlas (8x8 grid of 16x16 white-RGB + smooth alpha)
-// ---------------------------------------------------------------------------
-
-function drawGlyphInCell(atlas, col, row, drawFn) {
-  const cell = new Canvas(16, 16);
-  drawFn(cell);
-  const ox = col * 16;
-  const oy = row * 16;
-  // Enforce pure white RGB + smooth alpha & clean 1px transparent safety border
-  for (let y = 1; y < 15; y += 1) {
-    for (let x = 1; x < 15; x += 1) {
-      const a = cell.data[(y * 16 + x) * 4 + 3] ?? 0;
-      if (a > 0) atlas.setPixel(ox + x, oy + y, 255, 255, 255, a);
-    }
-  }
-}
-
 function makeStarPolygon(cx, cy, outerR, innerR, points, startDeg = -90) {
   const pts = [];
   for (let i = 0; i < points * 2; i += 1) {
@@ -740,178 +729,6 @@ function makeStarPolygon(cx, cy, outerR, innerR, points, startDeg = -90) {
   }
   return pts;
 }
-
-function generateGlyphAtlasTexture() {
-  const atlas = new Canvas(128, 128);
-  const WHITE = [255, 255, 255];
-  const m = 8.0; // cell center
-
-  const drawGlowOrb = (g, r = 6.2, p = 2.0) => g.drawGlow(m, m, r, WHITE, 1.0, p);
-  const drawRadialRing = (g, inner = 4.2, outer = 5.8) =>
-    g.drawRing(m, m, inner, outer, WHITE, 1, 0.75);
-  const drawNineStar = (g, outer = 6.2, inner = 3.0) =>
-    g.drawPolygonOutline(makeStarPolygon(m, m, outer, inner, 9), 1.05, WHITE, 1, 0.65);
-  const drawTriangle = (g, r = 6.0, rot = -90) =>
-    g.drawPolygonOutline(regularPolygon(m, m + 0.5, r, 3, rot), 1.3, WHITE, 1, 0.65);
-  const drawHermeticCross = (g, arm = 5.8) => {
-    g.drawSegment(m, m - arm, m, m + arm, 1.5, WHITE, 1, 0.65);
-    g.drawSegment(m - arm, m, m + arm, m, 1.5, WHITE, 1, 0.65);
-    g.drawPolygonOutline(regularPolygon(m, m, 2.5, 4, 0), 1.1, WHITE, 1, 0.6);
-  };
-  const drawDiamond = (g, r = 5.8) =>
-    g.drawPolygonOutline(regularPolygon(m, m, r, 4, -90), 1.35, WHITE, 1, 0.65);
-  const drawHexagram = (g, r = 5.9) => {
-    g.drawPolygonOutline(regularPolygon(m, m, r, 3, -90), 1.05, WHITE, 1, 0.6);
-    g.drawPolygonOutline(regularPolygon(m, m, r, 3, 90), 1.05, WHITE, 1, 0.6);
-  };
-  const drawSpiral = (g, turns = 2.1, phaseDeg = 0) => {
-    const steps = 42;
-    let prev = null;
-    for (let i = 0; i <= steps; i += 1) {
-      const t = i / steps;
-      const a = (phaseDeg + t * turns * 360) * DEG;
-      const r = 0.6 + t * 5.6;
-      const pt = [m + Math.cos(a) * r, m + Math.sin(a) * r];
-      if (prev) g.drawSegment(prev[0], prev[1], pt[0], pt[1], 1.15, WHITE, 1, 0.6);
-      prev = pt;
-    }
-  };
-  const drawCrescent = (g, rotDeg = -25) => {
-    for (let y = 1; y < 15; y += 1) {
-      for (let x = 1; x < 15; x += 1) {
-        const dx = x + 0.5 - m;
-        const dy = y + 0.5 - m;
-        const d1 = Math.hypot(dx, dy);
-        const rx = Math.cos(rotDeg * DEG) * 2.2;
-        const ry = Math.sin(rotDeg * DEG) * 2.2;
-        const d2 = Math.hypot(dx - rx, dy - ry);
-        const c1 = clamp((5.9 - d1) / 0.8, 0, 1);
-        const c2 = clamp((d2 - 4.4) / 0.8, 0, 1);
-        const a = Math.min(c1, c2);
-        if (a > 0) g.blendPixel(x, y, 255, 255, 255, a);
-      }
-    }
-  };
-  const drawDoubleSeal = (g) => {
-    g.drawRing(m, m, 5.1, 6.2, WHITE, 1, 0.65);
-    g.drawRing(m, m, 2.4, 3.5, WHITE, 1, 0.65);
-    g.drawCircle(m, m, 1.1, WHITE, 1, 0.55);
-  };
-
-  // Row 0: Core geometric glyphs referenced by particles
-  drawGlyphInCell(atlas, 0, 0, (g) => {
-    drawGlowOrb(g, 6.4, 1.85);
-    g.drawCircle(m, m, 1.9, WHITE, 0.95, 0.7);
-  });
-  drawGlyphInCell(atlas, 1, 0, (g) => drawRadialRing(g, 4.1, 5.8));
-  drawGlyphInCell(atlas, 2, 0, (g) => drawNineStar(g, 6.2, 3.1));
-  drawGlyphInCell(atlas, 3, 0, (g) => drawTriangle(g, 5.9, -90));
-  drawGlyphInCell(atlas, 4, 0, (g) => drawHermeticCross(g, 5.7));
-  drawGlyphInCell(atlas, 5, 0, (g) => drawDiamond(g, 5.8));
-  drawGlyphInCell(atlas, 6, 0, (g) => drawHexagram(g, 5.9));
-  drawGlyphInCell(atlas, 7, 0, (g) => drawSpiral(g, 2.1, 0));
-
-  // Row 1: Secondary sacred seals
-  drawGlyphInCell(atlas, 0, 1, (g) => drawCrescent(g, -20));
-  drawGlyphInCell(atlas, 1, 1, (g) => drawDoubleSeal(g));
-  drawGlyphInCell(atlas, 2, 1, (g) => {
-    g.drawPolygonOutline(makeStarPolygon(m, m, 6.0, 1.8, 4, -90), 1.15, WHITE, 1, 0.55);
-    g.drawGlow(m, m, 4.0, WHITE, 0.55, 2.0);
-  });
-  drawGlyphInCell(atlas, 3, 1, (g) => {
-    g.drawRing(m, m, 5.2, 6.1, WHITE, 1, 0.6);
-    drawTriangle(g, 5.0, -90);
-  });
-  drawGlyphInCell(atlas, 4, 1, (g) => {
-    g.drawPolygonOutline(regularPolygon(m, m, 5.8, 6, -90), 1.3, WHITE, 1, 0.65);
-  });
-  drawGlyphInCell(atlas, 5, 1, (g) => {
-    for (let i = 0; i < 8; i += 1) {
-      const a = i * 45 * DEG;
-      g.drawSegment(m, m, m + Math.cos(a) * 6.0, m + Math.sin(a) * 6.0, 1.0, WHITE, 1, 0.55);
-    }
-    g.drawCircle(m, m, 2.0, WHITE, 1, 0.6);
-  });
-  drawGlyphInCell(atlas, 6, 1, (g) => {
-    g.drawSegment(3.0, 9.5, m, 4.2, 1.35, WHITE, 1, 0.6);
-    g.drawSegment(m, 4.2, 13.0, 9.5, 1.35, WHITE, 1, 0.6);
-    g.drawSegment(3.0, 12.6, m, 7.6, 1.1, WHITE, 0.9, 0.6);
-    g.drawSegment(m, 7.6, 13.0, 12.6, 1.1, WHITE, 0.9, 0.6);
-  });
-  drawGlyphInCell(atlas, 7, 1, (g) => {
-    g.drawRing(m, m, 3.8, 4.7, WHITE, 0.95, 0.6);
-    for (let i = 0; i < 9; i += 1) {
-      const a = (-90 + i * 40) * DEG;
-      g.drawCircle(m + Math.cos(a) * 5.7, m + Math.sin(a) * 5.7, 0.9, WHITE, 1, 0.5);
-    }
-  });
-
-  // Rows 2..7: Clean deterministic variations of canonical geometric primitives
-  for (let row = 2; row < 8; row += 1) {
-    for (let col = 0; col < 8; col += 1) {
-      const variant = (row - 2) * 8 + col;
-      drawGlyphInCell(atlas, col, row, (g) => {
-        const sides = 3 + (variant % 6);
-        const rot = -90 + (row - 2) * 15;
-        switch (row) {
-          case 2: // Polygons inscribed in faint outer ring
-            g.drawRing(m, m, 5.2, 5.95, WHITE, 0.72, 0.6);
-            g.drawPolygonOutline(regularPolygon(m, m, 4.8, sides, rot), 1.15, WHITE, 1, 0.6);
-            break;
-          case 3: // Star polygons
-            g.drawPolygonOutline(
-              makeStarPolygon(m, m, 6.0, 2.2 + (col % 3) * 0.45, Math.min(9, 4 + col), rot),
-              1.05,
-              WHITE,
-              1,
-              0.6,
-            );
-            break;
-          case 4: // Soft glowing cores & concentric rings
-            drawGlowOrb(g, 3.5 + (col % 4) * 0.85, 1.8);
-            g.drawRing(m, m, 4.0 + (col % 3) * 0.6, 5.0 + (col % 3) * 0.6, WHITE, 0.9, 0.65);
-            break;
-          case 5: // Cardinal dot rings & reticles
-            g.drawRing(m, m, 2.1, 2.9, WHITE, 0.85, 0.55);
-            for (let i = 0; i < sides + 1; i += 1) {
-              const a = (rot + (i * 360) / (sides + 1)) * DEG;
-              g.drawCircle(m + Math.cos(a) * 5.2, m + Math.sin(a) * 5.2, 0.95, WHITE, 1, 0.5);
-            }
-            break;
-          case 6: // Rotated spirals & crescents
-            if (col % 2 === 0) drawSpiral(g, 1.8 + (col % 3) * 0.35, col * 45);
-            else drawCrescent(g, col * 45);
-            break;
-          default: // Double seals & cross combinations
-            g.drawRing(m, m, 4.9, 5.85, WHITE, 0.95, 0.6);
-            if (col % 2 === 0) {
-              g.drawSegment(m - 4.4, m, m + 4.4, m, 1.0, WHITE, 1, 0.55);
-              g.drawSegment(m, m - 4.4, m, m + 4.4, 1.0, WHITE, 1, 0.55);
-            } else {
-              g.drawPolygonOutline(
-                regularPolygon(m, m, 4.1, 3, -90 + col * 30),
-                1.05,
-                WHITE,
-                1,
-                0.55,
-              );
-              g.drawPolygonOutline(
-                regularPolygon(m, m, 4.1, 3, 90 + col * 30),
-                1.05,
-                WHITE,
-                0.8,
-                0.55,
-              );
-            }
-            break;
-        }
-      });
-    }
-  }
-
-  return atlas.toPngBuffer();
-}
-
 function generatePackIconTexture() {
   const c = new Canvas(64, 64);
   const cx = 32;
@@ -1010,298 +827,6 @@ function generatePackIconTexture() {
   return c.toPngBuffer();
 }
 
-// ---------------------------------------------------------------------------
-// 6 Molang GPU Particle Definitions (format_version: "1.10.0")
-// ---------------------------------------------------------------------------
-
-function buildParticleCommonInit() {
-  return [
-    'v.eff_r = (v.custom_color > 0.5) ? v.r : 0.96;',
-    'v.eff_g = (v.custom_color > 0.5) ? v.g : 0.84;',
-    'v.eff_b = (v.custom_color > 0.5) ? v.b : 0.35;',
-    'v.eff_r2 = (v.custom_color > 0.5) ? v.r2 : 0.25;',
-    'v.eff_g2 = (v.custom_color > 0.5) ? v.g2 : 0.86;',
-    'v.eff_b2 = (v.custom_color > 0.5) ? v.b2 : 1.0;',
-    'v.eff_rad = (v.radius > 0.1) ? v.radius : 3.2;',
-    'v.eff_spin = (v.custom_color > 0.5) ? v.spin : 60.0;',
-    'v.eff_arms = (v.arms >= 3.0) ? math.clamp(math.floor(v.arms + 0.5), 3, 9) : 6;',
-    'v.eff_range = (v.range > 0.5) ? v.range : 12.0;',
-    'v.eff_h = (v.height > 0.2) ? v.height : 3.0;',
-  ].join(' ');
-}
-
-function buildAlphaFadeExpr() {
-  const t = '(v.particle_age / math.max(v.particle_lifetime, 0.001))';
-  return `math.clamp(math.min(${t} * 8.0, (1.0 - ${t}) * 2.5), 0.0, 1.0)`;
-}
-
-function buildColorGradientArray() {
-  const t = 'math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)';
-  return [
-    `v.eff_r * (1.0 - ${t}) + v.eff_r2 * ${t}`,
-    `v.eff_g * (1.0 - ${t}) + v.eff_g2 * ${t}`,
-    `v.eff_b * (1.0 - ${t}) + v.eff_b2 * ${t}`,
-    buildAlphaFadeExpr(),
-  ];
-}
-
-function createParticleFile({
-  identifier,
-  numParticles,
-  lifetime,
-  emitterInit,
-  particleUpdate,
-  particleRender,
-  relativePosition,
-  billboardSize,
-  uvExpr,
-  colorArray,
-}) {
-  const particleInit = {
-    per_update_expression: particleUpdate,
-    per_render_expression:
-      typeof particleRender === 'string' && particleRender.length > 0
-        ? particleRender
-        : particleUpdate,
-  };
-  return {
-    format_version: '1.10.0',
-    particle_effect: {
-      description: {
-        identifier,
-        basic_render_parameters: {
-          material: 'particles_blend',
-          texture: 'textures/particle/ars_glyphs',
-        },
-      },
-      components: {
-        'minecraft:emitter_local_space': {
-          position: true,
-          rotation: false,
-        },
-        'minecraft:emitter_initialization': {
-          creation_expression: emitterInit,
-        },
-        'minecraft:emitter_rate_instant': {
-          num_particles: numParticles,
-        },
-        'minecraft:emitter_lifetime_once': {
-          active_time: lifetime,
-        },
-        'minecraft:emitter_shape_point': {
-          offset: [0, 0, 0],
-        },
-        'minecraft:particle_lifetime_expression': {
-          max_lifetime: lifetime,
-        },
-        'minecraft:particle_initialization': particleInit,
-        'minecraft:particle_motion_parametric': {
-          relative_position: relativePosition,
-        },
-        'minecraft:particle_appearance_billboard': {
-          size: billboardSize,
-          facing_camera_mode: 'rotate_xyz',
-          uv: {
-            texture_width: 128,
-            texture_height: 128,
-            uv: uvExpr,
-            uv_size: [16, 16],
-          },
-        },
-        'minecraft:particle_appearance_tinting': {
-          color: colorArray,
-        },
-      },
-    },
-  };
-}
-
-function generateParticles() {
-  const baseInit = buildParticleCommonInit();
-  const beamInit = [
-    baseInit,
-    'v.raw_dx = (v.custom_color > 0.5) ? v.dir_x : 0.0;',
-    'v.raw_dy = (v.custom_color > 0.5) ? v.dir_y : 0.0;',
-    'v.raw_dz = (v.custom_color > 0.5) ? v.dir_z : 1.0;',
-    'v.dir_len = math.sqrt(v.raw_dx * v.raw_dx + v.raw_dy * v.raw_dy + v.raw_dz * v.raw_dz);',
-    'v.eff_dx = (v.dir_len > 0.001) ? (v.raw_dx / v.dir_len) : 0.0;',
-    'v.eff_dy = (v.dir_len > 0.001) ? (v.raw_dy / v.dir_len) : 0.0;',
-    'v.eff_dz = (v.dir_len > 0.001) ? (v.raw_dz / v.dir_len) : 1.0;',
-    'v.ref_x = (math.abs(v.eff_dy) < 0.9) ? -v.eff_dz : 0.0;',
-    'v.ref_y = (math.abs(v.eff_dy) < 0.9) ? 0.0 : v.eff_dz;',
-    'v.ref_z = (math.abs(v.eff_dy) < 0.9) ? v.eff_dx : -v.eff_dy;',
-    'v.ref_len = math.sqrt(v.ref_x * v.ref_x + v.ref_y * v.ref_y + v.ref_z * v.ref_z);',
-    'v.eff_px = (v.ref_len > 0.001) ? (v.ref_x / v.ref_len) : 1.0;',
-    'v.eff_py = (v.ref_len > 0.001) ? (v.ref_y / v.ref_len) : 0.0;',
-    'v.eff_pz = (v.ref_len > 0.001) ? (v.ref_z / v.ref_len) : 0.0;',
-    'v.eff_qx = v.eff_dy * v.eff_pz - v.eff_dz * v.eff_py;',
-    'v.eff_qy = v.eff_dz * v.eff_px - v.eff_dx * v.eff_pz;',
-    'v.eff_qz = v.eff_dx * v.eff_py - v.eff_dy * v.eff_px;',
-  ].join(' ');
-
-  const colorGrad = buildColorGradientArray();
-
-  // 1. Lullian Wheel: 3 concentric counter-rotating rings (96 instant particles)
-  const lullianWheel = createParticleFile({
-    identifier: 'ars_magna:lullian_wheel',
-    numParticles: 96,
-    lifetime: 1.8,
-    emitterInit: baseInit,
-    particleUpdate: [
-      'v.p_ring = math.clamp(math.floor(v.particle_random_2 * 3.0), 0, 2);',
-      'v.p_rad = (v.p_ring == 0) ? v.eff_rad : ((v.p_ring == 1) ? v.eff_rad * 0.68 : v.eff_rad * 0.36);',
-      'v.p_dir = (v.p_ring == 1) ? -1.35 : ((v.p_ring == 2) ? 1.8 : 1.0);',
-      'v.p_base_ang = v.particle_random_1 * 360.0;',
-      'v.p_y = 0.22 + v.p_ring * 0.26;',
-    ].join(' '),
-    relativePosition: [
-      'v.p_rad * math.cos(v.p_base_ang + v.particle_age * v.eff_spin * v.p_dir)',
-      'v.p_y + 0.08 * math.sin(v.p_base_ang * 3.0 + v.particle_age * 180.0)',
-      'v.p_rad * math.sin(v.p_base_ang + v.particle_age * v.eff_spin * v.p_dir)',
-    ],
-    billboardSize: [
-      '0.22 + 0.10 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0)',
-      '0.22 + 0.10 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0)',
-    ],
-    uvExpr: ['math.clamp(math.floor(v.particle_random_3 * 2.0), 0, 1) * 16', 0],
-    colorArray: colorGrad,
-  });
-
-  // 2. Hermetic Polygon: parametric star/polygon of v.eff_arms vertices (72 instant particles)
-  const hermeticPolygon = createParticleFile({
-    identifier: 'ars_magna:hermetic_polygon',
-    numParticles: 72,
-    lifetime: 1.6,
-    emitterInit: baseInit,
-    particleUpdate: [
-      'v.p_edge = math.floor(v.particle_random_1 * v.eff_arms);',
-      'v.p_step = (v.eff_arms >= 5) ? 2 : 1;',
-      'v.p_a1 = v.p_edge * (360.0 / v.eff_arms);',
-      'v.p_a2 = (v.p_edge + v.p_step) * (360.0 / v.eff_arms);',
-      'v.p_u = v.particle_random_2;',
-      'v.p_lx = math.cos(v.p_a1) * (1.0 - v.p_u) + math.cos(v.p_a2) * v.p_u;',
-      'v.p_lz = math.sin(v.p_a1) * (1.0 - v.p_u) + math.sin(v.p_a2) * v.p_u;',
-    ].join(' '),
-    relativePosition: [
-      'v.eff_rad * (v.p_lx * math.cos(v.particle_age * v.eff_spin * 0.65) - v.p_lz * math.sin(v.particle_age * v.eff_spin * 0.65))',
-      '0.35 + 0.45 * (v.particle_age / math.max(v.particle_lifetime, 0.001)) + 0.08 * math.sin(v.p_a1 + v.particle_age * 200.0)',
-      'v.eff_rad * (v.p_lx * math.sin(v.particle_age * v.eff_spin * 0.65) + v.p_lz * math.cos(v.particle_age * v.eff_spin * 0.65))',
-    ],
-    billboardSize: [
-      '0.24 * (1.0 - 0.35 * (v.particle_age / math.max(v.particle_lifetime, 0.001)))',
-      '0.24 * (1.0 - 0.35 * (v.particle_age / math.max(v.particle_lifetime, 0.001)))',
-    ],
-    uvExpr: ['(v.particle_random_3 > 0.7) ? 80 : 0', 0],
-    colorArray: colorGrad,
-  });
-
-  // 3. Kircher Beam: linear core beam with spiral sheath along (eff_dx, eff_dy, eff_dz) (48 particles)
-  const kircherBeam = createParticleFile({
-    identifier: 'ars_magna:kircher_beam',
-    numParticles: 48,
-    lifetime: 0.9,
-    emitterInit: beamInit,
-    particleUpdate: [
-      'v.p_t = v.particle_random_1;',
-      'v.p_is_spiral = (v.particle_random_3 >= 0.35) ? 1.0 : 0.0;',
-      'v.p_strand = (v.particle_random_2 >= 0.5) ? 180.0 : 0.0;',
-      'v.p_spiral_r = v.p_is_spiral * (0.24 + 0.14 * math.sin(v.p_t * 180.0));',
-    ].join(' '),
-    particleRender: [
-      'v.p_t = v.particle_random_1;',
-      'v.p_is_spiral = (v.particle_random_3 >= 0.35) ? 1.0 : 0.0;',
-      'v.p_strand = (v.particle_random_2 >= 0.5) ? 180.0 : 0.0;',
-      'v.p_spiral_r = v.p_is_spiral * (0.24 + 0.14 * math.sin(v.p_t * 180.0));',
-    ].join(' '),
-    relativePosition: [
-      'v.eff_dx * (v.p_t * v.eff_range) + v.p_spiral_r * (v.eff_px * math.cos(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5) + v.eff_qx * math.sin(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5))',
-      'v.eff_dy * (v.p_t * v.eff_range) + v.p_spiral_r * (v.eff_py * math.cos(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5) + v.eff_qy * math.sin(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5))',
-      'v.eff_dz * (v.p_t * v.eff_range) + v.p_spiral_r * (v.eff_pz * math.cos(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5) + v.eff_qz * math.sin(v.p_t * 720.0 + v.p_strand + v.particle_age * v.eff_spin * 2.5))',
-    ],
-    billboardSize: ['0.22 + (1.0 - v.p_is_spiral) * 0.12', '0.22 + (1.0 - v.p_is_spiral) * 0.12'],
-    uvExpr: [0, 0],
-    colorArray: colorGrad,
-  });
-
-  // 4. Epilogism Wave: expanding radial wave with sinusoidal crest (64 instant particles)
-  const epilogismWave = createParticleFile({
-    identifier: 'ars_magna:epilogism_wave',
-    numParticles: 64,
-    lifetime: 1.3,
-    emitterInit: baseInit,
-    particleUpdate: [
-      'v.p_ang = v.particle_random_1 * 360.0;',
-      'v.p_band = (v.particle_random_2 >= 0.5) ? 1.0 : 0.72;',
-    ].join(' '),
-    relativePosition: [
-      'v.eff_rad * v.p_band * (0.18 + 0.82 * (v.particle_age / math.max(v.particle_lifetime, 0.001))) * math.cos(v.p_ang)',
-      '0.18 + 0.42 * math.sin(v.p_ang * v.eff_arms + v.particle_age * v.eff_spin * 2.0) * (1.0 - 0.45 * (v.particle_age / math.max(v.particle_lifetime, 0.001)))',
-      'v.eff_rad * v.p_band * (0.18 + 0.82 * (v.particle_age / math.max(v.particle_lifetime, 0.001))) * math.sin(v.p_ang)',
-    ],
-    billboardSize: [
-      '0.26 * (0.8 + 0.45 * (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))))',
-      '0.26 * (0.8 + 0.45 * (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))))',
-    ],
-    uvExpr: ['(v.particle_random_3 > 0.6) ? 16 : 0', 0],
-    colorArray: colorGrad,
-  });
-
-  // 5. Double Helix: ascending Latio Mixta counter-phase 0°/180° (56 instant particles)
-  const doubleHelix = createParticleFile({
-    identifier: 'ars_magna:double_helix',
-    numParticles: 56,
-    lifetime: 1.7,
-    emitterInit: baseInit,
-    particleUpdate: [
-      'v.p_u0 = v.particle_random_1;',
-      'v.p_phase = (v.particle_random_2 >= 0.5) ? 180.0 : 0.0;',
-    ].join(' '),
-    relativePosition: [
-      'v.eff_rad * 0.42 * (0.65 + 0.35 * math.sin(math.clamp(v.p_u0 * 0.7 + 0.3 * (v.particle_age / math.max(v.particle_lifetime, 0.001)), 0.0, 1.0) * 180.0)) * math.cos(v.p_u0 * 540.0 + v.p_phase + v.particle_age * v.eff_spin)',
-      'math.clamp(v.p_u0 * 0.7 + 0.3 * (v.particle_age / math.max(v.particle_lifetime, 0.001)), 0.0, 1.0) * v.eff_h',
-      'v.eff_rad * 0.42 * (0.65 + 0.35 * math.sin(math.clamp(v.p_u0 * 0.7 + 0.3 * (v.particle_age / math.max(v.particle_lifetime, 0.001)), 0.0, 1.0) * 180.0)) * math.sin(v.p_u0 * 540.0 + v.p_phase + v.particle_age * v.eff_spin)',
-    ],
-    billboardSize: ['0.23', '0.23'],
-    uvExpr: ['(v.p_phase > 90.0) ? 32 : 0', '(v.p_phase > 90.0) ? 16 : 0'],
-    colorArray: colorGrad,
-  });
-
-  // 6. Glyph Sigil Burst: orbital sigil explosion from 8x8 atlas (24 instant particles)
-  const glyphSigilBurst = createParticleFile({
-    identifier: 'ars_magna:glyph_sigil_burst',
-    numParticles: 24,
-    lifetime: 1.4,
-    emitterInit: baseInit,
-    particleUpdate: [
-      'v.p_ang = v.particle_random_1 * 360.0;',
-      'v.p_phi = (v.particle_random_3 - 0.5) * 90.0;',
-      'v.p_u_cell = math.clamp(math.floor(v.particle_random_2 * 8.0), 0, 7) * 16;',
-      'v.p_v_cell = math.clamp(math.floor(v.particle_random_4 * 2.0), 0, 1) * 16;',
-    ].join(' '),
-    relativePosition: [
-      'v.eff_rad * (0.25 + 0.75 * (1.0 - (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))) * (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))))) * math.cos(v.p_phi) * math.cos(v.p_ang + v.particle_age * v.eff_spin * 0.85)',
-      '0.8 + v.eff_rad * 0.65 * (0.2 + 0.8 * (1.0 - (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))) * (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))))) * math.sin(v.p_phi)',
-      'v.eff_rad * (0.25 + 0.75 * (1.0 - (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))) * (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))))) * math.cos(v.p_phi) * math.sin(v.p_ang + v.particle_age * v.eff_spin * 0.85)',
-    ],
-    billboardSize: [
-      '0.44 * (0.75 + 0.45 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0))',
-      '0.44 * (0.75 + 0.45 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0))',
-    ],
-    uvExpr: ['v.p_u_cell', 'v.p_v_cell'],
-    colorArray: colorGrad,
-  });
-
-  return {
-    'lullian_wheel.json': lullianWheel,
-    'hermetic_polygon.json': hermeticPolygon,
-    'kircher_beam.json': kircherBeam,
-    'epilogism_wave.json': epilogismWave,
-    'double_helix.json': doubleHelix,
-    'glyph_sigil_burst.json': glyphSigilBurst,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Manifests, Items, Recipes, Atlas & Localization
 // ---------------------------------------------------------------------------
 
@@ -1353,9 +878,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Motor combinatório de 810 feitiços (Raimundo Lúlio & Athanasius Kircher) com partículas Molang em GPU.',
+        'Edição Comercial v2.0.1: HUD nativo isolado (title/subtitle atômicos), 810 feitiços, Escala dos Seres e 18 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [1, 0, 0],
+      version: [2, 0, 1],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -1363,21 +888,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [1, 0, 0],
+        version: [2, 0, 1],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [1, 0, 0],
+        version: [2, 0, 1],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [1, 0, 0],
+        version: [2, 0, 1],
       },
       {
         module_name: '@minecraft/server',
@@ -1396,7 +921,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [1, 0, 0],
+      version: [2, 0, 1],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -1404,7 +929,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [1, 0, 0],
+        version: [2, 0, 1],
       },
     ],
   };
@@ -1442,6 +967,7 @@ function buildItems() {
       'minecraft:hand_equipped': true,
     }),
     'epistemic_lens.json': makeItem('epistemic_lens', 'ars_magna_lens', 'equipment', 1),
+    'regula_artis.json': makeItem('regula_artis', 'ars_magna_regula', 'equipment', 1),
     'quintessence_crystal.json': makeItem(
       'quintessence_crystal',
       'ars_magna_crystal',
@@ -1544,6 +1070,18 @@ function buildRecipes() {
       1,
       'ars_magna:quintessence_crystal',
     ),
+    'regula_artis.json': makeRecipe(
+      'regula_artis',
+      [' G ', 'RLR', ' G '],
+      {
+        G: { item: 'minecraft:gold_ingot' },
+        R: { item: 'minecraft:redstone' },
+        L: { item: 'minecraft:lapis_lazuli' },
+      },
+      'regula_artis',
+      1,
+      'minecraft:lapis_lazuli',
+    ),
   };
 }
 
@@ -1556,6 +1094,7 @@ function buildItemTextureAtlas() {
       ars_magna_codex: { textures: 'textures/items/kircher_codex' },
       ars_magna_wand: { textures: 'textures/items/focus_wand' },
       ars_magna_lens: { textures: 'textures/items/epistemic_lens' },
+      ars_magna_regula: { textures: 'textures/items/regula_artis' },
       ars_magna_crystal: { textures: 'textures/items/quintessence_crystal' },
     },
   };
@@ -1563,23 +1102,25 @@ function buildItemTextureAtlas() {
 
 function buildLangFiles() {
   const ptBr = [
-    'pack.name=Ars Magna — Llull & Kircher',
-    'pack.description=Add-on combinatório inspirado na Ars Magna de Raimundo Lúlio e nos Ábacos de Athanasius Kircher: 810 feitiços únicos e partículas geométricas Molang em GPU.',
+    'pack.name=Ars Magna v2.0 — Llull & Kircher',
+    'pack.description=Edição Comercial v2.0: 810 feitiços únicos, 27 arquétipos mecânicos, Escala dos Seres, Barra Azul nativa de Mana, Regula Artis e 18 partículas Molang em GPU.',
     'item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano',
     'item.ars_magna:kircher_codex.name=Códice de Kircher',
     'item.ars_magna:focus_wand.name=Cajado de Foco Hermético',
-    'item.ars_magna:epistemic_lens.name=Espelho Diáfano (Lente de Kircher)',
+    'item.ars_magna:epistemic_lens.name=Espelho Diáfano (Lente Epistemológica)',
+    'item.ars_magna:regula_artis.name=Regula Artis (Configurações)',
     'item.ars_magna:quintessence_crystal.name=Cristal de Quintessência',
     '',
   ].join('\n');
 
   const enUs = [
-    'pack.name=Ars Magna — Llull & Kircher',
-    'pack.description=Combinatorial add-on inspired by Ramon Llull’s Ars Magna and Athanasius Kircher’s Abaci: 810 unique spells and GPU-driven Molang geometric particles.',
+    'pack.name=Ars Magna v2.0 — Llull & Kircher',
+    'pack.description=Commercial Edition v2.0: 810 unique spells, 27 mechanical archetypes, Scala Entium, native Blue Mana Bar, Regula Artis config, and 18 GPU Molang particles.',
     'item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe',
     'item.ars_magna:kircher_codex.name=Codex of Kircher',
     'item.ars_magna:focus_wand.name=Hermetic Focus Wand',
     'item.ars_magna:epistemic_lens.name=Epistemic Lens',
+    'item.ars_magna:regula_artis.name=Regula Artis (Config)',
     'item.ars_magna:quintessence_crystal.name=Quintessence Crystal',
     '',
   ].join('\n');
@@ -1630,6 +1171,7 @@ function main() {
     'kircher_codex.png': generateCodexTexture(),
     'focus_wand.png': generateFocusWandTexture(),
     'epistemic_lens.png': generateEpistemicLensTexture(),
+    'regula_artis.png': generateRegulaArtisTexture(Canvas, metallicGold, mixRgb),
     'quintessence_crystal.png': generateCrystalTexture(),
   };
   for (const [name, buf] of Object.entries(itemPngs)) {
@@ -1637,14 +1179,34 @@ function main() {
     written.push(`RP/textures/items/${name}`);
   }
 
+  // v2.0 UI PNGs + 9-slice metadata
+  const uiAssets = generateUiTextures(Canvas, mixRgb);
+  for (const [name, content] of Object.entries(uiAssets)) {
+    const outPath = path.join(RP_DIR, 'textures', 'ui', name);
+    if (name.endsWith('.json')) {
+      writeJson(outPath, content);
+    } else {
+      writeBinary(outPath, content);
+    }
+    written.push(`RP/textures/ui/${name}`);
+  }
+
+  // v2.0 Native JSON UI (Mana Bar + Lens Card + Spell Badge)
+  const uiJsonFiles = buildUiFiles();
+  for (const [name, content] of Object.entries(uiJsonFiles)) {
+    writeJson(path.join(RP_DIR, 'ui', name), content);
+    written.push(`RP/ui/${name}`);
+  }
+
+  // 256×256 Glyph Atlas (B-K letter glyphs + sacred primitives)
   writeBinary(
     path.join(RP_DIR, 'textures', 'particle', 'ars_glyphs.png'),
-    generateGlyphAtlasTexture(),
+    generateGlyphAtlas256(Canvas, regularPolygon, makeStarPolygon),
   );
   written.push('RP/textures/particle/ars_glyphs.png');
 
-  // Molang GPU Particles
-  const particles = generateParticles();
+  // 18 Molang GPU Particles
+  const particles = generateParticles18();
   for (const [name, spec] of Object.entries(particles)) {
     writeJson(path.join(RP_DIR, 'particles', name), spec);
     written.push(`RP/particles/${name}`);

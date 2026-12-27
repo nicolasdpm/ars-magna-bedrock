@@ -1,5 +1,11 @@
-import { TOTAL_SPELL_COUNT } from '../domain/types.js';
+import { type PlayerHudPrefs, TOTAL_SPELL_COUNT, type WorldConfig } from '../domain/types.js';
 import { getDefaultSpell, getSpellById } from '../engine/combinatorialEngine.js';
+import {
+  DEFAULT_HUD_PREFS,
+  DEFAULT_WORLD_CONFIG,
+  sanitizeHudPrefs,
+  sanitizeWorldConfig,
+} from '../engine/worldConfig.js';
 
 export const BITSET_BYTE_LENGTH = Math.ceil(TOTAL_SPELL_COUNT / 8); // 102 bytes
 export const MAX_QUICK_SLOTS = 8;
@@ -14,17 +20,19 @@ export const STORAGE_KEYS = {
   epistemicTier: 'ars_magna:epistemic_tier_v1',
   inspectedKinds: 'ars_magna:inspected_kinds_v1',
   starterKitGiven: 'ars_magna:starter_kit_v1',
+  worldConfig: 'ars_magna:world_config_v2',
+  hudPrefs: 'ars_magna:hud_prefs_v2',
 } as const;
 
 export const DEFAULT_QUICK_SLOT_IDS: readonly string[] = [
-  'IV:BCE', // Alae Angeli (Voo Aer)
-  'IV:BCI', // Translatio Loci (Blink)
+  'IV:HBC', // Securis Sylvarum (Corte Silvestre Seguro)
+  'IV:EEF', // Furnus Ignis Celer (Acelerar Fornalha)
   'IV:DEI', // Athanor Ferrarius (Mineração/Auto-Smelt)
+  'IV:FEG', // Transmutatio Cupri (Cobre/Concreto)
   'IV:BBB', // Bonitas Infinita (Cura/Santuário)
+  'IV:BCE', // Alae Angeli (Voo Aer)
   'IV:EEE', // Fulmen Potestatis (Relâmpago)
-  'IV:FHI', // Transmutatio Vera (Alquimia + Radar)
-  'IV:GGG', // Abyssus Voluntatis (Vórtice/Ímã)
-  'IV:HHH', // Viriditas Magna (Florescimento)
+  'IV:IHI', // Scala Metallorum (Radar Mineral)
 ];
 
 export interface DimensionAnchor {
@@ -112,7 +120,6 @@ export function decodeBitsetBase64(encoded: string): Uint8Array {
     result[bytePos] = triple & 0xff;
     bytePos += 1;
   }
-  // Mask out unused high bits (810..815) in the final byte (101)
   result[BITSET_BYTE_LENGTH - 1] = (result[BITSET_BYTE_LENGTH - 1] ?? 0) & 0x03;
   return result;
 }
@@ -169,7 +176,8 @@ function parseQuickSlots(raw: unknown): (string | null)[] {
       }
     }
     return slots;
-  } catch {
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse quickSlots:', err);
     return createDefaultQuickSlots();
   }
 }
@@ -195,7 +203,8 @@ function parseFavorites(raw: unknown): number[] {
       }
     }
     return out;
-  } catch {
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse favorites:', err);
     return [];
   }
 }
@@ -223,7 +232,8 @@ function parseAnchor(raw: unknown): DimensionAnchor | null {
       return { x, y, z, dimensionId };
     }
     return null;
-  } catch {
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse anchor:', err);
     return null;
   }
 }
@@ -236,7 +246,8 @@ function parseInspectedKinds(raw: unknown): string[] {
     return parsed
       .filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
       .slice(0, 64);
-  } catch {
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse inspectedKinds:', err);
     return [];
   }
 }
@@ -357,4 +368,34 @@ export function assignQuickSlot(
   state.quickSlots[slotIndex] = spellId;
   saveQuickSlots(store, state.quickSlots);
   return true;
+}
+
+export function loadWorldConfig(worldStore: PropertyStore): WorldConfig {
+  const raw = worldStore.get(STORAGE_KEYS.worldConfig);
+  if (typeof raw !== 'string') return DEFAULT_WORLD_CONFIG;
+  try {
+    return sanitizeWorldConfig(JSON.parse(raw));
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse worldConfig:', err);
+    return DEFAULT_WORLD_CONFIG;
+  }
+}
+
+export function saveWorldConfig(worldStore: PropertyStore, config: WorldConfig): void {
+  worldStore.set(STORAGE_KEYS.worldConfig, JSON.stringify(sanitizeWorldConfig(config)));
+}
+
+export function loadPlayerHudPrefs(playerStore: PropertyStore): PlayerHudPrefs {
+  const raw = playerStore.get(STORAGE_KEYS.hudPrefs);
+  if (typeof raw !== 'string') return DEFAULT_HUD_PREFS;
+  try {
+    return sanitizeHudPrefs(JSON.parse(raw));
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse hudPrefs:', err);
+    return DEFAULT_HUD_PREFS;
+  }
+}
+
+export function savePlayerHudPrefs(playerStore: PropertyStore, prefs: PlayerHudPrefs): void {
+  playerStore.set(STORAGE_KEYS.hudPrefs, JSON.stringify(sanitizeHudPrefs(prefs)));
 }

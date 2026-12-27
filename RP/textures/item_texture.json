@@ -14,6 +14,9 @@
     "ars_magna_lens": {
       "textures": "textures/items/epistemic_lens"
     },
+    "ars_magna_regula": {
+      "textures": "textures/items/regula_artis"
+    },
     "ars_magna_crystal": {
       "textures": "textures/items/quintessence_crystal"
     }

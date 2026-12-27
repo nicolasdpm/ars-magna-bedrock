@@ -1,11 +1,5 @@
 import type { Player } from '@minecraft/server';
-import {
-  ActionFormData,
-  type ActionFormResponse,
-  FormCancelationReason,
-  ModalFormData,
-  type ModalFormResponse,
-} from '@minecraft/server-ui';
+import { ActionFormData, ModalFormData } from '@minecraft/server-ui';
 import { getEpizeucticon } from '../domain/kircherCanon.js';
 import { getAlphabetEntry, getLetterIndex, LULL_ALPHABET } from '../domain/lullianCanon.js';
 import {
@@ -16,123 +10,30 @@ import {
   type LullLetter,
 } from '../domain/types.js';
 import {
-  getDefaultSpell,
   getSpellById,
   invertSpellPolarity,
   parseSpellCode,
   synthesizeBedrockSpell,
 } from '../engine/combinatorialEngine.js';
 import { isBitSet, MAX_QUICK_SLOTS } from '../persistence/grimoireStorage.js';
+import { openConfigMenu } from './configMenu.js';
 import { openGrimoireMenu } from './grimoireMenu.js';
 import { openQuickCastMenu } from './quickCastMenu.js';
+import { openScholasticStudyMenu } from './scholasticStudyMenu.js';
 import type { UiSessionContext } from './uiCallbacks.js';
-
-const ICON_ASTROLABE = 'textures/items/lullian_astrolabe';
-const ICON_CODEX = 'textures/items/kircher_codex';
-const ICON_WAND = 'textures/items/focus_wand';
-const ICON_LENS = 'textures/items/epistemic_lens';
-const ICON_CRYSTAL = 'textures/items/quintessence_crystal';
-
-const READING_MODE_OPTIONS: readonly {
-  readonly value: KircherReadingMode;
-  readonly label: string;
-}[] = [
-  { value: 'perpendiculariter', label: 'Perpendicular (perpendiculariter)' },
-  { value: 'transversim', label: 'Transversal (transversim)' },
-  { value: 'diagonios', label: 'Diagonal (diagonios)' },
-];
-
-const PRINCIPLE_DROPDOWN_ITEMS: readonly string[] = LULL_ALPHABET.map(
-  (entry) => `${entry.letter} — ${entry.principlePt} (${entry.principleLatin})`,
-);
-
-function notifyPlayer(player: Player, message: string): void {
-  if (player.isValid) {
-    player.sendMessage(message);
-  }
-}
-
-function formatErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-async function showActionForm(
-  player: Player,
-  form: ActionFormData,
-  contextLabel: string,
-): Promise<ActionFormResponse | null> {
-  try {
-    const response = await form.show(player);
-    if (response.canceled) {
-      if (response.cancelationReason === FormCancelationReason.UserBusy) {
-        return null;
-      }
-      return null;
-    }
-    return response;
-  } catch (error: unknown) {
-    console.warn(`[ArsMagna UI] Falha ao exibir ${contextLabel}: ${formatErrorMessage(error)}`);
-    notifyPlayer(player, `§cNão foi possível abrir ${contextLabel}. Tente novamente.`);
-    return null;
-  }
-}
-
-async function showModalForm(
-  player: Player,
-  form: ModalFormData,
-  contextLabel: string,
-): Promise<ModalFormResponse | null> {
-  try {
-    const response = await form.show(player);
-    if (response.canceled) {
-      if (response.cancelationReason === FormCancelationReason.UserBusy) {
-        return null;
-      }
-      return null;
-    }
-    return response;
-  } catch (error: unknown) {
-    console.warn(`[ArsMagna UI] Falha ao exibir ${contextLabel}: ${formatErrorMessage(error)}`);
-    notifyPlayer(player, `§cNão foi possível abrir ${contextLabel}. Tente novamente.`);
-    return null;
-  }
-}
-
-function formatFigureCategory(spell: BedrockSpellSpec): string {
-  if (spell.figure === 'A') return 'Figura A (Dignidade Primordial)';
-  if (spell.figure === 'III') {
-    return spell.polarity === 'reverse'
-      ? 'Figura III (Câmara Binária · Inversa)'
-      : 'Figura III (Câmara Binária · Direta)';
-  }
-  const resonanceLabel =
-    spell.resonance === 'triplicatio'
-      ? 'Triplicatio'
-      : spell.resonance === 'duplicatio'
-        ? 'Duplicatio'
-        : 'Simplex';
-  return `Figura IV / Ábaco (${resonanceLabel})`;
-}
-
-function formatReadingModeLabel(mode: KircherReadingMode): string {
-  const match = READING_MODE_OPTIONS.find((item) => item.value === mode);
-  return match?.label ?? 'Perpendicular (perpendiculariter)';
-}
-
-function readDropdownIndex(value: boolean | number | string | undefined, max: number): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value >= max) {
-    return 0;
-  }
-  return value;
-}
-
-function getLetterAt(index: number): LullLetter {
-  return LULL_LETTERS[index] ?? 'B';
-}
-
-function getActiveSpell(ctx: UiSessionContext): BedrockSpellSpec {
-  return getSpellById(ctx.grimoire.activeSpellId) ?? getDefaultSpell();
-}
+import {
+  formatFigureCategory,
+  formatReadingModeLabel,
+  getActiveSpell,
+  getLetterAt,
+  notifyPlayer,
+  PRINCIPLE_DROPDOWN_ITEMS,
+  READING_MODE_OPTIONS,
+  readDropdownIndex,
+  showActionForm,
+  showModalForm,
+  UI_ICONS,
+} from './uiHelpers.js';
 
 async function openQuickSlotPicker(
   player: Player,
@@ -143,7 +44,7 @@ async function openQuickSlotPicker(
   const form = new ActionFormData()
     .title('§6Gravar em Slot Rápido')
     .body(
-      `§7Escolha o slot (§f1–${MAX_QUICK_SLOTS}§7) para §e${spell.chamberCode}§7 (${spell.ptName}):`,
+      `§7Escolha o slot (§f1–${MAX_QUICK_SLOTS}§7) para §e${spell.chamberCode}§7 (${spell.archetypeTitlePt}):`,
     );
 
   for (let i = 0; i < MAX_QUICK_SLOTS; i += 1) {
@@ -151,11 +52,11 @@ async function openQuickSlotPicker(
     const existingSpell = existingId !== null ? getSpellById(existingId) : null;
     const slotLabel =
       existingSpell !== null
-        ? `§6${i + 1}. §f[${existingSpell.chamberCode}] ${existingSpell.ptName.slice(0, 26)}`
+        ? `§6${i + 1}. §f[${existingSpell.chamberCode}] ${existingSpell.archetypeTitlePt}`
         : `§7${i + 1}. [Slot Vazio]`;
-    form.button(slotLabel, existingSpell !== null ? ICON_WAND : ICON_ASTROLABE);
+    form.button(slotLabel, existingSpell !== null ? UI_ICONS.wand : UI_ICONS.astrolabe);
   }
-  form.button('§7Voltar', ICON_CODEX);
+  form.button('§7Voltar', UI_ICONS.codex);
 
   const response = await showActionForm(player, form, 'seletor de slots rápidos');
   if (response === null || response.selection === undefined) {
@@ -171,7 +72,7 @@ async function openQuickSlotPicker(
     ctx.onAssignQuickSlot(response.selection, spell.id);
     notifyPlayer(
       player,
-      `§aSlot rápido §e${response.selection + 1}§a gravado com §6${spell.chamberCode}§a (${spell.kircherNotation}).`,
+      `§aSlot rápido §e${response.selection + 1}§a gravado com §6${spell.chamberCode}§a (${spell.archetypeTitlePt}).`,
     );
   }
 
@@ -185,16 +86,6 @@ export async function openSpellPreview(
   onBack?: () => Promise<void>,
 ): Promise<void> {
   const outerLetter = spell.letters[0] ?? 'B';
-  const mediumLetter = spell.letters[1] ?? outerLetter;
-  const innerLetter = spell.letters[2] ?? mediumLetter;
-
-  const outerEntry = getAlphabetEntry(outerLetter);
-  const mediumEntry = getAlphabetEntry(mediumLetter);
-  const innerEntry = getAlphabetEntry(innerLetter);
-  const deliverySummary =
-    spell.figure === 'A' ? getAlphabetEntry('I').deliverySummary : mediumEntry.deliverySummary;
-  const targetSummary = spell.figure === 'A' ? outerEntry.targetSummary : innerEntry.targetSummary;
-
   const epizeucticon = getEpizeucticon(outerLetter);
   const isFavorite = ctx.grimoire.favorites.includes(spell.ordinalIndex);
   const isDiscovered = isBitSet(ctx.grimoire.discovered, spell.ordinalIndex);
@@ -205,39 +96,36 @@ export async function openSpellPreview(
     `§6§l${spell.ptName}`,
     `§7${spell.latinName}`,
     '',
-    `§eCódigo: §f${spell.id}  §7|  §eKircher: §b${spell.kircherNotation}`,
-    `§eCategoria: §f${formatFigureCategory(spell)}`,
+    `§eArquétipo: §f${spell.archetypeTitlePt}  §7|  §eFigura T: §b${spell.scholasticStudy.figureTTriangleCode}`,
+    `§eCódigo: §f${spell.id}  §7|  §eKircher: §b${spell.kircherNotation}  §7|  §eElemento: §f${spell.element}`,
     `§ePolaridade: §f${polarityLabel}  §7|  §eLeitura: §f${formatReadingModeLabel(spell.readingMode)}`,
     `§eEstado: ${isDiscovered ? '§a✦ Descoberto' : '§7☆ Não descoberto'}  §7|  ${isFavorite ? '§e★ Favorito' : '§7☆ Comum'}`,
   ];
 
   if (spell.synergyTitle !== null) {
-    bodyLines.push(`§6§l★ Sinergia Hermética Magna: §e${spell.synergyTitle}`);
+    bodyLines.push(`§6§l★ Sinergia Magna: §e${spell.synergyTitle}`);
   }
 
   bodyLines.push(
     '',
-    `§eProposição (Latim): §o§f"${spell.propositionLatin}"`,
-    `§eProposição (PT): §f"${spell.propositionPt}"`,
+    `§eProposição: §f"${spell.propositionPt}"`,
+    `§bEfeito: §f${spell.effectSummary}`,
+    `§dCatalisador (mão sec.): §f${spell.offhandHintPt}`,
     '',
-    `§bOperação (${spell.domainOp}): §f${outerEntry.domainSummary}`,
-    `§bEntrega (${spell.delivery}): §f${deliverySummary}`,
-    `§bConsequência (${spell.targetMod}): §f${targetSummary}`,
-    '',
-    `§eCusto de Foco: §b${spell.focusCost} §7(Atual: ${Math.floor(ctx.currentFocus)})`,
-    `§eCooldown: §f${cooldownSeconds}s  §7|  §ePotência: §f${spell.power}  §7|  §eRaio: §f${spell.radius}m  §7|  §eAlcance: §f${spell.range}m`,
-    `§dEpizeucticon → Próximo Ábaco: §f${epizeucticon.nextAbacusLetter} §7(${epizeucticon.latinFormula})`,
+    `§eRecarga: §f${cooldownSeconds}s  §7|  §ePotência: §f${spell.power}  §7|  §eRaio: §f${spell.radius}m  §7|  §eAlcance: §f${spell.range}m`,
+    `§dEpizeucticon → Próximo: §f${epizeucticon.nextAbacusLetter} §7(${epizeucticon.latinFormula})`,
   );
 
   const form = new ActionFormData()
     .title(`§6Câmara ${spell.chamberCode}`)
     .body(bodyLines.join('\n'))
-    .button('§aConjurar Agora', ICON_WAND)
-    .button('§bEquipar no Cajado', ICON_WAND)
-    .button('§6Gravar em Slot Rápido', ICON_ASTROLABE)
-    .button(isFavorite ? '§eDesfavoritar' : '§7Favoritar', ICON_CRYSTAL)
-    .button('§dInverter Evacuação', ICON_LENS)
-    .button('§7Voltar', ICON_CODEX);
+    .button('§aConjurar Agora', UI_ICONS.wand)
+    .button('§bEquipar no Cajado', UI_ICONS.wand)
+    .button('§eEstudo Escolástico\n§7Lúlio, Kircher & Citações', UI_ICONS.codex)
+    .button('§6Gravar em Slot Rápido', UI_ICONS.astrolabe)
+    .button(isFavorite ? '§eDesfavoritar' : '§7Favoritar', UI_ICONS.crystal)
+    .button('§dInverter Evacuação', UI_ICONS.lens)
+    .button('§7Voltar', UI_ICONS.codex);
 
   const response = await showActionForm(player, form, `prévia da câmara ${spell.chamberCode}`);
   if (response === null || response.selection === undefined) {
@@ -245,23 +133,25 @@ export async function openSpellPreview(
   }
 
   switch (response.selection) {
-    case 0: {
+    case 0:
       ctx.onCastSpell(spell);
       return;
-    }
-    case 1: {
+    case 1:
       ctx.onEquipSpell(spell);
       notifyPlayer(
         player,
-        `§bFeitiço equipado no cajado: §e${spell.chamberCode} §7(${spell.kircherNotation})`,
+        `§bEquipado no cajado: §e${spell.chamberCode} §7(${spell.archetypeTitlePt})`,
       );
       return;
-    }
-    case 2: {
+    case 2:
+      await openScholasticStudyMenu(player, ctx, spell, () =>
+        openSpellPreview(player, ctx, spell, onBack),
+      );
+      return;
+    case 3:
       await openQuickSlotPicker(player, ctx, spell, onBack);
       return;
-    }
-    case 3: {
+    case 4: {
       const nowFavorite = ctx.onToggleFavorite(spell);
       notifyPlayer(
         player,
@@ -272,23 +162,21 @@ export async function openSpellPreview(
       await openSpellPreview(player, ctx, spell, onBack);
       return;
     }
-    case 4: {
+    case 5: {
       const inverted = invertSpellPolarity(spell);
       notifyPlayer(player, `§dEvacuação invertida: §f${spell.id} §7→ §e${inverted.id}`);
       await openSpellPreview(player, ctx, inverted, onBack);
       return;
     }
-    case 5: {
+    case 6:
       if (onBack !== undefined) {
         await onBack();
       } else {
         await openAstrolabeMenu(player, ctx);
       }
       return;
-    }
-    default: {
+    default:
       return;
-    }
   }
 }
 
@@ -304,13 +192,13 @@ async function openFigureIVDisks(player: Player, ctx: UiSessionContext): Promise
 
   const form = new ModalFormData()
     .title('§6Quarta Figura — 729 Ábacos')
-    .dropdown('Anel Externo (Operação de Domínio)', [...PRINCIPLE_DROPDOWN_ITEMS], {
+    .dropdown('Anel Externo (Domínio B–K)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: outerDefault,
     })
-    .dropdown('Anel Médio (Topologia de Entrega)', [...PRINCIPLE_DROPDOWN_ITEMS], {
+    .dropdown('Anel Médio (Triângulo Figura T: BCD / EFG / HIK)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: medDefault,
     })
-    .dropdown('Anel Interno (Consequência no Alvo)', [...PRINCIPLE_DROPDOWN_ITEMS], {
+    .dropdown('Anel Interno (Consequência & Alvo)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: innerDefault,
     })
     .toggle('Inverter Evacuação (Polaridade Reversa)', {
@@ -354,16 +242,14 @@ async function openFigureIIIMenu(player: Player, ctx: UiSessionContext): Promise
     rawSecondDefault === firstDefault ? (firstDefault + 1) % LULL_LETTERS.length : rawSecondDefault;
 
   const form = new ModalFormData()
-    .title('§6Figura III — Câmaras Binárias')
-    .dropdown('Primeira Dignidade (A)', [...PRINCIPLE_DROPDOWN_ITEMS], {
+    .title('§6Figura III — 36 Câmaras')
+    .dropdown('Primeira Dignidade (in recto)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: firstDefault,
     })
-    .dropdown('Segunda Dignidade (B — distinta de A)', [...PRINCIPLE_DROPDOWN_ITEMS], {
+    .dropdown('Segunda Dignidade (in obliquo — distinta)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: secondDefault,
     })
-    .toggle('Inverter Evacuação (AB ↔ BA)', {
-      defaultValue: false,
-    });
+    .toggle('Inverter Evacuação (AB ↔ BA)', { defaultValue: false });
 
   const response = await showModalForm(player, form, 'seletor da Figura III');
   if (response === null || response.formValues === undefined) {
@@ -375,10 +261,7 @@ async function openFigureIIIMenu(player: Player, ctx: UiSessionContext): Promise
   const invert = response.formValues[2] === true;
 
   if (firstIdx === secondIdx) {
-    notifyPlayer(
-      player,
-      '§cA Figura III exige duas letras distintas (ex.: B e C). Escolha princípios diferentes.',
-    );
+    notifyPlayer(player, '§cA Figura III exige duas letras distintas (ex.: B e C).');
     await openAstrolabeMenu(player, ctx);
     return;
   }
@@ -414,15 +297,13 @@ async function openFigureAMenu(player: Player, ctx: UiSessionContext): Promise<v
   for (const entry of LULL_ALPHABET) {
     form.button(
       `§6${entry.letter} §f— ${entry.principlePt} §7(${entry.principleLatin})`,
-      ICON_CRYSTAL,
+      UI_ICONS.crystal,
     );
   }
-  form.button('§7Voltar ao Astrolábio', ICON_ASTROLABE);
+  form.button('§7Voltar ao Astrolábio', UI_ICONS.astrolabe);
 
   const response = await showActionForm(player, form, 'menu da Figura A');
-  if (response === null || response.selection === undefined) {
-    return;
-  }
+  if (response === null || response.selection === undefined) return;
 
   if (response.selection === LULL_ALPHABET.length) {
     await openAstrolabeMenu(player, ctx);
@@ -448,18 +329,16 @@ async function openDirectCodeInput(player: Player, ctx: UiSessionContext): Promi
   const active = getActiveSpell(ctx);
   const form = new ModalFormData()
     .title('§6Entrada Direta por Código')
-    .textField('Código da Câmara (B–K, sem J)', 'Ex.: BCD, EEE, BC-, III:CB:R, A:B', {
+    .textField('Código da Câmara (B–K, sem J)', 'Ex.: HBC, EEF, BCD, EEE, BC-', {
       defaultValue: active.chamberCode,
     });
 
   const response = await showModalForm(player, form, 'entrada direta por código');
-  if (response === null || response.formValues === undefined) {
-    return;
-  }
+  if (response === null || response.formValues === undefined) return;
 
   const rawCode = response.formValues[0];
   if (typeof rawCode !== 'string' || rawCode.trim().length === 0) {
-    notifyPlayer(player, '§cInforme um código válido (ex.: BCD, EEE, BC-, III:CB:R).');
+    notifyPlayer(player, '§cInforme um código válido (ex.: HBC, EEF, BCD, EEE).');
     await openAstrolabeMenu(player, ctx);
     return;
   }
@@ -468,7 +347,7 @@ async function openDirectCodeInput(player: Player, ctx: UiSessionContext): Promi
   if (parsed === null) {
     notifyPlayer(
       player,
-      `§cCódigo inválido: "${rawCode.trim()}". Use letras B, C, D, E, F, G, H, I, K (ex.: BCD, EEE, BC-, III:CB:R).`,
+      `§cCódigo inválido: "${rawCode.trim()}". Use letras B, C, D, E, F, G, H, I, K.`,
     );
     await openAstrolabeMenu(player, ctx);
     return;
@@ -481,10 +360,9 @@ export async function openAstrolabeMenu(player: Player, ctx: UiSessionContext): 
   const active = getActiveSpell(ctx);
   const bodyLines: string[] = [
     '§6§lCâmara Alinhada no Cajado',
-    `§eCódigo: §f${active.chamberCode} §7(${active.id})  §eKircher: §b${active.kircherNotation}`,
-    `§f${active.ptName}`,
-    `§7§o${active.latinName}`,
-    `§eCusto: §b${active.focusCost} Foco §7(Atual: ${Math.floor(ctx.currentFocus)})  §7|  §eCategoria: §f${formatFigureCategory(active)}`,
+    `§e[${active.chamberCode}] §f${active.archetypeTitlePt} §7(${active.kircherNotation})`,
+    `§7${formatFigureCategory(active)} · Figura T: §b${active.scholasticStudy.figureTTriangleCode}`,
+    `§7§o${getAlphabetEntry(active.letters[0] ?? 'B').principlePt} · ${active.element}`,
   ];
 
   if (active.synergyTitle !== null) {
@@ -494,45 +372,40 @@ export async function openAstrolabeMenu(player: Player, ctx: UiSessionContext): 
   const form = new ActionFormData()
     .title('§6Astrolábio Luliano')
     .body(bodyLines.join('\n'))
-    .button('§6Girar Discos Concêntricos\n§7Quarta Figura / 729 Ábacos', ICON_ASTROLABE)
-    .button('§bFigura III — 36 Câmaras\n§7Evacuação Direta/Inversa (AB/BA)', ICON_LENS)
-    .button('§eFigura A — 9 Dignidades\n§7Princípios Primordiais (B–K)', ICON_CRYSTAL)
-    .button('§aSlots Rápidos\n§7Arca Combinatoria (1–8)', ICON_WAND)
-    .button('§dEntrada Direta por Código\n§7BCD, EEE, BC-, III:CB:R', ICON_LENS)
-    .button('§6Abrir Grimório\n§7Tabula Generalis', ICON_CODEX);
+    .button('§6Girar Discos Concêntricos\n§7Quarta Figura / 729 Ábacos', UI_ICONS.astrolabe)
+    .button('§bFigura III — 36 Câmaras\n§7Evacuação In Recto / In Obliquo', UI_ICONS.lens)
+    .button('§eFigura A — 9 Dignidades\n§7Princípios Primordiais (B–K)', UI_ICONS.crystal)
+    .button('§aSlots Rápidos\n§7Arca Combinatoria (1–8)', UI_ICONS.wand)
+    .button('§dEntrada Direta por Código\n§7HBC, EEF, BCD, EEE, BC-', UI_ICONS.lens)
+    .button('§6Abrir Grimório\n§7Tabula Generalis', UI_ICONS.codex)
+    .button('§7Configurações\n§7Regula Artis', UI_ICONS.regula);
 
   const response = await showActionForm(player, form, 'menu do Astrolábio Luliano');
-  if (response === null || response.selection === undefined) {
-    return;
-  }
+  if (response === null || response.selection === undefined) return;
 
   switch (response.selection) {
-    case 0: {
+    case 0:
       await openFigureIVDisks(player, ctx);
       return;
-    }
-    case 1: {
+    case 1:
       await openFigureIIIMenu(player, ctx);
       return;
-    }
-    case 2: {
+    case 2:
       await openFigureAMenu(player, ctx);
       return;
-    }
-    case 3: {
+    case 3:
       await openQuickCastMenu(player, ctx);
       return;
-    }
-    case 4: {
+    case 4:
       await openDirectCodeInput(player, ctx);
       return;
-    }
-    case 5: {
+    case 5:
       await openGrimoireMenu(player, ctx);
       return;
-    }
-    default: {
+    case 6:
+      await openConfigMenu(player, ctx);
       return;
-    }
+    default:
+      return;
   }
 }

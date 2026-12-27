@@ -14,10 +14,10 @@
         "rotation": false
       },
       "minecraft:emitter_initialization": {
-        "creation_expression": "v.eff_r = (v.custom_color > 0.5) ? v.r : 0.96; v.eff_g = (v.custom_color > 0.5) ? v.g : 0.84; v.eff_b = (v.custom_color > 0.5) ? v.b : 0.35; v.eff_r2 = (v.custom_color > 0.5) ? v.r2 : 0.25; v.eff_g2 = (v.custom_color > 0.5) ? v.g2 : 0.86; v.eff_b2 = (v.custom_color > 0.5) ? v.b2 : 1.0; v.eff_rad = (v.radius > 0.1) ? v.radius : 3.2; v.eff_spin = (v.custom_color > 0.5) ? v.spin : 60.0; v.eff_arms = (v.arms >= 3.0) ? math.clamp(math.floor(v.arms + 0.5), 3, 9) : 6; v.eff_range = (v.range > 0.5) ? v.range : 12.0; v.eff_h = (v.height > 0.2) ? v.height : 3.0;"
+        "creation_expression": "v.eff_r = (v.custom_color > 0.5) ? v.r : 0.96; v.eff_g = (v.custom_color > 0.5) ? v.g : 0.84; v.eff_b = (v.custom_color > 0.5) ? v.b : 0.35; v.eff_r2 = (v.custom_color > 0.5) ? v.r2 : 0.25; v.eff_g2 = (v.custom_color > 0.5) ? v.g2 : 0.86; v.eff_b2 = (v.custom_color > 0.5) ? v.b2 : 1.0; v.eff_rad = (v.radius > 0.1) ? v.radius : 3.2; v.eff_spin = (v.custom_color > 0.5) ? v.spin : 60.0; v.eff_arms = (v.arms >= 3.0) ? math.clamp(math.floor(v.arms + 0.5), 3, 9) : 6; v.eff_range = (v.range > 0.5) ? v.range : 12.0; v.eff_h = (v.height > 0.2) ? v.height : 3.0; v.eff_gu = (v.custom_color > 0.5) ? math.floor(v.glyph_u * 256.0 + 0.5) : 0.0; v.eff_gv = (v.custom_color > 0.5) ? math.floor(v.glyph_v * 256.0 + 0.5) : 0.0;"
       },
       "minecraft:emitter_rate_instant": {
-        "num_particles": 96
+        "num_particles": 90
       },
       "minecraft:emitter_lifetime_once": {
         "active_time": 1.8
@@ -33,27 +33,27 @@
         "max_lifetime": 1.8
       },
       "minecraft:particle_initialization": {
-        "per_update_expression": "v.p_ring = math.clamp(math.floor(v.particle_random_2 * 3.0), 0, 2); v.p_rad = (v.p_ring == 0) ? v.eff_rad : ((v.p_ring == 1) ? v.eff_rad * 0.68 : v.eff_rad * 0.36); v.p_dir = (v.p_ring == 1) ? -1.35 : ((v.p_ring == 2) ? 1.8 : 1.0); v.p_base_ang = v.particle_random_1 * 360.0; v.p_y = 0.22 + v.p_ring * 0.26;",
-        "per_render_expression": "v.p_ring = math.clamp(math.floor(v.particle_random_2 * 3.0), 0, 2); v.p_rad = (v.p_ring == 0) ? v.eff_rad : ((v.p_ring == 1) ? v.eff_rad * 0.68 : v.eff_rad * 0.36); v.p_dir = (v.p_ring == 1) ? -1.35 : ((v.p_ring == 2) ? 1.8 : 1.0); v.p_base_ang = v.particle_random_1 * 360.0; v.p_y = 0.22 + v.p_ring * 0.26;"
+        "per_update_expression": "v.p_ring = math.clamp(math.floor(v.particle_random_2 * 3.0), 0, 2); v.p_rad = (v.p_ring == 0) ? v.eff_rad : ((v.p_ring == 1) ? v.eff_rad * 0.68 : v.eff_rad * 0.36); v.p_dir = (v.p_ring == 1) ? -1.35 : ((v.p_ring == 2) ? 1.8 : 1.0); v.p_ang = v.particle_random_1 * 360.0;",
+        "per_render_expression": "v.p_ring = math.clamp(math.floor(v.particle_random_2 * 3.0), 0, 2); v.p_rad = (v.p_ring == 0) ? v.eff_rad : ((v.p_ring == 1) ? v.eff_rad * 0.68 : v.eff_rad * 0.36); v.p_dir = (v.p_ring == 1) ? -1.35 : ((v.p_ring == 2) ? 1.8 : 1.0); v.p_ang = v.particle_random_1 * 360.0;"
       },
       "minecraft:particle_motion_parametric": {
         "relative_position": [
-          "v.p_rad * math.cos(v.p_base_ang + v.particle_age * v.eff_spin * v.p_dir)",
-          "v.p_y + 0.08 * math.sin(v.p_base_ang * 3.0 + v.particle_age * 180.0)",
-          "v.p_rad * math.sin(v.p_base_ang + v.particle_age * v.eff_spin * v.p_dir)"
+          "v.p_rad * math.cos(v.p_ang + v.particle_age * v.eff_spin * v.p_dir)",
+          "0.22 + v.p_ring * 0.25 + 0.08 * math.sin(v.p_ang * 3.0 + v.particle_age * 180.0)",
+          "v.p_rad * math.sin(v.p_ang + v.particle_age * v.eff_spin * v.p_dir)"
         ]
       },
       "minecraft:particle_appearance_billboard": {
         "size": [
-          "0.22 + 0.10 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0)",
-          "0.22 + 0.10 * math.sin((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 180.0)"
+          "0.24",
+          "0.24"
         ],
         "facing_camera_mode": "rotate_xyz",
         "uv": {
-          "texture_width": 128,
-          "texture_height": 128,
+          "texture_width": 256,
+          "texture_height": 256,
           "uv": [
-            "math.clamp(math.floor(v.particle_random_3 * 2.0), 0, 1) * 16",
+            "(v.particle_random_3 > 0.72) ? v.eff_gu : 160",
             0
           ],
           "uv_size": [
@@ -67,7 +67,7 @@
           "v.eff_r * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_r2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
           "v.eff_g * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_g2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
           "v.eff_b * (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) + v.eff_b2 * math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)",
-          "math.clamp(math.min((v.particle_age / math.max(v.particle_lifetime, 0.001)) * 8.0, (1.0 - (v.particle_age / math.max(v.particle_lifetime, 0.001))) * 2.5), 0.0, 1.0)"
+          "math.clamp(math.min(math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0) * 8.0, (1.0 - math.clamp(v.particle_age / math.max(v.particle_lifetime, 0.001), 0.0, 1.0)) * 2.4), 0.0, 1.0)"
         ]
       }
     }

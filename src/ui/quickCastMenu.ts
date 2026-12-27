@@ -1,59 +1,11 @@
 import type { Player } from '@minecraft/server';
-import {
-  ActionFormData,
-  type ActionFormResponse,
-  FormCancelationReason,
-} from '@minecraft/server-ui';
+import { ActionFormData } from '@minecraft/server-ui';
 import type { BedrockSpellSpec } from '../domain/types.js';
-import {
-  getDefaultSpell,
-  getSpellById,
-  invertSpellPolarity,
-} from '../engine/combinatorialEngine.js';
+import { getSpellById, invertSpellPolarity } from '../engine/combinatorialEngine.js';
 import { MAX_QUICK_SLOTS } from '../persistence/grimoireStorage.js';
 import { openAstrolabeMenu, openSpellPreview } from './astrolabeMenu.js';
 import type { UiSessionContext } from './uiCallbacks.js';
-
-const ICON_ASTROLABE = 'textures/items/lullian_astrolabe';
-const ICON_CODEX = 'textures/items/kircher_codex';
-const ICON_WAND = 'textures/items/focus_wand';
-const ICON_LENS = 'textures/items/epistemic_lens';
-const ICON_CRYSTAL = 'textures/items/quintessence_crystal';
-
-function notifyPlayer(player: Player, message: string): void {
-  if (player.isValid) {
-    player.sendMessage(message);
-  }
-}
-
-function formatErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-async function showActionForm(
-  player: Player,
-  form: ActionFormData,
-  contextLabel: string,
-): Promise<ActionFormResponse | null> {
-  try {
-    const response = await form.show(player);
-    if (response.canceled) {
-      if (response.cancelationReason === FormCancelationReason.UserBusy) {
-        return null;
-      }
-      return null;
-    }
-    return response;
-  } catch (error: unknown) {
-    console.warn(`[ArsMagna UI] Falha ao exibir ${contextLabel}: ${formatErrorMessage(error)}`);
-    notifyPlayer(player, `§cNão foi possível abrir ${contextLabel}. Tente novamente.`);
-    return null;
-  }
-}
-
-function getActiveSpell(ctx: UiSessionContext): BedrockSpellSpec {
-  return getSpellById(ctx.grimoire.activeSpellId) ?? getDefaultSpell();
-}
+import { getActiveSpell, notifyPlayer, showActionForm, UI_ICONS } from './uiHelpers.js';
 
 async function openSlotActionMenu(
   player: Player,
@@ -68,21 +20,19 @@ async function openSlotActionMenu(
     const form = new ActionFormData()
       .title(`§6Slot Rápido ${slotNumber}`)
       .body(
-        `§7Este slot está vazio.\n§7Feitiço ativo no cajado: §e${active.chamberCode} §7(${active.ptName})`,
+        `§7Este slot está vazio.\n§7Feitiço ativo no cajado: §e${active.chamberCode} §7(${active.archetypeTitlePt})`,
       )
-      .button(`§aGravar Feitiço Ativo (${active.chamberCode})`, ICON_ASTROLABE)
-      .button('§7Voltar aos Slots Rápidos', ICON_CODEX);
+      .button(`§aGravar Feitiço Ativo (${active.chamberCode})`, UI_ICONS.astrolabe)
+      .button('§7Voltar aos Slots Rápidos', UI_ICONS.codex);
 
     const response = await showActionForm(player, form, `slot rápido ${slotNumber}`);
-    if (response === null || response.selection === undefined) {
-      return;
-    }
+    if (response === null || response.selection === undefined) return;
 
     if (response.selection === 0) {
       ctx.onAssignQuickSlot(slotIndex, active.id);
       notifyPlayer(
         player,
-        `§aSlot §e${slotNumber}§a configurado com §6${active.chamberCode}§a (${active.kircherNotation}).`,
+        `§aSlot §e${slotNumber}§a configurado com §6${active.chamberCode}§a (${active.archetypeTitlePt}).`,
       );
     }
     await openQuickCastMenu(player, ctx);
@@ -90,66 +40,54 @@ async function openSlotActionMenu(
   }
 
   const form = new ActionFormData()
-    .title(`§6Slot Rápido ${slotNumber}: ${slotSpell.chamberCode}`)
+    .title(`§6Slot ${slotNumber}: ${slotSpell.chamberCode}`)
     .body(
       [
-        `§e${slotSpell.ptName}`,
-        `§7${slotSpell.latinName}`,
-        `§bCusto: §f${slotSpell.focusCost} Foco  §7|  §eKircher: §b${slotSpell.kircherNotation}`,
-        `§7Feitiço ativo atual: §f${active.chamberCode}`,
+        `§e${slotSpell.archetypeTitlePt}`,
+        `§7${slotSpell.ptName}`,
+        `§bKircher: §f${slotSpell.kircherNotation}  §7|  §eFigura T: §f${slotSpell.scholasticStudy.figureTTriangleCode}`,
+        `§dCatalisador: §f${slotSpell.offhandHintPt}`,
       ].join('\n'),
     )
-    .button('§aConjurar Agora', ICON_WAND)
-    .button('§bEquipar no Cajado', ICON_WAND)
-    .button(`§6Trocar para Feitiço Ativo (${active.chamberCode})`, ICON_ASTROLABE)
-    .button('§eVer Detalhes da Câmara', ICON_CODEX)
-    .button('§cLimpar Slot', ICON_LENS)
-    .button('§7Voltar', ICON_CODEX);
+    .button('§aConjurar Agora', UI_ICONS.wand)
+    .button('§bEquipar no Cajado', UI_ICONS.wand)
+    .button(`§6Trocar para Ativo (${active.chamberCode})`, UI_ICONS.astrolabe)
+    .button('§eVer Detalhes da Câmara', UI_ICONS.codex)
+    .button('§cLimpar Slot', UI_ICONS.lens)
+    .button('§7Voltar', UI_ICONS.codex);
 
   const response = await showActionForm(player, form, `ações do slot ${slotNumber}`);
-  if (response === null || response.selection === undefined) {
-    return;
-  }
+  if (response === null || response.selection === undefined) return;
 
   switch (response.selection) {
-    case 0: {
+    case 0:
       ctx.onCastSpell(slotSpell);
       return;
-    }
-    case 1: {
+    case 1:
       ctx.onEquipSpell(slotSpell);
       notifyPlayer(
         player,
-        `§bEquipado no cajado: §e${slotSpell.chamberCode} §7(${slotSpell.kircherNotation})`,
+        `§bEquipado no cajado: §e${slotSpell.chamberCode} §7(${slotSpell.archetypeTitlePt})`,
       );
       return;
-    }
-    case 2: {
+    case 2:
       ctx.onAssignQuickSlot(slotIndex, active.id);
-      notifyPlayer(
-        player,
-        `§6Slot §e${slotNumber}§6 atualizado para o feitiço ativo §e${active.chamberCode}§6.`,
-      );
+      notifyPlayer(player, `§6Slot §e${slotNumber}§6 atualizado para §e${active.chamberCode}§6.`);
       await openQuickCastMenu(player, ctx);
       return;
-    }
-    case 3: {
+    case 3:
       await openSpellPreview(player, ctx, slotSpell, () => openQuickCastMenu(player, ctx));
       return;
-    }
-    case 4: {
+    case 4:
       ctx.onAssignQuickSlot(slotIndex, null);
       notifyPlayer(player, `§7Slot §e${slotNumber}§7 limpo.`);
       await openQuickCastMenu(player, ctx);
       return;
-    }
-    case 5: {
+    case 5:
       await openQuickCastMenu(player, ctx);
       return;
-    }
-    default: {
+    default:
       return;
-    }
   }
 }
 
@@ -159,8 +97,8 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
 
   const bodyLines: string[] = [
     '§6§lArca Combinatoria — Slots Rápidos',
-    `§eFeitiço Ativo: §f[${active.chamberCode}] ${active.ptName}`,
-    `§bFoco Atual: §f${Math.floor(ctx.currentFocus)}  §7|  §eCusto Ativo: §b${active.focusCost}F  §7|  §ePolaridade: §f${active.polarity === 'reverse' ? 'Inversa' : 'Direta'}`,
+    `§eAtivo: §f[${active.chamberCode}] ${active.archetypeTitlePt}`,
+    `§7Polaridade: §f${active.polarity === 'reverse' ? 'Inversa' : 'Direta'}  §7|  Elemento: §f${active.element}`,
   ];
 
   if (anchor !== null) {
@@ -180,42 +118,35 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
     if (spell !== null) {
       const isActive = spell.id === active.id;
       const mark = isActive ? '§a✦ ' : '§6';
-      const shortName =
-        spell.synergyTitle !== null
-          ? spell.synergyTitle
-          : spell.ptName.length > 22
-            ? `${spell.ptName.slice(0, 22)}…`
-            : spell.ptName;
+      const shortName = spell.synergyTitle ?? spell.archetypeTitlePt;
       form.button(
-        `${mark}${i + 1}. §f[${spell.chamberCode}] ${shortName} §b${spell.focusCost}F`,
-        isActive ? ICON_CRYSTAL : ICON_WAND,
+        `${mark}${i + 1}. §f[${spell.chamberCode}] ${shortName}`,
+        isActive ? UI_ICONS.crystal : UI_ICONS.wand,
       );
     } else {
-      form.button(`§7${i + 1}. [Slot Vazio]`, ICON_ASTROLABE);
+      form.button(`§7${i + 1}. [Slot Vazio]`, UI_ICONS.astrolabe);
     }
   }
 
   const invertBtnIndex = MAX_QUICK_SLOTS;
   form.button(
-    `§dInverter Evacuação do Feitiço Ativo\n§7${active.chamberCode} (${active.polarity === 'reverse' ? 'Inversa → Direta' : 'Direta → Inversa'})`,
-    ICON_LENS,
+    `§dInverter Evacuação\n§7${active.chamberCode} (${active.polarity === 'reverse' ? 'Inversa → Direta' : 'Direta → Inversa'})`,
+    UI_ICONS.lens,
   );
 
   const anchorBtnIndex = anchor !== null ? MAX_QUICK_SLOTS + 1 : -1;
   if (anchor !== null) {
     form.button(
-      `§5Teleportar à Âncora Cartográfica\n§7${Math.floor(anchor.x)}, ${Math.floor(anchor.y)}, ${Math.floor(anchor.z)}`,
-      ICON_CRYSTAL,
+      `§5Teleportar à Âncora\n§7${Math.floor(anchor.x)}, ${Math.floor(anchor.y)}, ${Math.floor(anchor.z)}`,
+      UI_ICONS.crystal,
     );
   }
 
   const astrolabeBtnIndex = anchor !== null ? MAX_QUICK_SLOTS + 2 : MAX_QUICK_SLOTS + 1;
-  form.button('§7Abrir Astrolábio Luliano', ICON_ASTROLABE);
+  form.button('§7Abrir Astrolábio Luliano', UI_ICONS.astrolabe);
 
   const response = await showActionForm(player, form, 'menu de slots rápidos');
-  if (response === null || response.selection === undefined) {
-    return;
-  }
+  if (response === null || response.selection === undefined) return;
 
   if (response.selection >= 0 && response.selection < MAX_QUICK_SLOTS) {
     const slotSpell = slotSpells[response.selection] ?? null;
@@ -226,7 +157,7 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
   if (response.selection === invertBtnIndex) {
     const inverted = invertSpellPolarity(active);
     ctx.onEquipSpell(inverted);
-    notifyPlayer(player, `§dEvacuação invertida no cajado: §f${active.id} §7→ §e${inverted.id}`);
+    notifyPlayer(player, `§dEvacuação invertida: §f${active.id} §7→ §e${inverted.id}`);
     await openQuickCastMenu(player, ctx);
     return;
   }

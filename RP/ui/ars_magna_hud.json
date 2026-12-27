@@ -1,0 +1,866 @@
+{
+  "namespace": "ars_magna_hud",
+  "ars_mana_data": {
+    "type": "panel",
+    "size": [
+      0,
+      0
+    ],
+    "visible": false,
+    "property_bag": {
+      "#preserved_text": ""
+    },
+    "bindings": [
+      {
+        "binding_name": "#hud_title_text_string"
+      },
+      {
+        "binding_name": "#hud_title_text_string",
+        "binding_name_override": "#preserved_text",
+        "binding_condition": "visibility_changed"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not (#hud_title_text_string = #preserved_text) and not ((#hud_title_text_string - 'ars_m:') = #hud_title_text_string))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "ars_lens_data": {
+    "type": "panel",
+    "size": [
+      0,
+      0
+    ],
+    "visible": false,
+    "property_bag": {
+      "#preserved_text": ""
+    },
+    "bindings": [
+      {
+        "binding_name": "#hud_subtitle_text_string"
+      },
+      {
+        "binding_name": "#hud_subtitle_text_string",
+        "binding_name_override": "#preserved_text",
+        "binding_condition": "visibility_changed"
+      },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not (#hud_subtitle_text_string = #preserved_text) and not ((#hud_subtitle_text_string - 'ars_l:') = #hud_subtitle_text_string))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "mana_bar_panel": {
+    "type": "panel",
+    "anchor_from": "bottom_middle",
+    "anchor_to": "bottom_middle",
+    "offset": [
+      0,
+      -56
+    ],
+    "size": [
+      182,
+      7
+    ],
+    "layer": 10,
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ars_mana_data",
+        "source_property_name": "(not ((#preserved_text - 'ars_m:SHOW') = #preserved_text))",
+        "target_property_name": "#visible"
+      }
+    ],
+    "controls": [
+      {
+        "frame": {
+          "type": "image",
+          "texture": "textures/ui/ars_mana_frame",
+          "size": [
+            182,
+            7
+          ],
+          "layer": 1
+        }
+      },
+      {
+        "segments": {
+          "type": "stack_panel",
+          "orientation": "horizontal",
+          "anchor_from": "left_middle",
+          "anchor_to": "left_middle",
+          "offset": [
+            1,
+            0
+          ],
+          "size": [
+            180,
+            5
+          ],
+          "layer": 2,
+          "controls": [
+            {
+              "seg_1": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~01') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_2": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~02') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_3": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~03') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_4": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~04') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_5": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~05') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_6": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~06') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_7": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~07') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_8": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~08') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_9": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~09') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_10": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~10') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_11": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~11') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_12": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~12') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_13": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~13') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_14": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~14') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_15": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~15') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_16": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~16') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_17": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~17') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_18": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~18') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_19": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~19') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_20": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~20') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_21": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~21') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_22": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~22') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_23": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~23') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_24": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~24') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_25": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~25') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_26": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~26') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_27": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~27') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_28": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~28') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_29": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~29') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_30": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~30') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_31": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~31') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_32": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~32') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_33": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~33') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_34": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~34') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_35": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~35') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            },
+            {
+              "seg_36": {
+                "type": "image",
+                "texture": "textures/ui/ars_mana_seg",
+                "size": [
+                  5,
+                  5
+                ],
+                "layer": 3,
+                "bindings": [
+                  {
+                    "binding_type": "view",
+                    "source_control_name": "ars_mana_data",
+                    "source_property_name": "(not ((#preserved_text - '~36') = #preserved_text))",
+                    "target_property_name": "#visible"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "lens_floating_card": {
+    "type": "image",
+    "texture": "textures/ui/ars_lens_panel",
+    "anchor_from": "top_right",
+    "anchor_to": "top_right",
+    "offset": [
+      -8,
+      8
+    ],
+    "size": [
+      176,
+      "100%c + 12px"
+    ],
+    "layer": 15,
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "ars_lens_data",
+        "source_property_name": "(not ((#preserved_text - 'ars_l:SHOW') = #preserved_text))",
+        "target_property_name": "#visible"
+      }
+    ],
+    "controls": [
+      {
+        "lens_text_label": {
+          "type": "label",
+          "text": "#text",
+          "color": [
+            0.95,
+            0.96,
+            1
+          ],
+          "shadow": true,
+          "font_scale_factor": 0.78,
+          "size": [
+            164,
+            "default"
+          ],
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "bindings": [
+            {
+              "binding_type": "view",
+              "source_control_name": "ars_lens_data",
+              "source_property_name": "(#preserved_text - 'ars_l:SHOW')",
+              "target_property_name": "#text"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "root": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "controls": [
+      {
+        "ars_mana_data@ars_magna_hud.ars_mana_data": {}
+      },
+      {
+        "ars_lens_data@ars_magna_hud.ars_lens_data": {}
+      },
+      {
+        "mana_bar_panel@ars_magna_hud.mana_bar_panel": {}
+      },
+      {
+        "lens_floating_card@ars_magna_hud.lens_floating_card": {}
+      }
+    ]
+  }
+}

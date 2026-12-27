@@ -17,6 +17,8 @@ export interface ParticleVariables {
   readonly dir_y: number;
   readonly dir_z: number;
   readonly height: number;
+  readonly glyph_u: number;
+  readonly glyph_v: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -26,6 +28,10 @@ function clamp(value: number, min: number, max: number): number {
 
 export function buildParticleVariables(spec: BedrockSpellSpec, direction: Vec3): ParticleVariables {
   const dir = normalizeVector(direction);
+  const cellIndex = Math.max(0, Math.min(8, Math.floor(spec.glyphCellIndex)));
+  // 256×256 atlas arranged as 16×16 cells of 16×16 px; row 0 cols 0..8 hold B–K letter runes
+  const glyphU = Number((cellIndex / 16).toFixed(4));
+  const glyphV = 0;
   return {
     custom_color: 1,
     r: clamp(spec.primaryRgb.r, 0, 1),
@@ -42,5 +48,7 @@ export function buildParticleVariables(spec: BedrockSpellSpec, direction: Vec3):
     dir_y: dir.y,
     dir_z: dir.z,
     height: clamp(spec.particleHeight, 1.0, 6.0),
+    glyph_u: glyphU,
+    glyph_v: glyphV,
   };
 }
