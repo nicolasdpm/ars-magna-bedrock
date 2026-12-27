@@ -55,7 +55,7 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
 }
 
 describe('v3.1 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles, 18 Items & .mcaddon', () => {
-  it('validates 5 unique UUID v4 entries, version [3,1,0], BP data+script modules, and 18 items/recipes', () => {
+  it('validates 5 unique UUID v4 entries, version [3,1,1], BP data+script modules, and 18 items/recipes', () => {
     const bp = JSON.parse(fs.readFileSync(path.join(BP_DIR, 'manifest.json'), 'utf8')) as {
       header: { uuid: string; version: number[] };
       modules: Array<{ uuid: string; type: string }>;
@@ -66,8 +66,8 @@ describe('v3.1 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles, 1
       modules: Array<{ uuid: string; type: string }>;
     };
 
-    expect(bp.header.version).toEqual([3, 1, 0]);
-    expect(rp.header.version).toEqual([3, 1, 0]);
+    expect(bp.header.version).toEqual([3, 1, 1]);
+    expect(rp.header.version).toEqual([3, 1, 1]);
     expect(bp.modules.some((m) => m.type === 'data')).toBe(true);
     expect(bp.modules.some((m) => m.type === 'script')).toBe(true);
 

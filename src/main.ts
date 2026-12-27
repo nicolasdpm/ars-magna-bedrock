@@ -9,7 +9,7 @@ import {
   system,
   world,
 } from '@minecraft/server';
-import { V31_HELD_ARTIFACT_IDS } from './domain/arcaneGearCanon.js';
+import { ITEM_IDS_V31, V31_HELD_ARTIFACT_IDS } from './domain/arcaneGearCanon.js';
 import type { BedrockSpellSpec, PlayerHudPrefs, WorldConfig } from './domain/types.js';
 import {
   getDefaultSpell,
@@ -50,16 +50,19 @@ import {
   handleArcaneToolBreakBlock,
   handleArcaneWeaponHit,
   handleBootsBeforeHurt,
+  readChronosAnchor,
   tickArcaneArmorPassives,
 } from './runtime/arcaneGear.js';
 import { inspectWithEpistemicLens } from './runtime/epistemicLens.js';
 import { PlayerHudQueue, shouldShowManaBar } from './runtime/hudBridge.js';
+import { ensureItemLore, syncPlayerInventoryLore } from './runtime/itemLoreBridge.js';
 import {
   cleanupPlayerCloak,
   handleCloakBeforeHurt,
   handleCloakButtonInput,
   isPlayerCloakAirborne,
   reconcileCloakOnSpawn,
+  syncCloakWearerState,
 } from './runtime/levitationCloak.js';
 import {
   createPlayerPropertyStore,
@@ -246,6 +249,7 @@ function grantStarterKitOnce(player: Player): void {
     ];
     player.setDynamicProperty(STORAGE_KEYS.starterKitGiven, true);
     for (const item of starterItems) {
+      ensureItemLore(item);
       const remainder = container.addItem(item);
       if (remainder !== undefined) {
         try {
@@ -256,7 +260,7 @@ function grantStarterKitOnce(player: Player): void {
       }
     }
     player.sendMessage(
-      '§6[Ars Magna v3.1.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
+      '§6[Ars Magna v3.1.1] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -343,6 +347,7 @@ function startPeriodicLoop(): void {
         heldId !== null && (ARS_ITEM_SET.has(heldId) || V31_HELD_ARTIFACT_IDS.has(heldId));
       const port = new MinecraftWorldPort(player, scheduler);
       tickArcaneArmorPassives(player, port, nowTick, cachedWorldConfig);
+      syncCloakWearerState(player, cloakHooks);
 
       if (session.hudPrefs.hudStyle === 'json_ui') {
         const showBar = shouldShowManaBar(
@@ -367,6 +372,16 @@ function startPeriodicLoop(): void {
         }
 
         if (
+          heldId === ITEM_IDS_V31.chronosPocketwatch &&
+          nowTick - session.lastActionBarFeedbackTick >= ACTIONBAR_CAST_GRACE_TICKS
+        ) {
+          const anchor = readChronosAnchor(player);
+          player.onScreenDisplay.setActionBar(
+            anchor
+              ? `§6[Chronos] §7Âncora: ${Math.floor(anchor.x)},${Math.floor(anchor.y)},${Math.floor(anchor.z)} | Shift+Usar: Marcar | Usar: Voltar`
+              : '§6[Chronos] §7Sem âncora | Shift+Usar: Marcar',
+          );
+        } else if (
           holdingArtifact &&
           session.hudPrefs.showActiveSpellBadge &&
           nowTick - session.lastActionBarFeedbackTick >= ACTIONBAR_CAST_GRACE_TICKS
@@ -398,8 +413,24 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   if (!player.isValid) return;
   reconcileCloakOnSpawn(player);
   getOrCreateSession(player);
-  if (initialSpawn) {
-    system.run(() => grantStarterKitOnce(player));
+  system.run(() => {
+    syncPlayerInventoryLore(player);
+    if (initialSpawn) {
+      grantStarterKitOnce(player);
+    }
+  });
+});
+
+world.afterEvents.playerInventoryItemChange.subscribe(({ player, slot, itemStack }) => {
+  if (!player.isValid || !itemStack) return;
+  if (!ensureItemLore(itemStack)) return;
+  try {
+    const container = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    if (!container || slot < 0 || slot >= container.size) return;
+    if (container.getItem(slot)?.typeId !== itemStack.typeId) return;
+    container.setItem(slot, itemStack);
+  } catch (err) {
+    console.warn('[ArsMagna:lore] Failed to update slot lore:', err);
   }
 });
 

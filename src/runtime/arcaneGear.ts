@@ -9,23 +9,86 @@ import {
   type PlayerBreakBlockAfterEvent,
   world,
 } from '@minecraft/server';
+import { ActionFormData } from '@minecraft/server-ui';
 import { CHALICE_TRANSMUTATION_MAP, ITEM_IDS_V31 } from '../domain/arcaneGearCanon.js';
 import { getElementalHour } from '../domain/lavinhetaCycle.js';
 import type { WorldConfig } from '../domain/types.js';
 import type { PlayerArcaneState } from '../engine/focusSystem.js';
 import type { MinecraftWorldPort } from './minecraftPort.js';
+import { toMolangVariableMap } from './minecraftPort.js';
 import { buildParticleVariables } from './particleBridge.js';
-import {
-  AUTO_SMELT_MAP,
-  isProtectedBlock,
-  NATURAL_LOG_IDS,
-  VALUABLE_ORE_IDS,
-} from './worldTables.js';
+import { isProtectedBlock, NATURAL_LOG_IDS, VALUABLE_ORE_IDS } from './worldTables.js';
 import { fellNaturalTreeBFS, veinMineBFS } from './worldUtilities.js';
 
-const chronosHistory = new Map<string, { x: number; y: number; z: number; tick: number }[]>();
+const CHRONOS_ANCHOR_PROP = 'ars_magna:chronos_anchor_v1';
 const bladeComboCount = new Map<string, number>();
 const chaliceCooldown = new Map<string, number>();
+
+export interface ChronosAnchor {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly dimId: string;
+}
+
+export function readChronosAnchor(player: Player): ChronosAnchor | null {
+  if (!player.isValid) return null;
+  const raw = player.getDynamicProperty(CHRONOS_ANCHOR_PROP);
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ChronosAnchor>;
+    if (
+      typeof parsed.x === 'number' &&
+      typeof parsed.y === 'number' &&
+      typeof parsed.z === 'number' &&
+      typeof parsed.dimId === 'string' &&
+      parsed.dimId.length > 0
+    ) {
+      return { x: parsed.x, y: parsed.y, z: parsed.z, dimId: parsed.dimId };
+    }
+    return null;
+  } catch (err) {
+    console.warn('[ArsMagna:chronos] Corrupted anchor property:', err);
+    return null;
+  }
+}
+
+function writeChronosAnchor(player: Player, anchor: ChronosAnchor): void {
+  if (!player.isValid) return;
+  player.setDynamicProperty(CHRONOS_ANCHOR_PROP, JSON.stringify(anchor));
+}
+
+function markChronosAnchorNow(player: Player, port: MinecraftWorldPort): void {
+  const pos = player.location;
+  const anchor: ChronosAnchor = {
+    x: Number(pos.x.toFixed(1)),
+    y: Number(pos.y.toFixed(1)),
+    z: Number(pos.z.toFixed(1)),
+    dimId: player.dimension.id,
+  };
+  writeChronosAnchor(player, anchor);
+  port.spawnParticle(
+    'ars_magna:planetary_orrery',
+    { x: pos.x, y: pos.y + 0.5, z: pos.z },
+    buildParticleVariables(
+      {
+        glyphCellIndex: 2,
+        primaryRgb: { r: 1, g: 0.85, b: 0.25 },
+        secondaryRgb: { r: 0.45, g: 0.9, b: 1 },
+        radius: 2.2,
+        particleSpinDeg: 90,
+        particleArms: 6,
+        range: 4,
+        particleHeight: 2.0,
+      },
+      player.getViewDirection(),
+    ),
+  );
+  player.playSound('block.bell.hit', { pitch: 1.2, volume: 0.75 });
+  player.onScreenDisplay.setActionBar(
+    `§6[Relógio Chronos] §eÂncora marcada em (${Math.floor(anchor.x)}, ${Math.floor(anchor.y)}, ${Math.floor(anchor.z)}) — Use sem agachar para voltar!`,
+  );
+}
 
 export function getEquippedArmorIds(player: Player): {
   readonly head: string | undefined;
@@ -68,17 +131,11 @@ export function handleBootsBeforeHurt(event: EntityHurtBeforeEvent): boolean {
 export function tickArcaneArmorPassives(
   player: Player,
   port: MinecraftWorldPort,
-  nowTick: number,
+  _nowTick: number,
   config: WorldConfig,
 ): void {
   if (!player.isValid) return;
   const armor = getEquippedArmorIds(player);
-
-  // Record 12-second breadcrumb history for Chronos Pocketwatch
-  const hist = chronosHistory.get(player.id) ?? [];
-  hist.push({ x: player.location.x, y: player.location.y, z: player.location.z, tick: nowTick });
-  while (hist.length > 26) hist.shift();
-  chronosHistory.set(player.id, hist);
 
   // Crown of Dignities: auto Night Vision underground or at night
   if (armor.head === ITEM_IDS_V31.crownOfDignities) {
@@ -185,16 +242,26 @@ export function handleArcaneToolBreakBlock(
   const loc = event.block.location;
 
   if (heldId === ITEM_IDS_V31.philosopherPickaxe && VALUABLE_ORE_IDS.has(brokenId)) {
-    const smelted = AUTO_SMELT_MAP[brokenId];
-    if (smelted) {
-      port.spawnItemDrop(smelted, { x: loc.x + 0.5, y: loc.y + 0.5, z: loc.z + 0.5 }, 1);
+    const mined = veinMineBFS(loc, true, 12, config, port, brokenId);
+    if (mined > 0) {
+      player.playSound('block.amethyst_block.chime', { pitch: 1.25, volume: 0.55 });
+      player.onScreenDisplay.setActionBar(`§b[Picareta Filosofal] Veio extraído (+${mined})`);
     }
-    veinMineBFS(loc, true, 6, config, port);
     return;
   }
 
   if (heldId === ITEM_IDS_V31.sylvanHatchet && NATURAL_LOG_IDS.has(brokenId)) {
-    fellNaturalTreeBFS(loc, config, port, true);
+    const res = fellNaturalTreeBFS(loc, config, port, true, brokenId);
+    if (res.felled > 0) {
+      player.playSound('item.bone_meal.use', { pitch: 0.95, volume: 0.6 });
+      player.onScreenDisplay.setActionBar(
+        `§a[Machado Silvestre] Árvore derrubada (+${res.felled} toras${res.replanted ? ', muda replantada' : ''})`,
+      );
+    } else if (res.blockedReason === 'missing_leaves') {
+      player.onScreenDisplay.setActionBar(
+        '§e[Machado Silvestre] Nenhuma copa natural ligada (proteção de construções)',
+      );
+    }
   }
 }
 
@@ -386,25 +453,83 @@ export function handleArcaneGearUse(
 
     case ITEM_IDS_V31.chronosPocketwatch: {
       if (player.isSneaking) {
-        if (!trySpendMana(arcane, 20, config, player)) return true;
-        port.shiftTimeOfDay(6000);
-        const h = getElementalHour(world.getTimeOfDay());
-        player.playSound('block.bell.hit', { pitch: 1.0, volume: 0.7 });
-        player.onScreenDisplay.setActionBar(
-          `§6[Relógio Chronos] Hora avançada: §e${h.element} (${h.windowLabelPt})`,
+        markChronosAnchorNow(player, port);
+        return true;
+      }
+
+      const anchor = readChronosAnchor(player);
+      if (anchor) {
+        if (!trySpendMana(arcane, 15, config, player)) return true;
+        const pVars = buildParticleVariables(
+          {
+            glyphCellIndex: 2,
+            primaryRgb: { r: 0.45, g: 0.9, b: 1 },
+            secondaryRgb: { r: 1, g: 0.85, b: 0.25 },
+            radius: 2.2,
+            particleSpinDeg: 110,
+            particleArms: 6,
+            range: 4,
+            particleHeight: 2.0,
+          },
+          dir,
         );
-      } else {
-        const hist = chronosHistory.get(player.id);
-        const anchor = hist?.[0];
-        if (!anchor) {
-          player.onScreenDisplay.setActionBar('§7[Relógio Chronos] Aguarde alguns segundos...');
+        port.spawnParticle('ars_magna:planetary_orrery', origin, pVars);
+        try {
+          const targetDim = world.getDimension(anchor.dimId);
+          player.teleport(
+            { x: anchor.x, y: anchor.y + 0.15, z: anchor.z },
+            { dimension: targetDim },
+          );
+          targetDim.spawnParticle(
+            'ars_magna:planetary_orrery',
+            {
+              x: anchor.x,
+              y: anchor.y + 0.5,
+              z: anchor.z,
+            },
+            toMolangVariableMap(pVars),
+          );
+        } catch (err) {
+          if (config.manaMode !== 'infinitus') {
+            arcane.focus = Number((arcane.focus + 15).toFixed(2));
+          }
+          console.warn('[ArsMagna:chronos] Teleport failed:', err);
+          player.onScreenDisplay.setActionBar('§c[Relógio Chronos] Falha ao retornar à âncora.');
           return true;
         }
-        if (!trySpendMana(arcane, 18, config, player)) return true;
-        player.teleport({ x: anchor.x, y: anchor.y + 0.2, z: anchor.z });
         player.playSound('mob.endermen.portal', { pitch: 1.3, volume: 0.65 });
         player.onScreenDisplay.setActionBar('§b[Relógio Chronos] Retorno temporal executado!');
+        return true;
       }
+
+      // No anchor marked yet: show clear 2-button modal
+      const form = new ActionFormData()
+        .title('§6Relógio de Bolso Chronos')
+        .body(
+          '§7Nenhuma âncora temporal marcada.\n\n§eDica: §fUse §eShift+Usar §fa qualquer momento para marcar uma nova âncora e §eUsar §fsem agachar para voltar.',
+        )
+        .button('§eMarcar Âncora Temporal Aqui')
+        .button('§6Avançar Hora Elementar (+6000 ticks)\n§7Custo: 20 Mana');
+
+      void form
+        .show(player)
+        .then((res) => {
+          if (res.canceled || !player.isValid) return;
+          if (res.selection === 0) {
+            markChronosAnchorNow(player, port);
+          } else if (res.selection === 1) {
+            if (!trySpendMana(arcane, 20, config, player)) return;
+            port.shiftTimeOfDay(6000);
+            const h = getElementalHour(world.getTimeOfDay());
+            player.playSound('block.bell.hit', { pitch: 1.0, volume: 0.7 });
+            player.onScreenDisplay.setActionBar(
+              `§6[Relógio Chronos] Hora avançada: §e${h.element} (${h.windowLabelPt})`,
+            );
+          }
+        })
+        .catch((err) => {
+          console.warn('[ArsMagna:chronos] Form error:', err);
+        });
       return true;
     }
 
@@ -449,7 +574,6 @@ export function handleArcaneGearUse(
 }
 
 export function clearArcaneGearPlayerState(playerId: string): void {
-  chronosHistory.delete(playerId);
   bladeComboCount.delete(playerId);
   chaliceCooldown.delete(playerId);
 }

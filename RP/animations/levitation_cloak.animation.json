@@ -1,21 +1,40 @@
 {
   "format_version": "1.8.0",
   "animations": {
-    "animation.ars_magna.levitation_cloak.wings": {
+    "animation.ars_magna.levitation_cloak.grounded": {
       "loop": true,
       "bones": {
         "left_wing": {
           "rotation": [
-            "(query.is_gliding || !query.is_on_ground) ? 18 + math.sin(query.anim_time * 240) * 6 : 12",
+            12,
             0,
-            "(query.is_gliding || !query.is_on_ground) ? -68 - math.sin(query.anim_time * 240) * 8 : -14"
+            -14
           ]
         },
         "right_wing": {
           "rotation": [
-            "(query.is_gliding || !query.is_on_ground) ? 18 + math.sin(query.anim_time * 240) * 6 : 12",
+            12,
             0,
-            "(query.is_gliding || !query.is_on_ground) ? 68 + math.sin(query.anim_time * 240) * 8 : 14"
+            14
+          ]
+        }
+      }
+    },
+    "animation.ars_magna.levitation_cloak.flying": {
+      "loop": true,
+      "bones": {
+        "left_wing": {
+          "rotation": [
+            "20 + math.sin(query.anim_time * 220) * 6",
+            -18,
+            "-72 - math.sin(query.anim_time * 220) * 9"
+          ]
+        },
+        "right_wing": {
+          "rotation": [
+            "20 + math.sin(query.anim_time * 220) * 6",
+            18,
+            "72 + math.sin(query.anim_time * 220) * 9"
           ]
         }
       }

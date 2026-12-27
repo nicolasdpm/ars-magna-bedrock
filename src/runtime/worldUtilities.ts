@@ -28,15 +28,6 @@ function vecKey(v: Vec3): string {
   return `${Math.floor(v.x)},${Math.floor(v.y)},${Math.floor(v.z)}`;
 }
 
-const NEIGHBORS_6: readonly Vec3[] = [
-  { x: 1, y: 0, z: 0 },
-  { x: -1, y: 0, z: 0 },
-  { x: 0, y: 1, z: 0 },
-  { x: 0, y: -1, z: 0 },
-  { x: 0, y: 0, z: 1 },
-  { x: 0, y: 0, z: -1 },
-];
-
 export interface TreeFellResult {
   readonly felled: number;
   readonly leavesFound: number;
@@ -54,17 +45,25 @@ export function fellNaturalTreeBFS(
   config: WorldConfig,
   port: WorldActionPort,
   replant: boolean,
+  preBrokenLogType?: string,
 ): TreeFellResult {
   if (!config.allowTreeFelling || !config.allowTerrainModification) {
     return { felled: 0, leavesFound: 0, replanted: false, blockedReason: 'disabled' };
   }
   const baseLoc: Vec3 = { x: Math.floor(seed.x), y: Math.floor(seed.y), z: Math.floor(seed.z) };
   const seedBlock = port.getBlock(baseLoc);
-  if (!seedBlock || !NATURAL_LOG_IDS.has(seedBlock.typeId)) {
+  let targetLogType: string;
+  let seedAlreadyBroken = false;
+
+  if (preBrokenLogType && NATURAL_LOG_IDS.has(preBrokenLogType)) {
+    targetLogType = preBrokenLogType;
+    seedAlreadyBroken = seedBlock?.typeId !== preBrokenLogType;
+  } else if (seedBlock && NATURAL_LOG_IDS.has(seedBlock.typeId)) {
+    targetLogType = seedBlock.typeId;
+  } else {
     return { felled: 0, leavesFound: 0, replanted: false, blockedReason: 'not_a_log' };
   }
 
-  const targetLogType = seedBlock.typeId;
   const visitedLogs = new Set<string>([vecKey(baseLoc)]);
   const logs: Vec3[] = [baseLoc];
   const queue: Vec3[] = [baseLoc];
@@ -77,7 +76,7 @@ export function fellNaturalTreeBFS(
     if (current.y < lowestLog.y) lowestLog = current;
 
     for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dy = 0; dy <= 1; dy += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
         for (let dz = -1; dz <= 1; dz += 1) {
           if (dx === 0 && dy === 0 && dz === 0) continue;
           const next: Vec3 = { x: current.x + dx, y: current.y + dy, z: current.z + dz };
@@ -97,13 +96,13 @@ export function fellNaturalTreeBFS(
     }
   }
 
-  // Also check canopy leaves directly adjacent to the highest logs if few found
+  // Also check canopy leaves around the highest logs (supports spruce, dark oak, cherry, jungle)
   if (visitedLeaves.size < MIN_NATURAL_LEAVES_FOR_TREE) {
-    const topLogs = logs.slice(-6);
+    const topLogs = logs.slice(-8);
     for (const top of topLogs) {
-      for (let dx = -2; dx <= 2; dx += 1) {
-        for (let dy = 0; dy <= 2; dy += 1) {
-          for (let dz = -2; dz <= 2; dz += 1) {
+      for (let dx = -3; dx <= 3; dx += 1) {
+        for (let dy = -1; dy <= 3; dy += 1) {
+          for (let dz = -3; dz <= 3; dz += 1) {
             const next: Vec3 = { x: top.x + dx, y: top.y + dy, z: top.z + dz };
             const key = vecKey(next);
             if (visitedLeaves.has(key)) continue;
@@ -126,9 +125,10 @@ export function fellNaturalTreeBFS(
     };
   }
 
-  let felled = 0;
-  const immediateLogs = logs.slice(0, 8);
-  const deferredLogs = logs.slice(8);
+  const remainingLogs = seedAlreadyBroken ? logs.slice(1) : logs;
+  let felled = seedAlreadyBroken ? 1 : 0;
+  const immediateLogs = remainingLogs.slice(0, 8);
+  const deferredLogs = remainingLogs.slice(8);
   for (const logPos of immediateLogs) {
     if (port.breakBlockWithDrop(logPos, null)) {
       felled += 1;
@@ -139,6 +139,7 @@ export function fellNaturalTreeBFS(
       port.breakBlockWithDrop(logPos, null);
     });
     port.enqueueBlockWork(tasks);
+    felled += deferredLogs.length;
   }
 
   let replanted = false;
@@ -200,40 +201,64 @@ export function veinMineBFS(
   maxBlocks: number,
   config: WorldConfig,
   port: WorldActionPort,
+  preBrokenOreType?: string,
 ): number {
   if (!config.allowTerrainModification) return 0;
   const start: Vec3 = { x: Math.floor(seed.x), y: Math.floor(seed.y), z: Math.floor(seed.z) };
   const seedBlock = port.getBlock(start);
-  if (!seedBlock || !VALUABLE_ORE_IDS.has(seedBlock.typeId) || isProtectedBlock(seedBlock.typeId)) {
+  let targetType: string;
+  let seedAlreadyBroken = false;
+
+  if (
+    preBrokenOreType &&
+    VALUABLE_ORE_IDS.has(preBrokenOreType) &&
+    !isProtectedBlock(preBrokenOreType)
+  ) {
+    targetType = preBrokenOreType;
+    seedAlreadyBroken = seedBlock?.typeId !== preBrokenOreType;
+  } else if (
+    seedBlock &&
+    VALUABLE_ORE_IDS.has(seedBlock.typeId) &&
+    !isProtectedBlock(seedBlock.typeId)
+  ) {
+    targetType = seedBlock.typeId;
+  } else {
     return 0;
   }
 
-  const targetType = seedBlock.typeId;
   const cap = Math.min(MAX_VEIN_BLOCKS, Math.max(1, maxBlocks));
   const visited = new Set<string>([vecKey(start)]);
   const queue: Vec3[] = [start];
-  const matched: Vec3[] = [];
+  const matched: Vec3[] = [start];
 
   while (queue.length > 0 && matched.length < cap) {
     const curr = queue.shift();
     if (!curr) break;
-    matched.push(curr);
-    for (const d of NEIGHBORS_6) {
-      const next: Vec3 = { x: curr.x + d.x, y: curr.y + d.y, z: curr.z + d.z };
-      const key = vecKey(next);
-      if (visited.has(key)) continue;
-      const b = port.getBlock(next);
-      if (b && b.typeId === targetType) {
-        visited.add(key);
-        queue.push(next);
+    // 26-connected neighbor search catches diagonal ore veins
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dz = -1; dz <= 1; dz += 1) {
+          if (dx === 0 && dy === 0 && dz === 0) continue;
+          if (matched.length >= cap) break;
+          const next: Vec3 = { x: curr.x + dx, y: curr.y + dy, z: curr.z + dz };
+          const key = vecKey(next);
+          if (visited.has(key)) continue;
+          const b = port.getBlock(next);
+          if (b && b.typeId === targetType) {
+            visited.add(key);
+            matched.push(next);
+            queue.push(next);
+          }
+        }
       }
     }
   }
 
   const smelted = autoSmelt ? (AUTO_SMELT_MAP[targetType] ?? null) : null;
+  const remaining = seedAlreadyBroken ? matched.slice(1) : matched;
   let broken = 0;
-  const immediate = matched.slice(0, 8);
-  const deferred = matched.slice(8);
+  const immediate = remaining.slice(0, 8);
+  const deferred = remaining.slice(8);
   for (const loc of immediate) {
     if (port.breakBlockWithDrop(loc, smelted)) {
       broken += 1;
@@ -244,6 +269,7 @@ export function veinMineBFS(
       port.breakBlockWithDrop(loc, smelted);
     });
     port.enqueueBlockWork(tasks);
+    broken += deferred.length;
   }
   return broken;
 }

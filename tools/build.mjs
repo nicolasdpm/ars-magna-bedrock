@@ -285,6 +285,21 @@ function validateParticlesAndTextures() {
   if (/\bMath\.(sin|cos|floor|abs|pow|sqrt)\b/.test(cloakAnimRaw)) {
     throw new Error('Capitalized JS Math.* found in levitation_cloak.animation.json');
   }
+  const cloakCtrlPath = path.join(
+    RP_DIR,
+    'animation_controllers',
+    'levitation_cloak.animation_controllers.json',
+  );
+  if (!fs.existsSync(cloakCtrlPath)) {
+    throw new Error('Missing RP/animation_controllers/levitation_cloak.animation_controllers.json');
+  }
+  const cloakCtrlRaw = fs.readFileSync(cloakCtrlPath, 'utf8');
+  if (!cloakCtrlRaw.includes('query.is_flying')) {
+    throw new Error('Animation controller missing query.is_flying transition');
+  }
+  if (/\bMath\.(sin|cos|floor|abs|pow|sqrt)\b/.test(cloakCtrlRaw)) {
+    throw new Error('Capitalized JS Math.* found in levitation_cloak.animation_controllers.json');
+  }
 
   const particleDir = path.join(RP_DIR, 'particles');
   const particleFiles = collectFilesRecursive(particleDir).filter((f) =>

@@ -15,11 +15,13 @@
         "default": "geometry.ars_magna.levitation_cloak"
       },
       "animations": {
-        "wings": "animation.ars_magna.levitation_cloak.wings"
+        "controller": "controller.animation.ars_magna.levitation_cloak",
+        "grounded": "animation.ars_magna.levitation_cloak.grounded",
+        "flying": "animation.ars_magna.levitation_cloak.flying"
       },
       "scripts": {
         "animate": [
-          "wings"
+          "controller"
         ]
       },
       "render_controllers": [

@@ -13,6 +13,7 @@ import {
 } from '@minecraft/server';
 import {
   type CloakFlightState,
+  computeCloakFlightVector,
   computeCloakMitigatedDamage,
   createCloakFlightState,
   evaluateCloakInput,
@@ -99,42 +100,63 @@ function stopFlightLoopIfIdle(): void {
 }
 
 function applyVectorFlightStep(player: Player, state: CloakFlightState): void {
+  // Native creative/mayfly flight handles 60 FPS motion seamlessly — never fight it!
+  if (player.isFlying) return;
+
   const dir = player.getViewDirection();
-  const hLen = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
-  const fx = hLen > 0.01 ? dir.x / hLen : 0;
-  const fz = hLen > 0.01 ? dir.z / hLen : 1;
+  const move = player.inputInfo.getMovementVector();
+  const currentVel = player.getVelocity();
+  const vec = computeCloakFlightVector(
+    dir,
+    move,
+    state.mode,
+    state.jumpHeld,
+    player.isSneaking,
+    currentVel,
+  );
+  player.applyKnockback(vec.horizontal, vec.vertical);
+}
 
-  if (state.mode === 'standing_flight') {
-    if (player.isFlying) return; // Native creative/mayfly flight handles motion seamlessly
-    const move = player.inputInfo.getMovementVector();
-    // Forward vector (move.y) and strafe vector (move.x)
-    const rightX = -fz;
-    const rightZ = fx;
-    const vx = (fx * move.y + rightX * move.x) * 0.62;
-    const vz = (fz * move.y + rightZ * move.x) * 0.62;
-    const vy = state.jumpHeld ? 0.42 : player.isSneaking ? -0.38 : 0.06;
-    player.applyKnockback({ x: vx, z: vz }, vy);
-    player.addEffect('slow_falling', 12, { amplifier: 0, showParticles: false });
+/**
+ * Called from the existing 10-tick periodic loop to keep native `mayfly` and
+ * mana-draining flight tracking in sync without adding any extra interval.
+ */
+export function syncCloakWearerState(player: Player, hooks: CloakRuntimeHooks): void {
+  if (!player.isValid || player.getGameMode() === GameMode.Creative) return;
+  const state = getOrCreateCloakState(player.id);
+  const wearing = isWearingLevitationCloak(player);
+  const config = hooks.getWorldConfig();
+  const arcane = hooks.getArcaneState(player);
+  const freeFlight = config.cloakFlightMode === 'infinite' || config.manaMode === 'infinitus';
+
+  if (!wearing) {
+    if (state.hasMayflyGranted || player.getDynamicProperty(MAYFLY_GRANTED_PROP) === true) {
+      trySetMayfly(player, false);
+      state.hasMayflyGranted = false;
+    }
+    if (activeFlyers.delete(player.id)) {
+      stopFlightLoopIfIdle();
+    }
     return;
   }
 
-  if (state.mode === 'gliding') {
-    // Free Elytra gliding: smooth steering along view direction, zero mana cost
-    const vx = fx * 0.62;
-    const vz = fz * 0.62;
-    const vy = Math.max(-0.18, Math.min(0.12, dir.y * 0.35));
-    player.applyKnockback({ x: vx, z: vz }, vy);
-    player.addEffect('slow_falling', 12, { amplifier: 0, showParticles: false });
-    return;
+  // Player IS wearing the Levitation Cloak in non-Creative mode
+  if (freeFlight || arcane.focus >= 2) {
+    if (!state.hasMayflyGranted) {
+      state.hasMayflyGranted = trySetMayfly(player, true);
+    }
+  } else if (!freeFlight && arcane.focus < 1 && state.hasMayflyGranted) {
+    trySetMayfly(player, false);
+    state.hasMayflyGranted = false;
+    if (player.isFlying || !player.isOnGround) {
+      player.addEffect('slow_falling', 100, { amplifier: 0, showParticles: false });
+      player.onScreenDisplay.setActionBar('§e[Capa] Mana esgotada — modo Planar seguro (0 mana)');
+    }
   }
 
-  if (state.mode === 'glide_boost') {
-    // Creative Elytra boost while holding Jump — zero fireworks required!
-    const vx = fx * 0.88;
-    const vz = fz * 0.88;
-    const vy = Math.max(0.32, Math.min(0.75, dir.y * 0.55 + 0.36));
-    player.applyKnockback({ x: vx, z: vz }, vy);
-    player.addEffect('slow_falling', 12, { amplifier: 0, showParticles: false });
+  if (player.isFlying || (state.jumpHeld && !player.isOnGround)) {
+    activeFlyers.add(player.id);
+    ensureFlightLoopRunning(hooks);
   }
 }
 
@@ -147,9 +169,17 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
     }
 
     const config = hooks.getWorldConfig();
+    const nowTick = system.currentTick;
     for (const player of world.getAllPlayers()) {
       if (!player.isValid || !activeFlyers.has(player.id)) continue;
       const state = getOrCreateCloakState(player.id);
+
+      if (player.getGameMode() === GameMode.Creative) {
+        state.mode = 'grounded';
+        state.jumpHeld = false;
+        activeFlyers.delete(player.id);
+        continue;
+      }
 
       if (!isWearingLevitationCloak(player)) {
         if (state.hasMayflyGranted) {
@@ -164,6 +194,8 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
       }
 
       const arcane = hooks.getArcaneState(player);
+      const isNativeFlying = player.isFlying;
+      const velY = player.getVelocity().y;
       const tickRes = stepCloakFlightTick(
         state,
         FLIGHT_INTERVAL_TICKS,
@@ -171,6 +203,9 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
         arcane.focus,
         config.cloakFlightMode,
         config.manaMode,
+        isNativeFlying,
+        nowTick,
+        velY,
       );
 
       if (tickRes.manaDrained > 0) {
@@ -188,12 +223,14 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
         player.playSound('block.beacon.deactivate', { pitch: 1.1, volume: 0.5 });
       }
 
-      if (state.mode === 'grounded') {
+      if (state.mode === 'grounded' && !state.jumpHeld) {
         activeFlyers.delete(player.id);
         continue;
       }
 
-      applyVectorFlightStep(player, state);
+      if (state.mode !== 'grounded') {
+        applyVectorFlightStep(player, state);
+      }
     }
 
     stopFlightLoopIfIdle();
@@ -206,12 +243,27 @@ export function handleCloakButtonInput(
 ): void {
   if (event.button !== InputButton.Jump) return;
   const player = event.player;
-  if (!player.isValid || !isWearingLevitationCloak(player)) return;
+  if (
+    !player.isValid ||
+    player.getGameMode() === GameMode.Creative ||
+    !isWearingLevitationCloak(player)
+  ) {
+    return;
+  }
 
   const state = getOrCreateCloakState(player.id);
   const config = hooks.getWorldConfig();
   const arcane = hooks.getArcaneState(player);
   const inputType = event.newButtonState === ButtonState.Pressed ? 'jump_pressed' : 'jump_released';
+  const velY = player.getVelocity().y;
+
+  // If native mayfly flight is active, track mana loop without fighting native double-tap
+  if (player.isFlying) {
+    state.jumpHeld = inputType === 'jump_pressed';
+    activeFlyers.add(player.id);
+    ensureFlightLoopRunning(hooks);
+    return;
+  }
 
   const outcome = evaluateCloakInput(
     state,
@@ -221,11 +273,14 @@ export function handleCloakButtonInput(
     arcane.focus,
     config.cloakFlightMode,
     config.manaMode,
+    velY,
   );
 
   if (outcome.toggledStandingFlight) {
     if (outcome.nextMode === 'standing_flight') {
-      state.hasMayflyGranted = trySetMayfly(player, true);
+      if (!state.hasMayflyGranted) {
+        state.hasMayflyGranted = trySetMayfly(player, true);
+      }
       activeFlyers.add(player.id);
       ensureFlightLoopRunning(hooks);
       player.playSound('mob.enderdragon.flap', { pitch: 1.35, volume: 0.45 });
@@ -235,10 +290,7 @@ export function handleCloakButtonInput(
           : '§b[Capa] Voo Criativo Ativo §7(Consome Mana)',
       );
     } else {
-      if (state.hasMayflyGranted) {
-        trySetMayfly(player, false);
-        state.hasMayflyGranted = false;
-      }
+      // Keep native mayfly enabled while wearing cloak with mana; only clear flight loop state
       if (outcome.nextMode === 'grounded') {
         activeFlyers.delete(player.id);
         stopFlightLoopIfIdle();
@@ -261,6 +313,9 @@ export function handleCloakButtonInput(
     activeFlyers.add(player.id);
     ensureFlightLoopRunning(hooks);
     player.playSound('mob.breeze.jump', { pitch: 1.25, volume: 0.4 });
+  } else if (outcome.stoppedBoost && state.mode === 'gliding') {
+    activeFlyers.add(player.id);
+    ensureFlightLoopRunning(hooks);
   }
 }
 

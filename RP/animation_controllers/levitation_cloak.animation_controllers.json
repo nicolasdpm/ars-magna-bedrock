@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.ars_magna.levitation_cloak": {
+      "initial_state": "grounded",
+      "states": {
+        "grounded": {
+          "animations": [
+            "grounded"
+          ],
+          "blend_transition": 0.25,
+          "transitions": [
+            {
+              "flying": "query.is_flying || query.is_gliding || (!query.is_on_ground && (query.ground_speed > 7.5 || query.vertical_speed < -6.0))"
+            }
+          ]
+        },
+        "flying": {
+          "animations": [
+            "flying"
+          ],
+          "blend_transition": 0.25,
+          "transitions": [
+            {
+              "grounded": "query.is_on_ground && !query.is_flying && !query.is_gliding"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
