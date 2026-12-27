@@ -2,12 +2,12 @@
   "format_version": 2,
   "header": {
     "name": "Ars Magna — Llull & Kircher (BP)",
-    "description": "Edição Comercial v3.0.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h e 36 partículas Molang em GPU.",
+    "description": "Edição Comercial v3.0.1: 819 feitiços únicos, 39 Sinergias 100% alinhadas, zero vazamento de polaridade, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.",
     "uuid": "a5363eae-dd0b-4654-880f-19ece0aadbd9",
     "version": [
       3,
       0,
-      0
+      1
     ],
     "min_engine_version": [
       1,
@@ -23,7 +23,7 @@
       "version": [
         3,
         0,
-        0
+        1
       ]
     },
     {
@@ -34,7 +34,7 @@
       "version": [
         3,
         0,
-        0
+        1
       ],
       "entry": "scripts/main.js"
     }
@@ -45,7 +45,7 @@
       "version": [
         3,
         0,
-        0
+        1
       ]
     },
     {

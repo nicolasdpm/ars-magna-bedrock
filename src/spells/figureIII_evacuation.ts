@@ -1990,14 +1990,14 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
       'A vontade vigorosa esvazia poços de magma e fixa o astro diurno no zênite colérico.',
     propositionLatin: 'Amativum potens exhaurit stagnum ignis et sistit solem in meridie cholerae.',
     effectSummaryPt:
-      'Drena bolsões de lava no perímetro frontal e alinha o relógio ao meio-dia (Fogo/Cólera).',
+      'Drena bolsões de lava no perímetro frontal e extingue chamas e perigos ígneos ao redor.',
     offhandHintPt: 'Obsidiana ou Relógio: reduz Mana e amplia a drenagem ígnea.',
     arborId: 'coelestialis',
     arborPart: 'folia',
     formaId: 20,
     element: 'Ignis',
     primaryOp: { kind: 'terrain', variant: 'drain_lava' },
-    secondaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
+    secondaryOp: { kind: 'terrain', variant: 'extinguish_hazards' },
     polarityOp: { kind: 'alchemy', variant: 'melt_ice' },
     visual: {
       preset: 'ars_magna:tidal_surge',
@@ -2562,14 +2562,14 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     propositionLatin:
       'Intellectivum depellit otiositatem per gradus musicae sub nocte contemplativa.',
     effectSummaryPt:
-      'Entoa escala diatônica completa (ut–la) e conduz o firmamento à vigília noturna (Água).',
+      'Entoa escala diatônica completa (ut–la) acompanhada do sino protetor de harmonia.',
     offhandHintPt: 'Bloco de Ametista: prolonga a ressonância harmônica noturna.',
     arborId: 'exemplificalis',
     arborPart: 'rami',
     formaId: 88,
     element: 'Caelum',
     primaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    secondaryOp: { kind: 'space_time', variant: 'time_night_aqua' },
+    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
     polarityOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
     visual: {
       preset: 'ars_magna:angelic_wings',

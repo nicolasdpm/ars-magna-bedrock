@@ -879,9 +879,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Edição Comercial v3.0.0: 819 feitiços únicos (Fig. A, T, III e 9 Ábacos), 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h e 36 partículas Molang em GPU.',
+        'Edição Comercial v3.0.1: 819 feitiços únicos, 39 Sinergias 100% alinhadas, zero vazamento de polaridade, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [3, 0, 0],
+      version: [3, 0, 1],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -889,21 +889,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [3, 0, 0],
+        version: [3, 0, 1],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [3, 0, 0],
+        version: [3, 0, 1],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [3, 0, 0],
+        version: [3, 0, 1],
       },
       {
         module_name: '@minecraft/server',
@@ -922,7 +922,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [3, 0, 0],
+      version: [3, 0, 1],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -930,7 +930,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [3, 0, 0],
+        version: [3, 0, 1],
       },
     ],
   };

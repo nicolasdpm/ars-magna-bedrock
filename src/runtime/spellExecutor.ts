@@ -299,7 +299,9 @@ export function executeSpell(
     particleVars,
   };
 
-  // Dispatch unique hand-authored primitives for THIS exact spell (zero 27-archetype collapse!)
+  // Dispatch unique hand-authored primitives for THIS exact spell:
+  // - forward polarity: strictly primaryOp + secondaryOp (NEVER polarityOp!)
+  // - reverse polarity (Evacuation / inverse): primaryOp + polarityOp
   let entitiesAffected = 0;
   let blocksModified = 0;
   const notes: string[] = [];
@@ -309,10 +311,6 @@ export function executeSpell(
   blocksModified += primaryRes.blocks;
   if (primaryRes.note) notes.push(primaryRes.note);
 
-  // Reading Mode determines whether secondaryOp or polarityOp fires as companion:
-  // - forward + perpendiculariter/transversim: secondaryOp (full synergy)
-  // - reverse polarity: polarityOp (evacuation / inverse consequence)
-  // - diagonios: secondaryOp AND half-budget polarityOp boost
   if (spec.polarity === 'reverse') {
     const revRes = dispatchSpellOp(spec.polarityOp, ctx);
     entitiesAffected += revRes.entities;
@@ -323,13 +321,6 @@ export function executeSpell(
     entitiesAffected += secRes.entities;
     blocksModified += secRes.blocks;
     if (secRes.note) notes.push(secRes.note);
-
-    if (spec.readingMode === 'diagonios' && budget.remaining > 0) {
-      const diagRes = dispatchSpellOp(spec.polarityOp, ctx);
-      entitiesAffected += diagRes.entities;
-      blocksModified += diagRes.blocks;
-      if (diagRes.note) notes.push(diagRes.note);
-    }
   }
 
   // GPU Molang particles: 1 primary call + max 1 extra burst on Synergy/Triplicatio

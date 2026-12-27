@@ -44,15 +44,19 @@ async function openSlotActionMenu(
     .body(
       [
         `§e${slotSpell.ptName}`,
+        `§f${slotSpell.effectSummary}`,
         `§7${slotSpell.latinName}`,
         `§bKircher: §f${slotSpell.kircherNotation}  §7|  §eFigura T: §f${slotSpell.scholasticStudy.figureTTriangleCode}`,
         `§dCatalisador: §f${slotSpell.offhandHintPt}`,
       ].join('\n'),
     )
-    .button('§aConjurar Agora', UI_ICONS.wand)
     .button('§bEquipar no Cajado', UI_ICONS.wand)
-    .button(`§6Trocar para Ativo (${active.chamberCode})`, UI_ICONS.astrolabe)
+    .button('§aConjurar Agora', UI_ICONS.wand)
     .button('§eVer Detalhes da Câmara', UI_ICONS.codex)
+    .button(
+      `§6Substituir este Slot pelo Feitiço do Cajado (${active.chamberCode})`,
+      UI_ICONS.astrolabe,
+    )
     .button('§cLimpar Slot', UI_ICONS.lens)
     .button('§7Voltar', UI_ICONS.codex);
 
@@ -61,22 +65,22 @@ async function openSlotActionMenu(
 
   switch (response.selection) {
     case 0:
-      ctx.onCastSpell(slotSpell);
-      return;
-    case 1:
       ctx.onEquipSpell(slotSpell);
       notifyPlayer(
         player,
         `§bEquipado no cajado: §e${slotSpell.chamberCode} §7(${slotSpell.ptName})`,
       );
       return;
+    case 1:
+      ctx.onCastSpell(slotSpell);
+      return;
     case 2:
+      await openSpellPreview(player, ctx, slotSpell, () => openQuickCastMenu(player, ctx));
+      return;
+    case 3:
       ctx.onAssignQuickSlot(slotIndex, active.id);
       notifyPlayer(player, `§6Slot §e${slotNumber}§6 atualizado para §e${active.chamberCode}§6.`);
       await openQuickCastMenu(player, ctx);
-      return;
-    case 3:
-      await openSpellPreview(player, ctx, slotSpell, () => openQuickCastMenu(player, ctx));
       return;
     case 4:
       ctx.onAssignQuickSlot(slotIndex, null);
@@ -118,7 +122,7 @@ export async function openQuickCastMenu(player: Player, ctx: UiSessionContext): 
     if (spell !== null) {
       const isActive = spell.id === active.id;
       const mark = isActive ? '§a✦ ' : '§6';
-      const shortName = spell.synergyTitle ?? spell.ptName;
+      const shortName = spell.ptName;
       form.button(
         `${mark}${i + 1}. §f[${spell.chamberCode}] ${shortName}`,
         isActive ? UI_ICONS.crystal : UI_ICONS.wand,

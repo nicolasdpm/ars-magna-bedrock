@@ -53,7 +53,7 @@ function formatSpellButtonLabel(ctx: UiSessionContext, spell: BedrockSpellSpec):
   const discoveredMark = isBitSet(ctx.grimoire.discovered, spell.ordinalIndex) ? '§a✦' : '§7·';
   const synergyMark = spell.synergyId !== null ? '§e★ ' : '';
   const suffix = spell.figure === 'III' && spell.polarity === 'reverse' ? '−' : '';
-  const title = spell.synergyTitle ?? spell.ptName;
+  const title = spell.ptName;
   return `${discoveredMark} ${synergyMark}§f[${spell.chamberCode}${suffix}] ${title}`;
 }
 

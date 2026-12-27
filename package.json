@@ -1,6 +1,6 @@
 {
   "name": "ars-magna-bedrock-addon",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "type": "module",
   "description": "Add-on Minecraft Bedrock Edition — Ars Magna v3.0.0 (Raimundo Lúlio, Bernardus de Lavinheta & Athanasius Kircher) com 819 feitiços únicos, 16 Árvores da Ciência, 140 primitivas, Ciclo de 24h e 36 partículas Molang em GPU.",
