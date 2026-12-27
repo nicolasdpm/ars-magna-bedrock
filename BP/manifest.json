@@ -2,12 +2,12 @@
   "format_version": 2,
   "header": {
     "name": "Ars Magna — Llull & Kircher (BP)",
-    "description": "Edição Comercial v3.1.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens com lore), 819 feitiços únicos e 36 partículas Molang em GPU.",
+    "description": "Edição Comercial v3.1.2: Capa de Levitação (Elytra real consagrada + voo criativo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore), 819 feitiços únicos e 36 partículas Molang em GPU.",
     "uuid": "a5363eae-dd0b-4654-880f-19ece0aadbd9",
     "version": [
       3,
       1,
-      1
+      2
     ],
     "min_engine_version": [
       1,
@@ -23,7 +23,7 @@
       "version": [
         3,
         1,
-        1
+        2
       ]
     },
     {
@@ -34,7 +34,7 @@
       "version": [
         3,
         1,
-        1
+        2
       ],
       "entry": "scripts/main.js"
     }
@@ -45,7 +45,7 @@
       "version": [
         3,
         1,
-        1
+        2
       ]
     },
     {

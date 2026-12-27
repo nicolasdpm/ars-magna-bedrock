@@ -58,8 +58,11 @@ import { PlayerHudQueue, shouldShowManaBar } from './runtime/hudBridge.js';
 import { ensureItemLore, syncPlayerInventoryLore } from './runtime/itemLoreBridge.js';
 import {
   cleanupPlayerCloak,
+  convertLegacyCloakItems,
+  createConsecratedCloakItem,
   handleCloakBeforeHurt,
   handleCloakButtonInput,
+  isCloakDrainingMana,
   isPlayerCloakAirborne,
   reconcileCloakOnSpawn,
   syncCloakWearerState,
@@ -260,7 +263,7 @@ function grantStarterKitOnce(player: Player): void {
       }
     }
     player.sendMessage(
-      '§6[Ars Magna v3.1.1] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
+      '§6[Ars Magna v3.1.2] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -330,16 +333,18 @@ function startPeriodicLoop(): void {
       const discoveredCount = countDiscovered(session.grimoire.discovered);
       const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
 
-      regenerateFocus(
-        session.arcane,
-        discoveredCount,
-        LOOP_INTERVAL_TICKS * getCrownManaRegenBonus(player),
-        cachedWorldConfig,
-        {
-          isSneaking: player.isSneaking,
-          currentTick: nowTick,
-        },
-      );
+      if (!isCloakDrainingMana(player.id, cachedWorldConfig)) {
+        regenerateFocus(
+          session.arcane,
+          discoveredCount,
+          LOOP_INTERVAL_TICKS * getCrownManaRegenBonus(player),
+          cachedWorldConfig,
+          {
+            isSneaking: player.isSneaking,
+            currentTick: nowTick,
+          },
+        );
+      }
       pruneExpiredCooldowns(session.arcane, nowTick);
 
       const heldId = getHeldItemTypeId(player);
@@ -414,6 +419,7 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   reconcileCloakOnSpawn(player);
   getOrCreateSession(player);
   system.run(() => {
+    convertLegacyCloakItems(player);
     syncPlayerInventoryLore(player);
     if (initialSpawn) {
       grantStarterKitOnce(player);
@@ -423,6 +429,21 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 
 world.afterEvents.playerInventoryItemChange.subscribe(({ player, slot, itemStack }) => {
   if (!player.isValid || !itemStack) return;
+  if (itemStack.typeId === ITEM_IDS_V31.levitationCloak) {
+    try {
+      const container = player.getComponent(EntityComponentTypes.Inventory)?.container;
+      if (!container || slot < 0 || slot >= container.size) return;
+      if (container.getItem(slot)?.typeId !== ITEM_IDS_V31.levitationCloak) return;
+      container.setItem(slot, createConsecratedCloakItem());
+      player.onScreenDisplay.setActionBar(
+        '§b[Capa] Pallium Levitationis consagrado (Elytra real ativa!)',
+      );
+      player.playSound('block.amethyst_block.chime', { pitch: 1.35, volume: 0.7 });
+    } catch (err) {
+      console.warn('[ArsMagna:cloak] Failed to consecrate crafted cloak:', err);
+    }
+    return;
+  }
   if (!ensureItemLore(itemStack)) return;
   try {
     const container = player.getComponent(EntityComponentTypes.Inventory)?.container;
@@ -447,7 +468,15 @@ const cloakHooks = {
     getMaxFocus(countDiscovered(getOrCreateSession(player).grimoire.discovered), cachedWorldConfig),
   onManaChanged: (player: Player) => {
     const session = sessions.get(player.id);
-    if (session) flushHudNow(player, session);
+    if (!session) return;
+    const discoveredCount = countDiscovered(session.grimoire.discovered);
+    const maxMana = getMaxFocus(discoveredCount, cachedWorldConfig);
+    session.hudQueue.enqueueMana(
+      session.arcane.focus,
+      maxMana,
+      shouldShowManaBar(session.hudPrefs.manaBarVisibility, true, session.arcane.focus, maxMana),
+    );
+    flushHudNow(player, session);
   },
 };
 

@@ -885,9 +885,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Edição Comercial v3.1.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens com lore), 819 feitiços únicos e 36 partículas Molang em GPU.',
+        'Edição Comercial v3.1.2: Capa de Levitação (Elytra real consagrada + voo criativo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore), 819 feitiços únicos e 36 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [3, 1, 1],
+      version: [3, 1, 2],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -895,21 +895,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [3, 1, 1],
+        version: [3, 1, 2],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [3, 1, 1],
+        version: [3, 1, 2],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [3, 1, 1],
+        version: [3, 1, 2],
       },
       {
         module_name: '@minecraft/server',
@@ -928,7 +928,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [3, 1, 1],
+      version: [3, 1, 2],
       min_engine_version: [1, 26, 70],
     },
     modules: [
@@ -936,7 +936,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [3, 1, 1],
+        version: [3, 1, 2],
       },
     ],
   };

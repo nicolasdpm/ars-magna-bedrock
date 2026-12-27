@@ -4,6 +4,7 @@ import {
   type ItemStack,
   type Player,
 } from '@minecraft/server';
+import { CONSECRATED_CLOAK_PROP, ITEM_IDS_V31 } from '../domain/arcaneGearCanon.js';
 import { ITEM_LORE_CATALOG } from '../domain/itemLoreCatalog.js';
 
 const ARMOR_SLOTS: readonly EquipmentSlot[] = [
@@ -27,7 +28,16 @@ function loreMatches(current: readonly string[], target: readonly string[]): boo
  */
 export function ensureItemLore(item: ItemStack | undefined): boolean {
   if (!item) return false;
-  const canonical = ITEM_LORE_CATALOG[item.typeId];
+  let canonical = ITEM_LORE_CATALOG[item.typeId];
+  if (!canonical && item.typeId === 'minecraft:elytra') {
+    try {
+      if (item.getDynamicProperty(CONSECRATED_CLOAK_PROP) === true) {
+        canonical = ITEM_LORE_CATALOG[ITEM_IDS_V31.levitationCloak];
+      }
+    } catch (err) {
+      console.warn('[ArsMagna:lore] Failed to inspect elytra property:', err);
+    }
+  }
   if (!canonical) return false;
   try {
     const existing = item.getLore();

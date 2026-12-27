@@ -6,6 +6,7 @@ import {
   EquipmentSlot,
   GameMode,
   InputButton,
+  ItemStack,
   type Player,
   type PlayerButtonInputAfterEvent,
   system,
@@ -13,13 +14,17 @@ import {
 } from '@minecraft/server';
 import {
   type CloakFlightState,
-  computeCloakFlightVector,
+  CONSECRATED_CLOAK_LORE_TAG,
+  CONSECRATED_CLOAK_NAME,
+  CONSECRATED_CLOAK_PROP,
   computeCloakMitigatedDamage,
+  computeElytraBoostVector,
   createCloakFlightState,
-  evaluateCloakInput,
+  evaluateNativeCloakJump,
   ITEM_IDS_V31,
-  stepCloakFlightTick,
+  stepNativeCloakTick,
 } from '../domain/arcaneGearCanon.js';
+import { ITEM_LORE_CATALOG } from '../domain/itemLoreCatalog.js';
 import type { WorldConfig } from '../domain/types.js';
 import type { PlayerArcaneState } from '../engine/focusSystem.js';
 
@@ -33,7 +38,7 @@ export interface CloakRuntimeHooks {
 const cloakStates = new Map<string, CloakFlightState>();
 const activeFlyers = new Set<string>();
 let flightLoopId: number | null = null;
-const FLIGHT_INTERVAL_TICKS = 2;
+const FLIGHT_INTERVAL_TICKS = 4; // 5 Hz (200ms) — smooth native Elytra boost, minimal TPS cost
 const MAYFLY_GRANTED_PROP = 'ars_magna:cloak_mayfly_granted';
 
 export function getOrCreateCloakState(playerId: string): CloakFlightState {
@@ -45,21 +50,98 @@ export function getOrCreateCloakState(playerId: string): CloakFlightState {
   return state;
 }
 
+export function createConsecratedCloakItem(): ItemStack {
+  const elytra = new ItemStack('minecraft:elytra', 1);
+  elytra.nameTag = CONSECRATED_CLOAK_NAME;
+  elytra.setDynamicProperty(CONSECRATED_CLOAK_PROP, true);
+  elytra.setLore([...(ITEM_LORE_CATALOG[ITEM_IDS_V31.levitationCloak] ?? [])]);
+  return elytra;
+}
+
+export function isConsecratedCloakItem(item: ItemStack | undefined): boolean {
+  if (item?.typeId !== 'minecraft:elytra') return false;
+  try {
+    if (item.getDynamicProperty(CONSECRATED_CLOAK_PROP) === true) return true;
+    return item.getLore().some((line) => line.includes(CONSECRATED_CLOAK_LORE_TAG));
+  } catch (err) {
+    console.warn('[ArsMagna:cloak] Failed to inspect cloak metadata:', err);
+    return false;
+  }
+}
+
+/**
+ * Seamlessly upgrades any crafted/legacy `ars_magna:levitation_cloak` in chest or
+ * inventory into the real consecrated `minecraft:elytra` (Option 1).
+ */
+export function convertLegacyCloakItems(player: Player): boolean {
+  if (!player.isValid) return false;
+  let converted = false;
+
+  try {
+    const equip = player.getComponent(EntityComponentTypes.Equippable);
+    const chest = equip?.getEquipment(EquipmentSlot.Chest);
+    if (equip && chest?.typeId === ITEM_IDS_V31.levitationCloak) {
+      equip.setEquipment(EquipmentSlot.Chest, createConsecratedCloakItem());
+      converted = true;
+    }
+  } catch (err) {
+    console.warn('[ArsMagna:cloak] Failed to convert legacy cloak in chest slot:', err);
+  }
+
+  try {
+    const container = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    if (container) {
+      for (let slot = 0; slot < container.size; slot += 1) {
+        const item = container.getItem(slot);
+        if (item?.typeId === ITEM_IDS_V31.levitationCloak) {
+          container.setItem(slot, createConsecratedCloakItem());
+          converted = true;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[ArsMagna:cloak] Failed to convert legacy cloak in inventory:', err);
+  }
+
+  if (converted) {
+    player.onScreenDisplay.setActionBar(
+      '§b[Capa] Pallium Levitationis consagrado (Elytra real ativa!)',
+    );
+    try {
+      player.playSound('block.amethyst_block.chime', { pitch: 1.35, volume: 0.7 });
+    } catch (err) {
+      console.warn('[ArsMagna:cloak] Failed to play consecration sound:', err);
+    }
+  }
+
+  return converted;
+}
+
 export function isWearingLevitationCloak(player: Player): boolean {
   if (!player.isValid) return false;
   const equip = player.getComponent(EntityComponentTypes.Equippable);
-  const chest = equip?.getEquipment(EquipmentSlot.Chest);
-  return chest?.typeId === ITEM_IDS_V31.levitationCloak;
+  return isConsecratedCloakItem(equip?.getEquipment(EquipmentSlot.Chest));
 }
 
-function trySetMayfly(player: Player, enabled: boolean): boolean {
+export function isCloakDrainingMana(playerId: string, config: WorldConfig): boolean {
+  if (config.cloakFlightMode === 'infinite' || config.manaMode === 'infinitus') return false;
+  const state = cloakStates.get(playerId);
+  return state?.mode === 'standing_flight' || state?.mode === 'glide_boost';
+}
+
+function trySetMayfly(player: Player, state: CloakFlightState, enabled: boolean): boolean {
   if (!player.isValid || player.getGameMode() === GameMode.Creative) return false;
+  if (enabled && state.mayflyUnavailable) return false;
   try {
     player.runCommand(`ability @s mayfly ${enabled ? 'true' : 'false'}`);
     player.setDynamicProperty(MAYFLY_GRANTED_PROP, enabled);
+    if (enabled) state.mayflyUnavailable = false;
     return enabled;
   } catch (err) {
-    console.warn('[ArsMagna:cloak] mayfly command unavailable (using Script API flight):', err);
+    if (enabled) {
+      state.mayflyUnavailable = true;
+    }
+    console.warn('[ArsMagna:cloak] mayfly unavailable (requires Cheats + Education Edition):', err);
     return false;
   }
 }
@@ -81,7 +163,7 @@ export function cleanupPlayerCloak(player: Player | undefined, playerId: string)
   activeFlyers.delete(playerId);
   const state = cloakStates.get(playerId);
   if (state?.hasMayflyGranted && player?.isValid) {
-    trySetMayfly(player, false);
+    trySetMayfly(player, state, false);
     state.hasMayflyGranted = false;
   }
   if (state) {
@@ -99,30 +181,20 @@ function stopFlightLoopIfIdle(): void {
   }
 }
 
-function applyVectorFlightStep(player: Player, state: CloakFlightState): void {
-  // Native creative/mayfly flight handles 60 FPS motion seamlessly — never fight it!
-  if (player.isFlying) return;
-
-  const dir = player.getViewDirection();
-  const move = player.inputInfo.getMovementVector();
-  const currentVel = player.getVelocity();
-  const vec = computeCloakFlightVector(
-    dir,
-    move,
-    state.mode,
-    state.jumpHeld,
-    player.isSneaking,
-    currentVel,
-  );
-  player.applyKnockback(vec.horizontal, vec.vertical);
-}
-
 /**
- * Called from the existing 10-tick periodic loop to keep native `mayfly` and
- * mana-draining flight tracking in sync without adding any extra interval.
+ * Called from the existing 10-tick periodic loop to keep consecrated Elytra conversion,
+ * native `mayfly`, and active flight tracking in sync without adding any extra idle interval.
  */
 export function syncCloakWearerState(player: Player, hooks: CloakRuntimeHooks): void {
-  if (!player.isValid || player.getGameMode() === GameMode.Creative) return;
+  if (!player.isValid) return;
+  convertLegacyCloakItems(player);
+
+  if (player.getGameMode() === GameMode.Creative) {
+    activeFlyers.delete(player.id);
+    stopFlightLoopIfIdle();
+    return;
+  }
+
   const state = getOrCreateCloakState(player.id);
   const wearing = isWearingLevitationCloak(player);
   const config = hooks.getWorldConfig();
@@ -131,30 +203,31 @@ export function syncCloakWearerState(player: Player, hooks: CloakRuntimeHooks): 
 
   if (!wearing) {
     if (state.hasMayflyGranted || player.getDynamicProperty(MAYFLY_GRANTED_PROP) === true) {
-      trySetMayfly(player, false);
+      trySetMayfly(player, state, false);
       state.hasMayflyGranted = false;
     }
+    state.mode = 'grounded';
+    state.jumpHeld = false;
     if (activeFlyers.delete(player.id)) {
       stopFlightLoopIfIdle();
     }
     return;
   }
 
-  // Player IS wearing the Levitation Cloak in non-Creative mode
   if (freeFlight || arcane.focus >= 2) {
-    if (!state.hasMayflyGranted) {
-      state.hasMayflyGranted = trySetMayfly(player, true);
+    if (!state.hasMayflyGranted && !state.mayflyUnavailable) {
+      state.hasMayflyGranted = trySetMayfly(player, state, true);
     }
   } else if (!freeFlight && arcane.focus < 1 && state.hasMayflyGranted) {
-    trySetMayfly(player, false);
+    trySetMayfly(player, state, false);
     state.hasMayflyGranted = false;
     if (player.isFlying || !player.isOnGround) {
       player.addEffect('slow_falling', 100, { amplifier: 0, showParticles: false });
-      player.onScreenDisplay.setActionBar('§e[Capa] Mana esgotada — modo Planar seguro (0 mana)');
+      player.onScreenDisplay.setActionBar('§e[Capa] Mana esgotada — use Planar da Elytra (0 mana)');
     }
   }
 
-  if (player.isFlying || (state.jumpHeld && !player.isOnGround)) {
+  if (player.isFlying || player.isGliding) {
     activeFlyers.add(player.id);
     ensureFlightLoopRunning(hooks);
   }
@@ -169,7 +242,6 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
     }
 
     const config = hooks.getWorldConfig();
-    const nowTick = system.currentTick;
     for (const player of world.getAllPlayers()) {
       if (!player.isValid || !activeFlyers.has(player.id)) continue;
       const state = getOrCreateCloakState(player.id);
@@ -183,7 +255,7 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
 
       if (!isWearingLevitationCloak(player)) {
         if (state.hasMayflyGranted) {
-          trySetMayfly(player, false);
+          trySetMayfly(player, state, false);
           state.hasMayflyGranted = false;
         }
         state.mode = 'grounded';
@@ -194,18 +266,16 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
       }
 
       const arcane = hooks.getArcaneState(player);
-      const isNativeFlying = player.isFlying;
-      const velY = player.getVelocity().y;
-      const tickRes = stepCloakFlightTick(
+      const holdingJump = state.jumpHeld || player.isJumping;
+      const tickRes = stepNativeCloakTick(
         state,
         FLIGHT_INTERVAL_TICKS,
-        player.isOnGround,
+        player.isFlying,
+        player.isGliding,
+        holdingJump,
         arcane.focus,
         config.cloakFlightMode,
         config.manaMode,
-        isNativeFlying,
-        nowTick,
-        velY,
       );
 
       if (tickRes.manaDrained > 0) {
@@ -214,22 +284,36 @@ function ensureFlightLoopRunning(hooks: CloakRuntimeHooks): void {
       }
 
       if (tickRes.exhaustedMana) {
-        if (state.hasMayflyGranted) {
-          trySetMayfly(player, false);
-          state.hasMayflyGranted = false;
+        if (tickRes.revokeMayfly) {
+          if (state.hasMayflyGranted) {
+            trySetMayfly(player, state, false);
+            state.hasMayflyGranted = false;
+          }
+          player.addEffect('slow_falling', 100, { amplifier: 0, showParticles: false });
+          player.onScreenDisplay.setActionBar(
+            '§e[Capa] Mana esgotada — use Planar da Elytra (0 mana)',
+          );
+        } else {
+          player.onScreenDisplay.setActionBar(
+            '§e[Capa] Mana esgotada — planando sem impulso (0 mana)',
+          );
         }
-        player.addEffect('slow_falling', 100, { amplifier: 0, showParticles: false });
-        player.onScreenDisplay.setActionBar('§e[Capa] Mana esgotada — modo Planar seguro (0 mana)');
-        player.playSound('block.beacon.deactivate', { pitch: 1.1, volume: 0.5 });
+        try {
+          player.playSound('block.beacon.deactivate', { pitch: 1.1, volume: 0.5 });
+        } catch (err) {
+          console.warn('[ArsMagna:cloak] Failed to play mana-empty sound:', err);
+        }
       }
 
-      if (state.mode === 'grounded' && !state.jumpHeld) {
+      // Strictly apply boost ONLY during native Elytra gliding — NEVER during standing/creative flight!
+      if (player.isGliding && tickRes.applyBoost) {
+        const boost = computeElytraBoostVector(player.getViewDirection());
+        player.applyKnockback(boost.horizontal, boost.vertical);
+      }
+
+      if (!player.isFlying && !player.isGliding) {
+        state.mode = 'grounded';
         activeFlyers.delete(player.id);
-        continue;
-      }
-
-      if (state.mode !== 'grounded') {
-        applyVectorFlightStep(player, state);
       }
     }
 
@@ -255,73 +339,48 @@ export function handleCloakButtonInput(
   const config = hooks.getWorldConfig();
   const arcane = hooks.getArcaneState(player);
   const inputType = event.newButtonState === ButtonState.Pressed ? 'jump_pressed' : 'jump_released';
-  const velY = player.getVelocity().y;
 
-  // If native mayfly flight is active, track mana loop without fighting native double-tap
-  if (player.isFlying) {
-    state.jumpHeld = inputType === 'jump_pressed';
-    activeFlyers.add(player.id);
-    ensureFlightLoopRunning(hooks);
-    return;
-  }
-
-  const outcome = evaluateCloakInput(
+  const outcome = evaluateNativeCloakJump(
     state,
     inputType,
-    player.isOnGround,
+    player.isGliding,
+    player.isFlying,
     system.currentTick,
     arcane.focus,
     config.cloakFlightMode,
     config.manaMode,
-    velY,
   );
 
-  if (outcome.toggledStandingFlight) {
-    if (outcome.nextMode === 'standing_flight') {
-      if (!state.hasMayflyGranted) {
-        state.hasMayflyGranted = trySetMayfly(player, true);
-      }
-      activeFlyers.add(player.id);
-      ensureFlightLoopRunning(hooks);
-      player.playSound('mob.enderdragon.flap', { pitch: 1.35, volume: 0.45 });
-      player.onScreenDisplay.setActionBar(
-        config.cloakFlightMode === 'infinite'
-          ? '§b[Capa] Voo Criativo Ativo §7(Infinito)'
-          : '§b[Capa] Voo Criativo Ativo §7(Consome Mana)',
-      );
-    } else {
-      // Keep native mayfly enabled while wearing cloak with mana; only clear flight loop state
-      if (outcome.nextMode === 'grounded') {
-        activeFlyers.delete(player.id);
-        stopFlightLoopIfIdle();
-      } else {
-        activeFlyers.add(player.id);
-        ensureFlightLoopRunning(hooks);
-      }
-      player.addEffect('slow_falling', 60, { amplifier: 0, showParticles: false });
-      player.onScreenDisplay.setActionBar('§7[Capa] Voo desativado');
-    }
-    return;
+  if (player.isFlying || player.isGliding || outcome.startedBoost) {
+    activeFlyers.add(player.id);
+    ensureFlightLoopRunning(hooks);
   }
 
-  if (outcome.startedGliding) {
-    activeFlyers.add(player.id);
-    ensureFlightLoopRunning(hooks);
-    player.playSound('mob.enderdragon.flap', { pitch: 1.15, volume: 0.38 });
-    player.onScreenDisplay.setActionBar('§a[Capa] Planar Elytra §7(0 mana)');
-  } else if (outcome.startedBoost) {
-    activeFlyers.add(player.id);
-    ensureFlightLoopRunning(hooks);
-    player.playSound('mob.breeze.jump', { pitch: 1.25, volume: 0.4 });
-  } else if (outcome.stoppedBoost && state.mode === 'gliding') {
-    activeFlyers.add(player.id);
-    ensureFlightLoopRunning(hooks);
+  if (outcome.startedBoost) {
+    try {
+      player.playSound('mob.breeze.jump', { pitch: 1.25, volume: 0.35 });
+    } catch (err) {
+      console.warn('[ArsMagna:cloak] Failed to play boost sound:', err);
+    }
+  }
+
+  if (
+    outcome.attemptedStandingFlight &&
+    state.mayflyUnavailable &&
+    !state.warnedMayflyUnavailable &&
+    !player.isFlying &&
+    !player.isGliding
+  ) {
+    state.warnedMayflyUnavailable = true;
+    player.sendMessage(
+      '§e[Capa de Levitação] §7Voo Criativo (2× Pulo) requer §fCheats + Education Edition §7ativados no mundo. O §aPlanar Elytra nativo §7e o §bImpulso sem fogos (segurar Pulo planando) §7funcionam normalmente!',
+    );
   }
 }
 
 /**
  * Called inside `world.beforeEvents.entityHurt` (restricted-execution safe!):
- * - Cancels ALL fall damage while wearing the Levitation Cloak.
+ * - Cancels ALL fall damage while wearing the Consecrated Elytra.
  * - Reduces projectile damage by 65% and defers crystalline sound via system.run().
  */
 export function handleCloakBeforeHurt(event: EntityHurtBeforeEvent): boolean {
@@ -336,8 +395,7 @@ export function handleCloakBeforeHurt(event: EntityHurtBeforeEvent): boolean {
     return true;
   }
   if (cause === EntityDamageCause.projectile) {
-    const reduced = computeCloakMitigatedDamage(event.damage, 'projectile');
-    event.damage = reduced;
+    event.damage = computeCloakMitigatedDamage(event.damage, 'projectile');
     system.run(() => {
       if (player.isValid) {
         player.playSound('block.amethyst_block.chime', { pitch: 1.45, volume: 0.6 });

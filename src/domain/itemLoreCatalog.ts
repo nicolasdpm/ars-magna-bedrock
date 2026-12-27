@@ -47,11 +47,10 @@ export const ITEM_LORE_CATALOG: Readonly<Record<string, readonly string[]>> = {
     '§eUsar: §fAbsorver cristal §7(valor conforme dificuldade)',
   ],
   [ITEM_IDS_V31.levitationCloak]: [
-    '§b[Relíquia de Peitoral] §7Pallium Levitationis',
-    '§7Voo criativo + Planar Elytra sem fogos de artifício.',
-    '§e2× Pulo: §fVoo Criativo §7(4 Mana/s ou Infinito)',
-    '§ePulo no Ar (caindo): §fPlanar (0 Mana) §7| §eSegurar: §fImpulso (3 Mana/s)',
-    '§aDefesa: §f-65% projéteis §7| §fImune a queda',
+    '§b[Elytra Consagrada] §7Pallium Levitationis',
+    '§aPlanar Elytra nativo: §f0 Mana §7| §eSegurar Pulo: §fImpulso (6 Mana/s)',
+    '§e2× Pulo: §fVoo Criativo nativo §7(8 Mana/s; requer Education Edition)',
+    '§aDefesa: §f-65% projéteis §7| §fImune a queda §7(Config: Regula Artis)',
   ],
   [ITEM_IDS_V31.crownOfDignities]: [
     '§6[Elmo Hermético] §7Coroa das Dignidades',

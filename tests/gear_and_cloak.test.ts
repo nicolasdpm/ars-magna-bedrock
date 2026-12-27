@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_V31_ITEM_IDS,
   CHALICE_TRANSMUTATION_MAP,
-  computeCloakFlightVector,
   computeCloakMitigatedDamage,
+  computeElytraBoostVector,
   createCloakFlightState,
-  evaluateCloakInput,
-  stepCloakFlightTick,
+  evaluateNativeCloakJump,
+  stepNativeCloakTick,
 } from '../src/domain/arcaneGearCanon.js';
 import { ALL_ARS_ITEM_IDS, ITEM_LORE_CATALOG } from '../src/domain/itemLoreCatalog.js';
 import { DEFAULT_WORLD_CONFIG, sanitizeWorldConfig } from '../src/engine/worldConfig.js';
@@ -82,7 +82,7 @@ function createFakeBlockPort(blocks: Map<string, BlockSnapshot>) {
   return { port, broken, placed, queued };
 }
 
-describe('Ars Magna v3.1.1 — Levitation Cloak, Hermetic Arsenal, Lore & Pixel Integrity', () => {
+describe('Ars Magna v3.1.2 — Consecrated Native Elytra, Hermetic Arsenal, Lore & Pixel Integrity', () => {
   it('sanitizes cloakFlightMode cleanly with default "mana"', () => {
     expect(DEFAULT_WORLD_CONFIG.cloakFlightMode).toBe('mana');
     expect(sanitizeWorldConfig({ cloakFlightMode: 'infinite' }).cloakFlightMode).toBe('infinite');
@@ -102,185 +102,186 @@ describe('Ars Magna v3.1.1 — Levitation Cloak, Hermetic Arsenal, Lore & Pixel 
     }
   });
 
-  it('NEVER activates gliding on a normal jump from ground; only on falling double-press or high fall', () => {
+  it('tracks native Elytra gliding (0 mana), Jump boost (6 mana/s), and native mayfly flight (8 mana/s)', () => {
     const s = createCloakFlightState();
 
-    // Jump pressed right as player lifts off (isOnGround already false, vy = +0.42!)
-    const j1 = evaluateCloakInput(
+    // Grounded double-tap flags attemptedStandingFlight ONLY (never fakes gliding/flying!)
+    const t1 = evaluateNativeCloakJump(
       s,
       'jump_pressed',
+      false,
       false,
       10,
       100,
       'mana',
       'fluxus_naturalis',
-      0.42,
     );
-    expect(j1.startedGliding).toBe(false);
-    expect(s.mode).toBe('grounded');
-
-    // Slight fall while still holding jump on a 1-block jump (vy = -0.25 > -0.52) -> still grounded!
-    const hop = stepCloakFlightTick(s, 2, false, 100, 'mana', 'fluxus_naturalis', false, 12, -0.25);
-    expect(hop.nextMode).toBe('grounded');
-    expect(s.mode).toBe('grounded');
-
-    // Releasing jump and pressing again too early while rising does NOT glide
-    evaluateCloakInput(s, 'jump_released', false, 13, 100, 'mana', 'fluxus_naturalis', 0.2);
-    const early = evaluateCloakInput(
+    expect(t1.attemptedStandingFlight).toBe(false);
+    expect(t1.startedBoost).toBe(false);
+    evaluateNativeCloakJump(s, 'jump_released', false, false, 12, 100, 'mana', 'fluxus_naturalis');
+    const t2 = evaluateNativeCloakJump(
       s,
       'jump_pressed',
       false,
-      25,
-      100,
-      'mana',
-      'fluxus_naturalis',
-      0.05,
-    );
-    expect(early.startedGliding).toBe(false);
-    expect(s.mode).toBe('grounded');
-
-    // Pressing jump again after >= 5 ticks airborne while genuinely falling (vy = -0.22) opens glide!
-    evaluateCloakInput(s, 'jump_released', false, 26, 100, 'mana', 'fluxus_naturalis', -0.05);
-    const glide = evaluateCloakInput(
-      s,
-      'jump_pressed',
-      false,
-      38,
-      100,
-      'mana',
-      'fluxus_naturalis',
-      -0.22,
-    );
-    expect(glide.startedGliding).toBe(true);
-    expect(s.mode).toBe('gliding');
-
-    // High fall (>2 blocks, vy = -0.60) while holding jump auto-opens gliding safely
-    const s2 = createCloakFlightState();
-    evaluateCloakInput(s2, 'jump_pressed', true, 10, 100, 'mana', 'fluxus_naturalis', 0.0);
-    const autoGlide = stepCloakFlightTick(
-      s2,
-      2,
-      false,
-      100,
-      'mana',
-      'fluxus_naturalis',
-      false,
-      30,
-      -0.6,
-    );
-    expect(autoGlide.nextMode).toBe('gliding');
-    expect(s2.mode).toBe('gliding');
-  });
-
-  it('implements full hybrid Creative + Elytra flight state machine with native mayfly mana drain & launch grace', () => {
-    const s = createCloakFlightState();
-
-    // Double-tap jump enters Creative standing_flight
-    evaluateCloakInput(s, 'jump_pressed', true, 10, 100, 'mana', 'fluxus_naturalis', 0);
-    evaluateCloakInput(s, 'jump_released', true, 12, 100, 'mana', 'fluxus_naturalis', 0);
-    const dbl = evaluateCloakInput(
-      s,
-      'jump_pressed',
       false,
       15,
       100,
       'mana',
       'fluxus_naturalis',
-      0.3,
     );
-    expect(dbl.toggledStandingFlight).toBe(true);
-    expect(s.mode).toBe('standing_flight');
+    expect(t2.attemptedStandingFlight).toBe(true);
+    expect(s.mode).toBe('grounded');
 
-    // Launch grace window keeps standing_flight even if player is still briefly onGround
-    const grace = stepCloakFlightTick(s, 2, true, 100, 'mana', 'fluxus_naturalis', false, 20, 0);
-    expect(grace.nextMode).toBe('standing_flight');
-
-    // Native mayfly flight ALWAYS captures standing_flight and drains mana in 'mana' mode
-    const sNative = createCloakFlightState();
-    const nativeDrain = stepCloakFlightTick(
-      sNative,
-      20,
+    // Non-flying/non-gliding tick returns grounded, 0 mana, no boost
+    const idleTick = stepNativeCloakTick(
+      s,
+      4,
+      false,
+      false,
       false,
       100,
       'mana',
       'fluxus_naturalis',
-      true,
-      50,
-      0,
     );
-    expect(nativeDrain.nextMode).toBe('standing_flight');
-    expect(nativeDrain.manaDrained).toBe(4);
-    expect(nativeDrain.exhaustedMana).toBe(false);
+    expect(idleTick.nextMode).toBe('grounded');
+    expect(idleTick.manaDrained).toBe(0);
+    expect(idleTick.applyBoost).toBe(false);
 
-    // Native flight drains 0 in 'infinite' mode
-    const nativeFree = stepCloakFlightTick(
-      sNative,
+    // Native mayfly flight drains 8 Mana/s in 'mana' mode and 0 in 'infinite' / 'infinitus'
+    const flyDrain = stepNativeCloakTick(
+      s,
       20,
+      true,
+      false,
+      false,
+      100,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(flyDrain.nextMode).toBe('standing_flight');
+    expect(flyDrain.manaDrained).toBe(8);
+    expect(flyDrain.exhaustedMana).toBe(false);
+    expect(flyDrain.applyBoost).toBe(false);
+    expect(flyDrain.revokeMayfly).toBe(false);
+
+    const flyFree = stepNativeCloakTick(
+      s,
+      20,
+      true,
+      false,
       false,
       100,
       'infinite',
       'fluxus_naturalis',
-      true,
-      70,
-      0,
     );
-    expect(nativeFree.manaDrained).toBe(0);
+    expect(flyFree.manaDrained).toBe(0);
 
-    // Standing flight exhaustion falls back safely to gliding with slow_falling safety
-    const exhaust = stepCloakFlightTick(s, 20, false, 1, 'mana', 'fluxus_naturalis', true, 90, 0);
-    expect(exhaust.exhaustedMana).toBe(true);
-    expect(exhaust.applySlowFallingSafety).toBe(true);
+    const flyInfinitus = stepNativeCloakTick(s, 20, true, false, false, 100, 'mana', 'infinitus');
+    expect(flyInfinitus.manaDrained).toBe(0);
+
+    // Native mayfly exhaustion revokes mayfly cleanly
+    const flyExhaust = stepNativeCloakTick(
+      s,
+      20,
+      true,
+      false,
+      false,
+      4,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(flyExhaust.exhaustedMana).toBe(true);
+    expect(flyExhaust.revokeMayfly).toBe(true);
+    expect(s.mode).toBe('grounded');
+
+    // Native Elytra gliding without holding Jump costs 0 Mana and applies NO boost
+    const glideFree = stepNativeCloakTick(
+      s,
+      20,
+      false,
+      true,
+      false,
+      100,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(glideFree.nextMode).toBe('gliding');
+    expect(glideFree.manaDrained).toBe(0);
+    expect(glideFree.applyBoost).toBe(false);
+
+    // Native Elytra gliding WITH Jump held boosts and drains 6 Mana/s
+    const boostStart = evaluateNativeCloakJump(
+      s,
+      'jump_pressed',
+      true,
+      false,
+      40,
+      100,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(boostStart.startedBoost).toBe(true);
+    expect(s.mode).toBe('glide_boost');
+
+    const boostTick = stepNativeCloakTick(
+      s,
+      20,
+      false,
+      true,
+      true,
+      100,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(boostTick.nextMode).toBe('glide_boost');
+    expect(boostTick.manaDrained).toBe(6);
+    expect(boostTick.applyBoost).toBe(true);
+    expect(boostTick.exhaustedMana).toBe(false);
+
+    // Boost exhaustion drops cleanly back to free native Elytra gliding (no mayfly revoke)
+    const boostExhaust = stepNativeCloakTick(
+      s,
+      20,
+      false,
+      true,
+      true,
+      2,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(boostExhaust.exhaustedMana).toBe(true);
+    expect(boostExhaust.revokeMayfly).toBe(false);
+    expect(boostExhaust.applyBoost).toBe(false);
+    expect(boostExhaust.nextMode).toBe('gliding');
+
+    // Releasing Jump during boost stops boost back to gliding
+    evaluateNativeCloakJump(s, 'jump_pressed', true, false, 60, 50, 'mana', 'fluxus_naturalis');
+    const boostStop = evaluateNativeCloakJump(
+      s,
+      'jump_released',
+      true,
+      false,
+      65,
+      50,
+      'mana',
+      'fluxus_naturalis',
+    );
+    expect(boostStop.stoppedBoost).toBe(true);
     expect(s.mode).toBe('gliding');
-
-    // Touching ground after launch grace resets to grounded
-    const land = stepCloakFlightTick(s, 2, true, 50, 'mana', 'fluxus_naturalis', false, 200, 0);
-    expect(land.nextMode).toBe('grounded');
   });
 
-  it('computes strafe vectors correctly (move.x = +1 LEFT, move.x = -1 RIGHT)', () => {
-    const zero = { x: 0, y: 0, z: 0 };
+  it('computes native Elytra boost vector aligned with viewDir and clamped vertical [0.08, 0.56]', () => {
+    const level = computeElytraBoostVector({ x: 0, y: 0, z: 1 });
+    expect(level.horizontal.x).toBe(0);
+    expect(level.horizontal.z).toBeCloseTo(0.72, 4);
+    expect(level.vertical).toBeCloseTo(0.16, 4);
 
-    // Facing South (+Z): left is East (+X), right is West (-X)
-    const southLeft = computeCloakFlightVector(
-      { x: 0, y: 0, z: 1 },
-      { x: 1, y: 0 },
-      'standing_flight',
-      false,
-      false,
-      zero,
-    );
-    expect(southLeft.horizontal.x).toBeGreaterThan(0);
+    const dive = computeElytraBoostVector({ x: 1, y: -1, z: 0 });
+    expect(dive.horizontal.x).toBeCloseTo(0.72, 4);
+    expect(dive.vertical).toBe(0.08);
 
-    const southRight = computeCloakFlightVector(
-      { x: 0, y: 0, z: 1 },
-      { x: -1, y: 0 },
-      'standing_flight',
-      false,
-      false,
-      zero,
-    );
-    expect(southRight.horizontal.x).toBeLessThan(0);
-
-    // Facing North (-Z): left is West (-X), right is East (+X)
-    const northLeft = computeCloakFlightVector(
-      { x: 0, y: 0, z: -1 },
-      { x: 1, y: 0 },
-      'standing_flight',
-      false,
-      false,
-      zero,
-    );
-    expect(northLeft.horizontal.x).toBeLessThan(0);
-
-    const northRight = computeCloakFlightVector(
-      { x: 0, y: 0, z: -1 },
-      { x: -1, y: 0 },
-      'standing_flight',
-      false,
-      false,
-      zero,
-    );
-    expect(northRight.horizontal.x).toBeGreaterThan(0);
+    const climb = computeElytraBoostVector({ x: 0, y: 1, z: 0 });
+    expect(climb.vertical).toBe(0.56);
   });
 
   it('fells natural tree and replants sapling even when playerBreakBlock seed is already air', () => {
