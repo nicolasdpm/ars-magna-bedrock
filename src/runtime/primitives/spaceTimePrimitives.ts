@@ -1,3 +1,4 @@
+import { ELEMENTAL_HOUR_TICKS } from '../../domain/lavinhetaCycle.js';
 import type { SpaceTimeVariant } from '../../domain/spellSchema.js';
 import { saveAnchor } from '../../persistence/grimoireStorage.js';
 import {
@@ -140,16 +141,16 @@ export function runSpaceTimePrimitive(
       return { entities: 1, blocks: 0, note: 'Salto preciso' };
     }
     case 'time_dawn_aer':
-      port.shiftTimeOfDay(2000);
-      return { entities: 1, blocks: 0, note: 'Avanço p/ Hora do Ar' };
+      port.setTimeOfDay(ELEMENTAL_HOUR_TICKS.Aer);
+      return { entities: 1, blocks: 0, note: 'Alvorada (Hora do Ar)' };
     case 'time_noon_ignis':
-      port.shiftTimeOfDay(6000);
+      port.setTimeOfDay(ELEMENTAL_HOUR_TICKS.Ignis);
       return { entities: 1, blocks: 0, note: 'Sol elevado (Hora Ignis)' };
     case 'time_dusk_terra':
-      port.shiftTimeOfDay(12000);
+      port.setTimeOfDay(ELEMENTAL_HOUR_TICKS.Terra);
       return { entities: 1, blocks: 0, note: 'Pôr-do-sol (Hora Terra)' };
     case 'time_night_aqua':
-      port.shiftTimeOfDay(18000);
+      port.setTimeOfDay(ELEMENTAL_HOUR_TICKS.Aqua);
       return { entities: 1, blocks: 0, note: 'Vigília lunar (Hora Aqua)' };
     case 'weather_clear':
       port.setWeather('Clear');

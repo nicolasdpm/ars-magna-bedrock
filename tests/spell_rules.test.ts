@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getElementalHour } from '../src/domain/lavinhetaCycle.js';
 import { getAllSpells } from '../src/engine/combinatorialEngine.js';
 import { createPlayerArcaneState } from '../src/engine/focusSystem.js';
 import { DEFAULT_WORLD_CONFIG } from '../src/engine/worldConfig.js';
@@ -43,5 +44,22 @@ describe('swap_position respects allowPvP', () => {
     castPrimary('swap_position', port, allowPvP);
     expect(port.teleportedEntities.includes('aimed')).toBe(swaps);
     expect(port.playerLocation.z === 6).toBe(swaps);
+  });
+});
+
+describe('hour spells go to the announced hour from any starting time', () => {
+  it.each([
+    ['time_dawn_aer', 0, 'Aer'],
+    ['time_noon_ignis', 6000, 'Ignis'],
+    ['time_dusk_terra', 12000, 'Terra'],
+    ['time_night_aqua', 18000, 'Aqua'],
+  ])('%s', (variant, expectedTicks, element) => {
+    for (const start of [0, 1234, 6000, 12_500, 23_999]) {
+      const port = new MockWorldPort();
+      port.timeOfDay = start;
+      expect(castPrimary(variant, port).castOk).toBe(true);
+      expect(port.timeOfDay).toBe(expectedTicks);
+      expect(getElementalHour(port.timeOfDay).element).toBe(element);
+    }
   });
 });

@@ -934,13 +934,15 @@ export class MinecraftWorldPort implements WorldActionPort {
   }
 
   shiftTimeOfDay(deltaTicks: number): boolean {
+    return this.setTimeOfDay(this.getTimeOfDay() + deltaTicks);
+  }
+
+  setTimeOfDay(timeOfDayTicks: number): boolean {
     try {
-      const current = world.getTimeOfDay();
-      const next = (((current + deltaTicks) % 24000) + 24000) % 24000;
-      world.setTimeOfDay(Math.round(next));
+      world.setTimeOfDay(((Math.round(timeOfDayTicks) % 24000) + 24000) % 24000);
       return true;
     } catch (err) {
-      logBridgeWarning('shiftTimeOfDay', err);
+      logBridgeWarning('setTimeOfDay', err);
       return false;
     }
   }

@@ -308,7 +308,10 @@ export class MockWorldPort implements WorldActionPort {
     return true;
   }
   shiftTimeOfDay(deltaTicks: number): boolean {
-    this.timeOfDay = (((this.timeOfDay + deltaTicks) % 24000) + 24000) % 24000;
+    return this.setTimeOfDay(this.timeOfDay + deltaTicks);
+  }
+  setTimeOfDay(timeOfDayTicks: number): boolean {
+    this.timeOfDay = ((timeOfDayTicks % 24000) + 24000) % 24000;
     return true;
   }
   getTimeOfDay(): number {
