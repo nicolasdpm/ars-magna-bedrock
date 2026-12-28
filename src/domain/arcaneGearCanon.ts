@@ -322,3 +322,17 @@ export const CHALICE_TRANSMUTATION_MAP: Readonly<Record<string, string>> = {
   'minecraft:cobblestone': 'minecraft:stone',
   'minecraft:gravel': 'minecraft:flint',
 };
+
+/** Sneak-use price of the chalice. Change the balance here (and the item lore, which quotes it). */
+export const CHALICE_COMMON_MANA_COST = 10;
+export const CHALICE_NOBLE_MANA_COST = 50;
+export const CHALICE_NOBLE_COOLDOWN_TICKS = 300; // 15s, same as the elixir
+
+/** Transmutations that raise the value of the item instead of just smelting or refining it. */
+export const CHALICE_NOBLE_INPUTS: ReadonlySet<string> = new Set([
+  'minecraft:iron_ingot',
+  'minecraft:copper_ingot',
+  'minecraft:amethyst_shard',
+  'minecraft:poisonous_potato',
+  'minecraft:apple',
+]);

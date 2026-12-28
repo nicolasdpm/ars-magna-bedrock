@@ -116,7 +116,7 @@ export const ITEM_LORE_CATALOG: Readonly<Record<string, readonly string[]>> = {
     '§d[Artefato Alquímico] §7Cálice da Transmutação',
     '§eUsar: §fElixir (+40 Mana, +4 fome, purifica efeitos).',
     '§eShift+Usar: §fTransmuta item da mão secundária.',
-    '§7Recarga do elixir: 15s',
+    '§7Comum: 10 Mana | Nobre: 50 Mana, 15s | Elixir: 15s',
   ],
 };
 
