@@ -1,5 +1,6 @@
 import { type PlayerHudPrefs, TOTAL_SPELL_COUNT, type WorldConfig } from '../domain/types.js';
 import { getDefaultSpell, getSpellById } from '../engine/combinatorialEngine.js';
+import { createPlayerArcaneState, type PlayerArcaneState } from '../engine/focusSystem.js';
 import {
   DEFAULT_HUD_PREFS,
   DEFAULT_WORLD_CONFIG,
@@ -33,6 +34,7 @@ export const STORAGE_KEYS = {
   starterKitGiven: 'ars_magna:starter_kit_v1',
   worldConfig: 'ars_magna:world_config_v2',
   hudPrefs: 'ars_magna:hud_prefs_v2',
+  arcaneState: 'ars_magna:arcane_state_v1',
 } as const;
 
 export const DEFAULT_QUICK_SLOT_IDS: readonly string[] = [
@@ -516,6 +518,43 @@ export function assignQuickSlot(
   state.quickSlots[slotIndex] = spellId;
   saveQuickSlots(store, state.quickSlots);
   return true;
+}
+
+/**
+ * Mana and cooldowns as a string. Cooldowns are saved as remaining ticks, because
+ * system.currentTick is not guaranteed to continue from the same value in the next session.
+ */
+export function encodeArcaneState(state: PlayerArcaneState, currentTick: number): string {
+  const cooldowns: Record<string, number> = {};
+  for (const [id, readyTick] of state.cooldowns) {
+    if (readyTick > currentTick) cooldowns[id] = readyTick - currentTick;
+  }
+  return JSON.stringify({ focus: state.focus, cooldowns });
+}
+
+/** First-time players (nothing saved) start with the default full reserve. */
+export function loadArcaneState(store: PropertyStore, currentTick: number): PlayerArcaneState {
+  const state = createPlayerArcaneState();
+  const raw = store.get(STORAGE_KEYS.arcaneState);
+  if (typeof raw !== 'string') return state;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return state;
+    const { focus, cooldowns } = parsed as Record<string, unknown>;
+    if (typeof focus === 'number' && Number.isFinite(focus)) {
+      state.focus = Math.max(0, focus); // regenerateFocus clamps to the current maximum
+    }
+    if (typeof cooldowns === 'object' && cooldowns !== null) {
+      for (const [id, remaining] of Object.entries(cooldowns)) {
+        if (typeof remaining === 'number' && Number.isFinite(remaining) && remaining > 0) {
+          state.cooldowns.set(id, currentTick + remaining);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[ArsMagna:storage] Failed to parse arcaneState:', err);
+  }
+  return state;
 }
 
 export function loadWorldConfig(worldStore: PropertyStore): WorldConfig {
