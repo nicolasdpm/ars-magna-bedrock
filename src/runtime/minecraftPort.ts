@@ -179,8 +179,9 @@ export class WorldRuntimeScheduler {
       const dim = world.getDimension(entry.dimensionId);
       const block = dim.getBlock(entry.location);
       if (!block) return false;
-      // Only restore if the block is still the temporary block we placed (never overwrite player builds)
-      if (block.typeId === entry.expectedTypeId && !isProtectedBlock(block.typeId)) {
+      // Only restore if the block is still the temporary block we placed (never overwrite player builds).
+      // No isProtectedBlock check here: light_block_15 is protected from spells, but this one is ours.
+      if (block.typeId === entry.expectedTypeId) {
         block.setType(entry.previousTypeId);
       }
       return true;
