@@ -233,7 +233,12 @@ export function executeSpell(
   const targets = nearbyEntities.filter(
     (e) => e.id !== casterId && (!e.isPlayer || config.allowPvP),
   );
-  if (hitEntity && hitEntity.id !== casterId && !targets.some((t) => t.id === hitEntity.id)) {
+  if (
+    hitEntity &&
+    hitEntity.id !== casterId &&
+    (!hitEntity.isPlayer || config.allowPvP) &&
+    !targets.some((t) => t.id === hitEntity.id)
+  ) {
     targets.unshift(hitEntity);
   }
   targets.sort(

@@ -79,6 +79,7 @@ export class MockWorldPort implements WorldActionPort {
   damagedEntities: string[] = [];
   damageAmounts: Array<{ id: string; amount: number }> = [];
   dropsSpawned: string[] = [];
+  teleportedEntities: string[] = [];
   playerEffects: string[] = [];
   private allyCounter = 0;
 
@@ -285,7 +286,8 @@ export class MockWorldPort implements WorldActionPort {
   applyPlayerKnockback(): boolean {
     return true;
   }
-  teleportEntity(): boolean {
+  teleportEntity(entityId: string): boolean {
+    this.teleportedEntities.push(entityId);
     return true;
   }
   teleportPlayer(location: Vec3): boolean {

@@ -52,6 +52,10 @@ export function runSpaceTimePrimitive(
     case 'swap_position': {
       const target = port.raycastEntity(range) ?? targets.find((e) => canDamage(e, config));
       if (!target) return { entities: 0, blocks: 0, note: 'Sem alvo para troca' };
+      // Animals and villagers may be swapped on purpose; other players only when PvP is on.
+      if (target.isPlayer && !config.allowPvP) {
+        return { entities: 0, blocks: 0, note: 'Troca com jogador exige PvP' };
+      }
       const tLoc = target.location;
       const ok1 = port.teleportEntity(target.id, { x: origin.x, y: origin.y + 0.2, z: origin.z });
       const ok2 = port.teleportPlayer({ x: tLoc.x, y: tLoc.y + 0.2, z: tLoc.z });
