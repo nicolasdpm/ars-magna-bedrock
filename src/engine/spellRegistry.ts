@@ -87,7 +87,10 @@ export function deriveCanonicalId(
   if (figure === 'III') {
     return `III:${code}:${polarity === 'forward' ? 'F' : 'R'}`;
   }
-  const base = polarity === 'forward' ? `IV:${code}` : `IV:${code}:R`;
+  // "IV:CBD" already means the authored spell, so the direct form of a chamber authored in
+  // reverse needs its own id ("IV:CBD:F") to be told apart when it is saved and loaded.
+  const forwardId = REVERSE_FIGURE_IV_CODES.has(code) ? `IV:${code}:F` : `IV:${code}`;
+  const base = polarity === 'forward' ? forwardId : `IV:${code}:R`;
   if (readingMode !== undefined && readingMode !== deriveReadingMode(letters)) {
     const modeCode =
       readingMode === 'perpendiculariter' ? 'P' : readingMode === 'transversim' ? 'T' : 'D';
@@ -352,6 +355,12 @@ const RAW_ENTRIES: readonly CanonicalSpellAuthorEntry[] = [
   ...ABACUS_8_SPELLS, // 657..737 (81)
   ...ABACUS_9_SPELLS, // 738..818 (81)
 ];
+
+const REVERSE_FIGURE_IV_CODES: ReadonlySet<string> = new Set(
+  RAW_ENTRIES.filter((e) => e.figure === 'IV' && e.defaultPolarity === 'reverse').map((e) =>
+    e.letters.join(''),
+  ),
+);
 
 let cachedSpells: readonly BedrockSpellSpec[] | null = null;
 let cachedById: Map<string, BedrockSpellSpec> | null = null;
