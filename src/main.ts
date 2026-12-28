@@ -1,3 +1,7 @@
+// Ars Magna — Minecraft Bedrock Add-on (Llull, Lavinheta & Kircher)
+// Copyright (C) 2026 Nicolas (Puer Reductionis Terminorum)
+// SPDX-License-Identifier: GPL-3.0-only
+
 import {
   EntityComponentTypes,
   type EntityEquippableComponent,

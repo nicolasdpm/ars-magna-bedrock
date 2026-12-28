@@ -141,8 +141,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 4.0,
     basePower: 8,
     baseDurationTicks: 260,
-    doctrineNotePt:
-      'Cap. 2 (AGU §§68–70) — in recto: perseverança da graça frente ao desgaste.',
+    doctrineNotePt: 'Cap. 2 (AGU §§68–70) — in recto: perseverança da graça frente ao desgaste.',
   },
   {
     figure: 'III',
@@ -317,8 +316,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 3.5,
     basePower: 7,
     baseDurationTicks: 180,
-    doctrineNotePt:
-      'Cap. 4 (AGU §§73–75) — in recto: Medicina operativa (Lavinheta fóls. 228).',
+    doctrineNotePt: 'Cap. 4 (AGU §§73–75) — in recto: Medicina operativa (Lavinheta fóls. 228).',
   },
   {
     figure: 'III',
@@ -536,8 +534,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 5.5,
     basePower: 7,
     baseDurationTicks: 180,
-    doctrineNotePt:
-      'Cap. 6 (AGU §§78–79) — in obliquo: vigor orgânico servindo à misericórdia.',
+    doctrineNotePt: 'Cap. 6 (AGU §§78–79) — in obliquo: vigor orgânico servindo à misericórdia.',
   },
 
   // =========================================================================
@@ -975,8 +972,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 4.5,
     basePower: 8,
     baseDurationTicks: 160,
-    doctrineNotePt:
-      'Cap. 11 (AGU §§90–92) — in obliquo: intelecto conformando grande extensão.',
+    doctrineNotePt: 'Cap. 11 (AGU §§90–92) — in obliquo: intelecto conformando grande extensão.',
   },
 
   // =========================================================================
@@ -1324,8 +1320,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 7.0,
     basePower: 6,
     baseDurationTicks: 140,
-    doctrineNotePt:
-      'Cap. 15 (AGU §§102–106) — in obliquo: Cista Mathematica ordenando tesouros.',
+    doctrineNotePt: 'Cap. 15 (AGU §§102–106) — in obliquo: Cista Mathematica ordenando tesouros.',
   },
 
   // =========================================================================
@@ -2237,8 +2232,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 5.5,
     basePower: 10,
     baseDurationTicks: 160,
-    doctrineNotePt:
-      'Cap. 26 (AGU §§127–129) — in recto: modus modalitatis na Arca Musarithmica.',
+    doctrineNotePt: 'Cap. 26 (AGU §§127–129) — in recto: modus modalitatis na Arca Musarithmica.',
   },
   {
     figure: 'III',
@@ -2412,8 +2406,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 4.5,
     basePower: 7,
     baseDurationTicks: 180,
-    doctrineNotePt:
-      'Cap. 28 (AGU §§132–133) — in recto: Arbor Vegetalis (enxerto de oliveira).',
+    doctrineNotePt: 'Cap. 28 (AGU §§132–133) — in recto: Arbor Vegetalis (enxerto de oliveira).',
   },
   {
     figure: 'III',
@@ -2455,8 +2448,7 @@ export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 5.0,
     basePower: 7,
     baseDurationTicks: 220,
-    doctrineNotePt:
-      'Cap. 28 (AGU §§132–133) — in obliquo: vitalidade guiada pela novidade (#38).',
+    doctrineNotePt: 'Cap. 28 (AGU §§132–133) — in obliquo: vitalidade guiada pela novidade (#38).',
   },
 
   // =========================================================================

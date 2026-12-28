@@ -15,6 +15,13 @@
       70
     ]
   },
+  "metadata": {
+    "authors": [
+      "Nicolas (Puer Reductionis Terminorum)"
+    ],
+    "license": "GPL-3.0-only",
+    "url": "https://github.com/nicolasdpm/ars-magna-bedrock"
+  },
   "modules": [
     {
       "description": "Ars Magna Data Module (Items & Recipes)",

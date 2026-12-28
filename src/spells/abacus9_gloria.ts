@@ -1968,7 +1968,8 @@ export const ABACUS_9_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 10.0,
     basePower: 8,
     baseDurationTicks: 240,
-    doctrineNotePt: 'Lanterna Magica (Kircher, Ars Magna Lucis et Umbrae): difusão ordenada da luz.',
+    doctrineNotePt:
+      'Lanterna Magica (Kircher, Ars Magna Lucis et Umbrae): difusão ordenada da luz.',
   },
   {
     figure: 'IV',

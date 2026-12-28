@@ -1189,8 +1189,7 @@ export const ABACUS_1_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
     baseRadius: 5.0,
     basePower: 10,
     baseDurationTicks: 200,
-    doctrineNotePt:
-      'Câmara BE (AGU §71): bonificabilia gerados desde o primeiro princípio.',
+    doctrineNotePt: 'Câmara BE (AGU §71): bonificabilia gerados desde o primeiro princípio.',
   },
   {
     figure: 'IV',

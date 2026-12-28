@@ -890,6 +890,11 @@ function buildManifests(uuids) {
       version: [3, 1, 2],
       min_engine_version: [1, 26, 70],
     },
+    metadata: {
+      authors: ['Nicolas (Puer Reductionis Terminorum)'],
+      license: 'GPL-3.0-only',
+      url: 'https://github.com/nicolasdpm/ars-magna-bedrock',
+    },
     modules: [
       {
         description: 'Ars Magna Data Module (Items & Recipes)',
@@ -930,6 +935,11 @@ function buildManifests(uuids) {
       uuid: uuids.rpHeader,
       version: [3, 1, 2],
       min_engine_version: [1, 26, 70],
+    },
+    metadata: {
+      authors: ['Nicolas (Puer Reductionis Terminorum)'],
+      license: 'GPL-3.0-only',
+      url: 'https://github.com/nicolasdpm/ars-magna-bedrock',
     },
     modules: [
       {
