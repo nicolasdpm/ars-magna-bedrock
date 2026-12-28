@@ -415,7 +415,12 @@ function startPeriodicLoop(): void {
 // EarlyExecution-safe event subscriptions (zero world mutations at top-level!)
 world.afterEvents.worldLoad.subscribe(() => {
   cachedWorldConfig = loadWorldConfig(createWorldPropertyStore());
+  scheduler.resumeFromPreviousSession(system.currentTick);
   startPeriodicLoop();
+});
+
+world.afterEvents.entityLoad.subscribe(({ entity }) => {
+  scheduler.reclaimAlly(entity);
 });
 
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {

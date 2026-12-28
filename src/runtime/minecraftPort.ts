@@ -15,6 +15,7 @@ import {
   ItemComponentTypes,
   type ItemDurabilityComponent,
   ItemStack,
+  LocationInUnloadedChunkError,
   MolangVariableMap,
   type Player,
   PlayerPermissionLevel,
@@ -24,6 +25,11 @@ import {
 } from '@minecraft/server';
 import type { MolangPresetId } from '../domain/types.js';
 import type { PropertyStore } from '../persistence/grimoireStorage.js';
+import {
+  loadTempBlocks,
+  saveTempBlocks,
+  type TempBlockRecord,
+} from '../persistence/tempBlockStorage.js';
 import type { ParticleVariables } from './particleBridge.js';
 import {
   BLAST_FURNACE_SMELT_RECIPES,
@@ -49,9 +55,17 @@ import {
 
 export const MAX_TEMP_ALLIES = 12;
 export const MAX_TEMP_BLOCKS = 96;
-export const MAX_PENDING_EVICTIONS = 128;
-export const MAX_UNLOADED_RETRIES = 120; // ~60s at 2 Hz
+export const MAX_DORMANT_BLOCKS = 384;
+export const DORMANT_CHECKS_PER_PASS = 16;
+export const RELOAD_GRACE_TICKS = 200; // 10s, so nobody logs in onto a platform that vanishes at once
 export const MAX_REFRACTION_ZONES = 16;
+/** Saved with the entity itself, so a leftover ally is recognized whenever its chunk loads again. */
+export const TEMP_ALLY_TAG = 'ars_magna_temp_ally';
+const VANILLA_DIMENSION_IDS = [
+  'minecraft:overworld',
+  'minecraft:nether',
+  'minecraft:the_end',
+] as const;
 
 function logBridgeWarning(op: string, error: unknown): void {
   const detail = error instanceof Error ? error.message : String(error);
@@ -59,18 +73,12 @@ function logBridgeWarning(op: string, error: unknown): void {
 }
 
 interface TrackedAlly {
-  readonly entity: Entity;
+  readonly entityId: string;
   readonly expiresAtTick: number;
-  unloadedRetries: number;
 }
 
-interface TrackedTempBlock {
-  readonly dimensionId: string;
-  readonly location: Vec3;
-  readonly previousTypeId: string;
-  readonly expectedTypeId: string;
+interface TrackedTempBlock extends TempBlockRecord {
   readonly expiresAtTick: number;
-  unloadedRetries: number;
 }
 
 /**
@@ -103,6 +111,51 @@ export class WorldRuntimeScheduler {
   readonly activeZones: Array<RefractionZoneRequest & { readonly dimensionId: string }> = [];
   readonly trackedAllies: TrackedAlly[] = [];
   readonly trackedBlocks: TrackedTempBlock[] = [];
+  /** Overdue blocks whose chunk is not loaded: they wait here, however long it takes. */
+  readonly dormantBlocks: TempBlockRecord[] = [];
+  private dormantReadyTick = 0;
+  private savePending = false;
+
+  constructor(private readonly store: PropertyStore = createWorldPropertyStore()) {}
+
+  /** Picks up what the previous session left behind. Call once, on worldLoad. */
+  resumeFromPreviousSession(currentTick: number): void {
+    this.dormantBlocks.push(...loadTempBlocks(this.store).slice(-MAX_DORMANT_BLOCKS));
+    this.dormantReadyTick = currentTick + RELOAD_GRACE_TICKS;
+    for (const dimensionId of VANILLA_DIMENSION_IDS) {
+      try {
+        const leftovers = world.getDimension(dimensionId).getEntities({ tags: [TEMP_ALLY_TAG] });
+        for (const entity of leftovers) this.reclaimAlly(entity);
+      } catch (err) {
+        logBridgeWarning('sweepTempAllies', err);
+      }
+    }
+  }
+
+  /** Removes a temporary ally that outlived its spell (its chunk or the world was closed). */
+  reclaimAlly(entity: Entity): void {
+    try {
+      if (!entity.isValid || !entity.hasTag(TEMP_ALLY_TAG)) return;
+      if (this.trackedAllies.some((a) => a.entityId === entity.id)) return;
+      entity.remove();
+    } catch (err) {
+      logBridgeWarning('reclaimAlly', err);
+    }
+  }
+
+  /** Coalesces every change of the same tick into one DynamicProperty write. */
+  private scheduleSave(): void {
+    if (this.savePending) return;
+    this.savePending = true;
+    system.run(() => {
+      this.savePending = false;
+      try {
+        saveTempBlocks(this.store, [...this.dormantBlocks, ...this.trackedBlocks]);
+      } catch (err) {
+        logBridgeWarning('saveTempBlocks', err);
+      }
+    });
+  }
 
   registerZone(dimensionId: string, zone: RefractionZoneRequest): void {
     if (this.activeZones.length >= MAX_REFRACTION_ZONES) {
@@ -112,31 +165,22 @@ export class WorldRuntimeScheduler {
   }
 
   trackAlly(entity: Entity, expiresAtTick: number): void {
+    entity.addTag(TEMP_ALLY_TAG);
     if (this.trackedAllies.length >= MAX_TEMP_ALLIES) {
       const oldest = this.trackedAllies.shift();
-      if (oldest) {
-        let removed = false;
-        if (oldest.entity.isValid) {
-          try {
-            oldest.entity.remove();
-            removed = true;
-          } catch (err) {
-            logBridgeWarning('evictAlly', err);
-          }
-        }
-        if (!removed) {
-          if (this.trackedAllies.length < MAX_PENDING_EVICTIONS) {
-            this.trackedAllies.push({ ...oldest, expiresAtTick: 0 });
-          } else {
-            logBridgeWarning(
-              'dropTempAllyOverflow',
-              `Exceeded ${MAX_PENDING_EVICTIONS} pending unloaded allies`,
-            );
-          }
-        }
-      }
+      if (oldest) this.removeAlly(oldest);
     }
-    this.trackedAllies.push({ entity, expiresAtTick, unloadedRetries: 0 });
+    this.trackedAllies.push({ entityId: entity.id, expiresAtTick });
+  }
+
+  /** An ally in an unloaded chunk is out of reach now; reclaimAlly gets it when the chunk loads. */
+  private removeAlly(ally: TrackedAlly): void {
+    try {
+      const entity = world.getEntity(ally.entityId);
+      if (entity?.isValid) entity.remove();
+    } catch (err) {
+      logBridgeWarning('removeTempAlly', err);
+    }
   }
 
   trackBlock(
@@ -153,16 +197,7 @@ export class WorldRuntimeScheduler {
     if (alreadyTracked) return;
     if (this.trackedBlocks.length >= MAX_TEMP_BLOCKS) {
       const oldest = this.trackedBlocks.shift();
-      if (oldest && !this.restoreBlock(oldest)) {
-        if (this.trackedBlocks.length < MAX_PENDING_EVICTIONS) {
-          this.trackedBlocks.push({ ...oldest, expiresAtTick: 0 });
-        } else {
-          logBridgeWarning(
-            'dropTempBlockOverflow',
-            `Exceeded ${MAX_PENDING_EVICTIONS} pending unloaded blocks at ${key}`,
-          );
-        }
-      }
+      if (oldest) this.restoreOrPostpone(oldest);
     }
     this.trackedBlocks.push({
       dimensionId,
@@ -170,11 +205,28 @@ export class WorldRuntimeScheduler {
       previousTypeId,
       expectedTypeId,
       expiresAtTick,
-      unloadedRetries: 0,
     });
+    this.scheduleSave();
   }
 
-  private restoreBlock(entry: TrackedTempBlock): boolean {
+  private restoreOrPostpone(entry: TempBlockRecord): void {
+    if (!this.restoreBlock(entry)) {
+      if (this.dormantBlocks.length >= MAX_DORMANT_BLOCKS) {
+        this.dormantBlocks.shift();
+        logBridgeWarning('dropTempBlock', `More than ${MAX_DORMANT_BLOCKS} unloaded blocks`);
+      }
+      this.dormantBlocks.push({
+        dimensionId: entry.dimensionId,
+        location: entry.location,
+        previousTypeId: entry.previousTypeId,
+        expectedTypeId: entry.expectedTypeId,
+      });
+    }
+    this.scheduleSave();
+  }
+
+  /** Returns false only when the chunk is unloaded, that is, when it is worth trying again. */
+  private restoreBlock(entry: TempBlockRecord): boolean {
     try {
       const dim = world.getDimension(entry.dimensionId);
       const block = dim.getBlock(entry.location);
@@ -186,8 +238,9 @@ export class WorldRuntimeScheduler {
       }
       return true;
     } catch (err) {
+      if (err instanceof LocationInUnloadedChunkError) return false;
       logBridgeWarning('restoreBlock', err);
-      return false;
+      return true;
     }
   }
 
@@ -252,43 +305,31 @@ export class WorldRuntimeScheduler {
 
     for (let i = this.trackedAllies.length - 1; i >= 0; i -= 1) {
       const entry = this.trackedAllies[i];
-      if (!entry) continue;
-      if (currentTick < entry.expiresAtTick) continue;
-      if (entry.entity.isValid) {
-        try {
-          entry.entity.remove();
-          this.trackedAllies.splice(i, 1);
-        } catch (err) {
-          logBridgeWarning('removeTempAlly', err);
-          entry.unloadedRetries += 1;
-          if (entry.unloadedRetries >= MAX_UNLOADED_RETRIES) {
-            this.trackedAllies.splice(i, 1);
-          }
-        }
-      } else {
-        entry.unloadedRetries += 1;
-        if (entry.unloadedRetries >= MAX_UNLOADED_RETRIES) {
-          logBridgeWarning('expireUnloadedAlly', 'Ally stayed invalid/unloaded after retries');
-          this.trackedAllies.splice(i, 1);
-        }
-      }
+      if (!entry || currentTick < entry.expiresAtTick) continue;
+      this.trackedAllies.splice(i, 1);
+      this.removeAlly(entry);
     }
 
     for (let i = this.trackedBlocks.length - 1; i >= 0; i -= 1) {
       const entry = this.trackedBlocks[i];
-      if (!entry) continue;
-      if (currentTick < entry.expiresAtTick) continue;
+      if (!entry || currentTick < entry.expiresAtTick) continue;
+      this.trackedBlocks.splice(i, 1);
+      this.restoreOrPostpone(entry);
+    }
+
+    if (currentTick >= this.dormantReadyTick) this.checkDormantBlocks();
+  }
+
+  /** Round-robin over a few dormant blocks per pass, to stay within the 20 TPS budget. */
+  private checkDormantBlocks(): void {
+    const checks = Math.min(DORMANT_CHECKS_PER_PASS, this.dormantBlocks.length);
+    for (let i = 0; i < checks; i += 1) {
+      const entry = this.dormantBlocks.shift();
+      if (!entry) return;
       if (this.restoreBlock(entry)) {
-        this.trackedBlocks.splice(i, 1);
+        this.scheduleSave();
       } else {
-        entry.unloadedRetries += 1;
-        if (entry.unloadedRetries >= MAX_UNLOADED_RETRIES) {
-          logBridgeWarning(
-            'expireUnloadedBlock',
-            `Block stayed unloaded at ${entry.dimensionId}:${entry.location.x},${entry.location.y},${entry.location.z}`,
-          );
-          this.trackedBlocks.splice(i, 1);
-        }
+        this.dormantBlocks.push(entry);
       }
     }
   }
