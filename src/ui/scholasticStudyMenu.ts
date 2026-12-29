@@ -52,7 +52,6 @@ export async function openScholasticStudyMenu(
     '',
     `§aEpizeucticon: §f${s.epizeucticonFormulaLatin}`,
     `§7${s.readingModeDoctrinePt}`,
-    `§7Assinatura única: §8${spell.behavioralSignature}`,
   ];
 
   if (s.synergyDoctrinePt !== null) {

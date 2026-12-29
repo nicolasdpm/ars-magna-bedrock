@@ -38,11 +38,12 @@ Todo mundo é bem-vindo para opinar, discutir e enviar commits — cada alteraç
 
 ## O que o Add-on já tem (v3.1.2)
 
-- **Motor combinatório determinístico (819 feitiços únicos):**
+- **Motor combinatório determinístico (819 feitiços, cada um com código e efeito próprios):**
   - 9 Dignidades da **Figura A** (`B–K`, sem `J`);
   - 9 Princípios Relativos da **Figura T** (ordem intercalada autêntica: triângulos `BCD`, `EFG`, `HIK`);
   - 72 câmaras polarizadas (*in recto* / *in obliquo*) da **Figura III**;
   - 729 tríades completas dos 9 Ábacos da **Figura IV**;
+  - Na Figura IV, a 1ª letra diz **o que** o feitiço faz (o princípio), a 2ª **de que modo** (a relação) e a 3ª **em quê ou por meio de quê** (o sujeito); inverter a câmara é fazer outra coisa com a mesma ideia;
   - **16 Árvores da Ciência**, **100 Formas**, **Ciclo Elemental de 24h**, **Escala dos Seres**, **Matriz Moral 9×9** e **39 Sinergias Magnas**.
 - **Arsenal Hermético (18 itens com receitas e lore):**
   - Núcleo: *Astrolábio Lulliano*, *Códice de Kircher*, *Cajado de Foco*, *Espelho Diáfano (Lente Epistemológica)*, *Regula Artis* e *Cristal de Quintessência*;
@@ -100,13 +101,13 @@ npm run verify
 
 - `src/domain/` — Cânone puro de Lúlio, Lavinheta e Kircher (zero dependências do Minecraft)
 - `src/engine/` — Motor combinatório, sistema de foco/mana e configuração do mundo
-- `src/spells/` — Definições individuais dos 819 feitiços
+- `src/spells/` — Os 819 feitiços, um por um: nome, texto, razão das letras, custo e o código do efeito, escrito só com o vocabulário de `src/domain/arcana.ts`
 - `src/persistence/` — Serialização do grimório e preferências em `DynamicProperties`
 - `src/runtime/` — Ponte isolada para `@minecraft/server`, partículas GPU e execução dos efeitos
 - `src/ui/` — Menus `@minecraft/server-ui`
 - `BP/` e `RP/` — Behavior Pack e Resource Pack
 - `tools/` — Geradores de assets, validador e empacotador `.mcaddon`
-- `tests/` — Testes unitários e de integridade (Vitest)
+- `tests/` — Testes unitários e de integridade (Vitest). `arcanaSim.ts` é um mundo simulado em que todo feitiço roda; `spellScenes.ts` guarda a cena de cada feitiço que só age numa situação
 
 ---
 

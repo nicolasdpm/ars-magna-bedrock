@@ -114,9 +114,10 @@ export async function openSpellPreview(
     '',
     `§eProposição: §f"${spell.propositionPt}"`,
     `§bEfeito: §f${spell.effectSummary}`,
+    `§5Invertido: §f${spell.inversePt}`,
     `§dCatalisador (mão sec.): §f${spell.offhandHintPt}`,
     '',
-    `§eRecarga: §f${cooldownSeconds}s  §7|  §ePotência: §f${spell.power}  §7|  §eRaio: §f${spell.radius}m  §7|  §eAlcance: §f${spell.range}m`,
+    `§eMana: §f${spell.focusCost}  §7|  §eRecarga: §f${cooldownSeconds}s`,
     `§dEpizeucticon → Próximo: §f${epizeucticon.nextAbacusLetter} §7(${epizeucticon.latinFormula})`,
   );
 

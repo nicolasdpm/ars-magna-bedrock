@@ -190,7 +190,9 @@ async function openAbacusSelector(player: Player, ctx: UiSessionContext): Promis
   const allSpells = getAllSpells();
   const form = new ActionFormData()
     .title('§6Ábacos de Kircher (9×81)')
-    .body('§7Selecione um dos 9 ábacos (§eB–K§7) para explorar suas 81 tríades:');
+    .body(
+      '§7A 1ª letra diz o que o feitiço faz; a 2ª, de que modo; a 3ª, em que ou por meio de quê.\nSelecione um dos 9 ábacos (§eB–K§7) para explorar suas 81 tríades:',
+    );
 
   for (const entry of LULL_ALPHABET) {
     let foundInAbacus = 0;
@@ -228,7 +230,7 @@ async function openAbacusSelector(player: Player, ctx: UiSessionContext): Promis
     player,
     ctx,
     `§6Ábaco ${entry.letter} — ${entry.principlePt}`,
-    `§7${entry.principleLatin} · ${entry.domainSummary}`,
+    `§7${entry.principleLatin} · em primeiro lugar: ${entry.deedPt}`,
     abacusSpells,
     0,
     () => openAbacusSelector(player, ctx),
@@ -311,6 +313,10 @@ async function openDignityDetail(
     `§7${entry.principleDef}`,
     '',
     `§dCorrelativos: §f${entry.correlatives.activePt} / ${entry.correlatives.passivePt} / ${entry.correlatives.actPt}`,
+    `§6Na 1ª posição, §f${entry.deedPt}`,
+    `§6Na 2ª posição, §f${entry.relationPt}`,
+    `§6Na 3ª posição, §f${entry.subjectRolePt}`,
+    '',
     `§eSujeito (Escala dos Seres): §f${entry.subjectPt} (${entry.subjectLatin})`,
     `§eElemento: §f${entry.element} — ${el.properQualityPt}, ${el.appropriatedQualityPt}`,
     `§eKircher (${reducible.sourceRef}): §b${kircher.kircherSymbol} (${kircher.relativeSymbol}) · ${kircher.kircherScience}`,
