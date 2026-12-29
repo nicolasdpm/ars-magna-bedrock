@@ -15,6 +15,7 @@ import {
   lookupSpellByCode,
   lookupSpellById,
   lookupSpellByOrdinal,
+  readingModeDoctrine,
 } from './spellRegistry.js';
 
 export { deriveCanonicalId, deriveReadingMode } from './spellRegistry.js';
@@ -27,43 +28,16 @@ export function applyReadingMode(
 ): BedrockSpellSpec {
   if (readingMode === spell.readingMode) return spell;
 
-  const powerMult =
-    readingMode === 'diagonios' ? 1.15 : readingMode === 'perpendiculariter' ? 1.05 : 1.0;
-  const rangeBonus =
-    readingMode === 'perpendiculariter' ? 3 : readingMode === 'transversim' ? 2 : 0;
-  const radiusBonus =
-    readingMode === 'transversim' ? 1.0 : readingMode === 'diagonios' ? 0.25 : -0.25;
-  const durationBonus =
-    readingMode === 'perpendiculariter' ? 40 : readingMode === 'diagonios' ? 20 : 0;
-
-  const doctrine =
-    readingMode === 'perpendiculariter'
-      ? 'Leitura Perpendicular (Epizeucticon): aprofunda a coluna vertical com maior alcance e duração.'
-      : readingMode === 'transversim'
-        ? 'Leitura Transversal: atravessa horizontalmente a matriz do Ábaco combinando integralmente operação primária e secundária.'
-        : 'Leitura Diagonal (Equiparância): evita tautologia via 162 termos redutíveis de Kircher (AMS I p. 379), elevando potência e eco harmônico.';
-
   const id = deriveCanonicalId(spell.figure, spell.letters, spell.polarity, readingMode);
 
   return {
     ...spell,
     id,
     readingMode,
-    power: Number((spell.power * powerMult).toFixed(2)),
-    range: Number(Math.max(4, Math.min(26, spell.range + rangeBonus)).toFixed(2)),
-    radius: Number(Math.max(2, Math.min(10, spell.radius + radiusBonus)).toFixed(2)),
-    durationTicks: Math.max(40, spell.durationTicks + durationBonus),
     scholasticStudy: {
       ...spell.scholasticStudy,
-      readingModeDoctrinePt: doctrine,
+      readingModeDoctrinePt: readingModeDoctrine(readingMode),
     },
-    mechanicalSignature: [
-      spell.figure,
-      spell.polarity,
-      readingMode,
-      spell.resonance,
-      spell.behavioralSignature,
-    ].join('|'),
   };
 }
 
@@ -206,15 +180,9 @@ export function invertSpellPolarity(spell: BedrockSpellSpec): BedrockSpellSpec {
     polarity: nextPolarity,
     ptName: `${base.ptName} ${ptSuffix}`,
     latinName: `${base.latinName} ${latinSuffix}`,
-    power: Number((base.power * 1.06).toFixed(2)),
-    particleSpinDeg: base.particleSpinDeg === 0 ? -60 : -base.particleSpinDeg,
-    mechanicalSignature: [
-      base.figure,
-      nextPolarity,
-      base.readingMode,
-      base.resonance,
-      base.behavioralSignature,
-    ].join('|'),
+    effectSummary: base.inversePt,
+    inversePt: base.effectSummary,
+    particleSpinDeg: -base.particleSpinDeg,
   };
   return applyReadingMode(inverted, spell.readingMode);
 }

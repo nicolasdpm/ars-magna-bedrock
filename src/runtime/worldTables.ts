@@ -1,5 +1,7 @@
-import type { LullElement, MolangPresetId } from '../domain/types.js';
+import type { MolangPresetId } from '../domain/types.js';
 import type { ParticleVariables } from './particleBridge.js';
+
+export { OFFHAND_CATALYST_MAP, type OffhandCatalystSpec } from '../domain/catalysts.js';
 
 export interface Vec3 {
   readonly x: number;
@@ -34,30 +36,6 @@ export interface BlockSnapshot {
   readonly isPersistent?: boolean;
 }
 
-export interface OffhandCatalystSpec {
-  readonly itemId: string;
-  readonly labelPt: string;
-  readonly preferredElement: LullElement | null;
-  readonly costDiscount: number; // 0..0.35
-  readonly powerBonus: number; // 0..0.4
-  readonly radiusBonus: number; // 0..3
-  readonly durationBonusTicks: number;
-  readonly effectNotePt: string;
-}
-
-export interface RefractionZoneRequest {
-  readonly center: Vec3;
-  readonly radius: number;
-  readonly remainingPulses: number;
-  readonly nextPulseTick: number;
-  readonly pulseIntervalTicks: number;
-  readonly damagePerPulse: number;
-  readonly healPerPulse: number;
-  readonly slowDurationTicks: number;
-  readonly spellPreset: MolangPresetId;
-  readonly vars: ParticleVariables;
-}
-
 export interface FurnaceAccelerationResult {
   readonly smelted: number;
   readonly outputId: string | null;
@@ -65,7 +43,6 @@ export interface FurnaceAccelerationResult {
 
 export interface WorldActionPort {
   getPlayerId(): string;
-  getPlayerName(): string;
   getDimensionId(): string;
   getPlayerLocation(): Vec3;
   getPlayerViewDirection(): Vec3;
@@ -90,7 +67,6 @@ export interface WorldActionPort {
   healEntity(entityId: string, amount: number): boolean;
   restorePlayerHunger(amount: number): boolean;
   clearNegativePlayerEffects(): number;
-  addPlayerEffect(effectId: string, durationTicks: number, amplifier: number): boolean;
   addEntityEffect(
     entityId: string,
     effectId: string,
@@ -98,11 +74,6 @@ export interface WorldActionPort {
     amplifier: number,
   ): boolean;
   igniteEntity(entityId: string, seconds: number): boolean;
-  applyEntityImpulse(entityId: string, velocity: Vec3): boolean;
-  applyPlayerKnockback(
-    horizontal: { readonly x: number; readonly z: number },
-    vertical: number,
-  ): boolean;
   teleportEntity(entityId: string, location: Vec3): boolean;
   teleportPlayer(location: Vec3, dimensionId?: string): boolean;
   spawnLightning(location: Vec3): boolean;
@@ -111,8 +82,6 @@ export interface WorldActionPort {
   shiftTimeOfDay(deltaTicks: number): boolean;
   setTimeOfDay(timeOfDayTicks: number): boolean;
   getTimeOfDay?(): number;
-  repairEquippedItem(amount: number): boolean;
-  getPlayerEffectsSummary(): readonly string[];
   getOffhandItem(): ItemSnapshot | null;
   consumeOffhandItem(amount: number): boolean;
   replaceOffhandItem(newTypeId: string, amount: number): boolean;
@@ -120,7 +89,6 @@ export interface WorldActionPort {
   shearSheepEntity(entityId: string): boolean;
   triggerBlockPulse(location: Vec3): boolean;
   enqueueBlockWork(tasks: readonly (() => void)[]): void;
-  registerRefractionZone(zone: RefractionZoneRequest): void;
   registerTempBlock(
     location: Vec3,
     previousTypeId: string,
@@ -394,270 +362,6 @@ export const SOIL_BLOCK_IDS: ReadonlySet<string> = new Set([
   'minecraft:warped_nylium',
 ]);
 
-/** 22+ vanilla offhand catalysts powering Ars Magna v2.0 spells. */
-export const OFFHAND_CATALYST_MAP: Readonly<Record<string, OffhandCatalystSpec>> = {
-  'minecraft:amethyst_shard': {
-    itemId: 'minecraft:amethyst_shard',
-    labelPt: 'Fragmento de Ametista',
-    preferredElement: 'Caelum',
-    costDiscount: 0.12,
-    powerBonus: 0.15,
-    radiusBonus: 1,
-    durationBonusTicks: 40,
-    effectNotePt: 'Ressonância cristalina (-12% Mana, +15% poder).',
-  },
-  'minecraft:quartz': {
-    itemId: 'minecraft:quartz',
-    labelPt: 'Quartzo do Nether',
-    preferredElement: 'Caelum',
-    costDiscount: 0.1,
-    powerBonus: 0.12,
-    radiusBonus: 0,
-    durationBonusTicks: 60,
-    effectNotePt: 'Clareza ótica (+3s duração).',
-  },
-  'minecraft:lapis_lazuli': {
-    itemId: 'minecraft:lapis_lazuli',
-    labelPt: 'Lápis-Lazúli',
-    preferredElement: 'Aqua',
-    costDiscount: 0.18,
-    powerBonus: 0.08,
-    radiusBonus: 1,
-    durationBonusTicks: 20,
-    effectNotePt: 'Economia arcana (-18% Mana).',
-  },
-  'minecraft:redstone': {
-    itemId: 'minecraft:redstone',
-    labelPt: 'Pó de Redstone',
-    preferredElement: 'Ignis',
-    costDiscount: 0.05,
-    powerBonus: 0.2,
-    radiusBonus: 2,
-    durationBonusTicks: 20,
-    effectNotePt: 'Amplificação elétrica (+20% poder, +2 raio).',
-  },
-  'minecraft:glowstone_dust': {
-    itemId: 'minecraft:glowstone_dust',
-    labelPt: 'Pó de Pedra Luminosa',
-    preferredElement: 'Caelum',
-    costDiscount: 0.08,
-    powerBonus: 0.25,
-    radiusBonus: 1,
-    durationBonusTicks: 60,
-    effectNotePt: 'Brilho solar (+25% cura/luz).',
-  },
-  'minecraft:blaze_powder': {
-    itemId: 'minecraft:blaze_powder',
-    labelPt: 'Pó de Blaze',
-    preferredElement: 'Ignis',
-    costDiscount: 0,
-    powerBonus: 0.3,
-    radiusBonus: 1,
-    durationBonusTicks: 0,
-    effectNotePt: 'Calor extremo (+30% poder ígneo / fornalha).',
-  },
-  'minecraft:blaze_rod': {
-    itemId: 'minecraft:blaze_rod',
-    labelPt: 'Vareta de Blaze',
-    preferredElement: 'Ignis',
-    costDiscount: 0.1,
-    powerBonus: 0.35,
-    radiusBonus: 1,
-    durationBonusTicks: 20,
-    effectNotePt: 'Fornalha suprema (+35% potência).',
-  },
-  'minecraft:coal': {
-    itemId: 'minecraft:coal',
-    labelPt: 'Carvão',
-    preferredElement: 'Ignis',
-    costDiscount: 0.08,
-    powerBonus: 0.15,
-    radiusBonus: 0,
-    durationBonusTicks: 0,
-    effectNotePt: 'Combustível da Forja de Athanor.',
-  },
-  'minecraft:feather': {
-    itemId: 'minecraft:feather',
-    labelPt: 'Pena',
-    preferredElement: 'Aer',
-    costDiscount: 0.2,
-    powerBonus: 0.05,
-    radiusBonus: 0,
-    durationBonusTicks: 80,
-    effectNotePt: 'Leveza aérea (-20% Mana, +4s queda suave).',
-  },
-  'minecraft:ender_pearl': {
-    itemId: 'minecraft:ender_pearl',
-    labelPt: 'Pérola do End',
-    preferredElement: 'Aer',
-    costDiscount: 0.1,
-    powerBonus: 0.1,
-    radiusBonus: 2,
-    durationBonusTicks: 0,
-    effectNotePt: 'Alcance dimensional (+4m em Translação).',
-  },
-  'minecraft:clock': {
-    itemId: 'minecraft:clock',
-    labelPt: 'Relógio',
-    preferredElement: 'Terra',
-    costDiscount: 0.1,
-    powerBonus: 0.08,
-    radiusBonus: 1,
-    durationBonusTicks: 100,
-    effectNotePt: 'Precisão de Chronos (+5s duração).',
-  },
-  'minecraft:compass': {
-    itemId: 'minecraft:compass',
-    labelPt: 'Bússola',
-    preferredElement: 'Terra',
-    costDiscount: 0.1,
-    powerBonus: 0.05,
-    radiusBonus: 3,
-    durationBonusTicks: 20,
-    effectNotePt: 'Sonar ampliado (+3 raio mineral).',
-  },
-  'minecraft:shears': {
-    itemId: 'minecraft:shears',
-    labelPt: 'Tesoura',
-    preferredElement: 'Terra',
-    costDiscount: 0.1,
-    powerBonus: 0,
-    radiusBonus: 1,
-    durationBonusTicks: 0,
-    effectNotePt: 'Ativa tosquia segura em área na Bênção Pastoral.',
-  },
-  'minecraft:bone_meal': {
-    itemId: 'minecraft:bone_meal',
-    labelPt: 'Farinha de Osso',
-    preferredElement: 'Terra',
-    costDiscount: 0.12,
-    powerBonus: 0.1,
-    radiusBonus: 2,
-    durationBonusTicks: 0,
-    effectNotePt: 'Amplia raio de florescimento agrário (+2).',
-  },
-  'minecraft:emerald': {
-    itemId: 'minecraft:emerald',
-    labelPt: 'Esmeralda',
-    preferredElement: 'Caelum',
-    costDiscount: 0.15,
-    powerBonus: 0.2,
-    radiusBonus: 2,
-    durationBonusTicks: 40,
-    effectNotePt: 'Bênção cívica em aldeões e aliados.',
-  },
-  'minecraft:golden_apple': {
-    itemId: 'minecraft:golden_apple',
-    labelPt: 'Maçã Dourada',
-    preferredElement: 'Caelum',
-    costDiscount: 0.15,
-    powerBonus: 0.3,
-    radiusBonus: 1,
-    durationBonusTicks: 80,
-    effectNotePt: 'Cura soberana (+30% potência).',
-  },
-  'minecraft:iron_ingot': {
-    itemId: 'minecraft:iron_ingot',
-    labelPt: 'Barra de Ferro',
-    preferredElement: 'Terra',
-    costDiscount: 0.08,
-    powerBonus: 0.15,
-    radiusBonus: 1,
-    durationBonusTicks: 20,
-    effectNotePt: 'Dobra reparo de durabilidade e atração magnética.',
-  },
-  'minecraft:gold_ingot': {
-    itemId: 'minecraft:gold_ingot',
-    labelPt: 'Barra de Ouro',
-    preferredElement: 'Ignis',
-    costDiscount: 0.12,
-    powerBonus: 0.18,
-    radiusBonus: 1,
-    durationBonusTicks: 40,
-    effectNotePt: 'Nobreza alquímica e proteção de sentinelas.',
-  },
-  'minecraft:honeycomb': {
-    itemId: 'minecraft:honeycomb',
-    labelPt: 'Favo de Mel',
-    preferredElement: 'Terra',
-    costDiscount: 0.1,
-    powerBonus: 0.1,
-    radiusBonus: 1,
-    durationBonusTicks: 0,
-    effectNotePt: 'Reverte oxidação de cobre na Alquimia Mineral.',
-  },
-  'minecraft:water_bucket': {
-    itemId: 'minecraft:water_bucket',
-    labelPt: 'Balde de Água',
-    preferredElement: 'Aqua',
-    costDiscount: 0.12,
-    powerBonus: 0.15,
-    radiusBonus: 2,
-    durationBonusTicks: 0,
-    effectNotePt: 'Amplia endurecimento de concreto e chuva.',
-  },
-  'minecraft:snowball': {
-    itemId: 'minecraft:snowball',
-    labelPt: 'Bola de Neve',
-    preferredElement: 'Aqua',
-    costDiscount: 0.1,
-    powerBonus: 0.15,
-    radiusBonus: 2,
-    durationBonusTicks: 40,
-    effectNotePt: 'Congelamento rápido de água e lava.',
-  },
-  'minecraft:obsidian': {
-    itemId: 'minecraft:obsidian',
-    labelPt: 'Obsidiana',
-    preferredElement: 'Terra',
-    costDiscount: 0.05,
-    powerBonus: 0.25,
-    radiusBonus: 1,
-    durationBonusTicks: 60,
-    effectNotePt: 'Gravidade e resistência amplificadas.',
-  },
-  'minecraft:ghast_tear': {
-    itemId: 'minecraft:ghast_tear',
-    labelPt: 'Lágrima de Ghast',
-    preferredElement: 'Aqua',
-    costDiscount: 0.12,
-    powerBonus: 0.28,
-    radiusBonus: 2,
-    durationBonusTicks: 60,
-    effectNotePt: 'Reforça vórtices e regeneração vital.',
-  },
-  'minecraft:copper_ingot': {
-    itemId: 'minecraft:copper_ingot',
-    labelPt: 'Barra de Cobre',
-    preferredElement: 'Ignis',
-    costDiscount: 0.1,
-    powerBonus: 0.12,
-    radiusBonus: 2,
-    durationBonusTicks: 0,
-    effectNotePt: 'Condutividade harmônica para redstone e sinos.',
-  },
-};
-
-export const ITEM_ALCHEMY_MAP: Readonly<Record<string, string>> = {
-  'minecraft:raw_iron': 'minecraft:iron_ingot',
-  'minecraft:raw_gold': 'minecraft:gold_ingot',
-  'minecraft:raw_copper': 'minecraft:copper_ingot',
-  'minecraft:sand': 'minecraft:glass',
-  'minecraft:cobblestone': 'minecraft:stone',
-  'minecraft:clay_ball': 'minecraft:brick',
-  'minecraft:rotten_flesh': 'minecraft:leather',
-  'minecraft:coal': 'minecraft:charcoal',
-  'minecraft:iron_ingot': 'minecraft:gold_nugget',
-  'minecraft:gravel': 'minecraft:flint',
-  'minecraft:netherrack': 'minecraft:netherbrick',
-  'minecraft:cactus': 'minecraft:green_dye',
-  'minecraft:kelp': 'minecraft:dried_kelp',
-  'minecraft:potato': 'minecraft:baked_potato',
-  'minecraft:beef': 'minecraft:cooked_beef',
-  'minecraft:porkchop': 'minecraft:cooked_porkchop',
-  'minecraft:chicken': 'minecraft:cooked_chicken',
-};
-
 export const COPPER_OXIDATION_NEXT: Readonly<Record<string, string>> = {
   'minecraft:copper_block': 'minecraft:exposed_copper',
   'minecraft:exposed_copper': 'minecraft:weathered_copper',
@@ -699,40 +403,6 @@ export const CONCRETE_HARDEN_MAP: Readonly<Record<string, string>> = {
   'minecraft:black_concrete_powder': 'minecraft:black_concrete',
 };
 
-export const REDSTONE_TOGGLE_IDS: ReadonlySet<string> = new Set([
-  'minecraft:redstone_lamp',
-  'minecraft:lit_redstone_lamp',
-  'minecraft:bell',
-  'minecraft:noteblock',
-  'minecraft:copper_bulb',
-  'minecraft:exposed_copper_bulb',
-  'minecraft:weathered_copper_bulb',
-  'minecraft:oxidized_copper_bulb',
-]);
-
-export const BUILDING_BLOCK_ALLOWLIST: ReadonlySet<string> = new Set([
-  'minecraft:cobblestone',
-  'minecraft:stone',
-  'minecraft:stone_bricks',
-  'minecraft:deepslate_bricks',
-  'minecraft:cobbled_deepslate',
-  'minecraft:oak_planks',
-  'minecraft:spruce_planks',
-  'minecraft:birch_planks',
-  'minecraft:jungle_planks',
-  'minecraft:acacia_planks',
-  'minecraft:dark_oak_planks',
-  'minecraft:dirt',
-  'minecraft:glass',
-  'minecraft:andesite',
-  'minecraft:diorite',
-  'minecraft:granite',
-  'minecraft:sandstone',
-  'minecraft:brick_block',
-  'minecraft:netherrack',
-  'minecraft:end_stone',
-]);
-
 export const ALCHEMY_TRANSMUTATION_MAP: Readonly<Record<string, string>> = {
   'minecraft:cobblestone': 'minecraft:stone_bricks',
   'minecraft:stone': 'minecraft:polished_andesite',
@@ -755,23 +425,6 @@ export const ALCHEMY_TRANSMUTATION_MAP: Readonly<Record<string, string>> = {
   'minecraft:ice': 'minecraft:packed_ice',
 };
 
-export const REVERSE_ALCHEMY_MAP: Readonly<Record<string, string>> = {
-  'minecraft:stone_bricks': 'minecraft:cobblestone',
-  'minecraft:polished_andesite': 'minecraft:stone',
-  'minecraft:deepslate_bricks': 'minecraft:cobbled_deepslate',
-  'minecraft:glass': 'minecraft:sand',
-  'minecraft:grass_block': 'minecraft:dirt',
-  'minecraft:clay': 'minecraft:gravel',
-  'minecraft:packed_ice': 'minecraft:water',
-  'minecraft:ice': 'minecraft:water',
-  'minecraft:obsidian': 'minecraft:magma',
-  'minecraft:magma': 'minecraft:netherrack',
-  'minecraft:soul_soil': 'minecraft:soul_sand',
-  'minecraft:calcite': 'minecraft:granite',
-  'minecraft:granite': 'minecraft:diorite',
-  'minecraft:diorite': 'minecraft:andesite',
-};
-
 export const AUTO_SMELT_MAP: Readonly<Record<string, string>> = {
   'minecraft:iron_ore': 'minecraft:iron_ingot',
   'minecraft:deepslate_iron_ore': 'minecraft:iron_ingot',
@@ -785,43 +438,6 @@ export const AUTO_SMELT_MAP: Readonly<Record<string, string>> = {
   'minecraft:sand': 'minecraft:glass',
   'minecraft:clay': 'minecraft:brick',
 };
-
-export const MINEABLE_BLOCK_IDS: ReadonlySet<string> = new Set([
-  'minecraft:stone',
-  'minecraft:cobblestone',
-  'minecraft:deepslate',
-  'minecraft:cobbled_deepslate',
-  'minecraft:andesite',
-  'minecraft:diorite',
-  'minecraft:granite',
-  'minecraft:tuff',
-  'minecraft:netherrack',
-  'minecraft:basalt',
-  'minecraft:sandstone',
-  'minecraft:red_sandstone',
-  'minecraft:dirt',
-  'minecraft:gravel',
-  'minecraft:sand',
-  'minecraft:coal_ore',
-  'minecraft:deepslate_coal_ore',
-  'minecraft:iron_ore',
-  'minecraft:deepslate_iron_ore',
-  'minecraft:copper_ore',
-  'minecraft:deepslate_copper_ore',
-  'minecraft:gold_ore',
-  'minecraft:deepslate_gold_ore',
-  'minecraft:nether_gold_ore',
-  'minecraft:lapis_ore',
-  'minecraft:deepslate_lapis_ore',
-  'minecraft:redstone_ore',
-  'minecraft:deepslate_redstone_ore',
-  'minecraft:diamond_ore',
-  'minecraft:deepslate_diamond_ore',
-  'minecraft:emerald_ore',
-  'minecraft:deepslate_emerald_ore',
-  'minecraft:quartz_ore',
-  'minecraft:ancient_debris',
-]);
 
 export const RAW_DROP_MAP: Readonly<Record<string, string>> = {
   'minecraft:stone': 'minecraft:cobblestone',

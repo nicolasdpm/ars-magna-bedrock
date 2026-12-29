@@ -1,3421 +1,2485 @@
-import type { CanonicalSpellAuthorEntry } from '../domain/spellSchema.js';
+import {
+  type Being,
+  bare,
+  cell,
+  dist,
+  mid,
+  plus,
+  ring,
+  SIDES,
+  type SpellScript,
+  share,
+  square,
+  up,
+  type Vec,
+} from '../domain/arcana.js';
+
+const STILL: Vec = { x: 0, y: 0, z: 0 };
+const HARMFUL = /poison|wither|slowness|weakness|blind|dark|fatigue|hunger|nausea|levit/;
 
 /**
- * Ábaco 6 de Kircher — Voluntas (G··): 81 feitiços ternários (GBB..GKK).
- * Doutrina: Raimundo Lúlio (Arbor Sensualis — 6 sentidos incluindo Affatus,
- * Arbor Humanalis/Navigatio #96, Arbor Maternalis, Arbor Coelestialis/Luna),
- * Bernardus de Lavinheta (8 Águas Alquímicas, Musica e Artes Mecânicas) e
- * Athanasius Kircher (Ars Magna Sciendi, Ábaco VI, Magnetismo em 6 planos
- * AMS I p. 209, termos redutíveis pp. 372–379).
+ * Abacus 6, Voluntas (G··): to draw, to bind, to lead, to want.
+ * Middle letter: by which logic. Last letter: whom or what.
  */
-export const ABACUS_6_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
-  // ── Linha GB (Voluntas · Differentia) — Discernir afetos, sentidos e polos ──
-  {
-    figure: 'IV',
-    code: 'GBB',
-    letters: ['G', 'B', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Separação Magnética do Puro',
-    titleLatin: 'Separatio Magnetica Puri',
-    propositionPt:
-      'O amativo, diferençando a inclinação reta da oblíqua, atrai os bens móveis e afasta a escória hostil.',
-    propositionLatin:
-      'Amativum, rectum ab obliquo discernens, bona mobilia attrahit et hostilia repellit.',
-    effectSummaryPt:
-      'Atrai todos os itens caídos ao alcance enquanto empurra inimigos para longe e recolhe ao inventário.',
-    offhandHintPt: 'Bloco de Ferro: amplia o alcance magnético sobre minérios soltos.',
-    arborId: 'sensualis',
-    arborPart: 'radices',
-    formaId: 29,
-    element: 'Aqua',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    secondaryOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    polarityOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 0,
-      glyphCol: 0,
-      arms: 6,
-      spinDeg: 42,
-      height: 2.8,
+export const ABACUS_6: readonly SpellScript[] = [
+  // ── GB·: will by Difference: to choose ────────────────────────────────────
+  [
+    'GBB',
+    'Muitos os Chamados',
+    'Multi Vocati',
+    'Chama todos os aliados e animais a até 24 blocos. Os três primeiros que chegarem a 4 blocos de você, em 15 s, recebem 12 de vida, Regeneração e Resistência por 30 s.',
+    'Muitos são os chamados e poucos os escolhidos: escolhe-se quem atende.',
+    'Os últimos serão os primeiros: quem recebe é o que estava mais longe e chegou.',
+    13,
+    40,
+    (c) => {
+      const called = [...c.folk(24).slice(1), ...c.beasts(24)];
+      if (called.length === 0) return c.fail('Ninguém ouviu.');
+      const chosen = new Set<string>();
+      const far = called.reduce((a, b) =>
+        dist(b.location, c.at) > dist(a.location, c.at) ? b : a,
+      );
+      c.sound('block.bell.hit', 1.4);
+      c.every(1, 15, () => {
+        for (const e of called) {
+          const n = c.now(e);
+          if (!n || chosen.has(e.id)) continue;
+          if (dist(n.location, c.at) > 4) {
+            c.pull(n, c.at, 0.6);
+            continue;
+          }
+          if (c.inv && e.id !== far.id) continue;
+          chosen.add(e.id);
+          c.heal(n, 12);
+          c.fx(n, 'regeneration', 30);
+          c.fx(n, 'resistance', 30);
+        }
+        return chosen.size < (c.inv ? 1 : 3);
+      });
     },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.charge',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.14,
+  ],
+  [
+    'GBC',
+    'Um de Cada Vez',
+    'Singuli Accedant',
+    'Por 20 s, só o inimigo mais próximo consegue chegar a você; os outros são mantidos a 7 blocos, à espera da vez.',
+    'O anjo à porta escolhe quem passa.',
+    'Só o mais distante é trazido: arqueiros e bruxas perdem a distância; os de perto são deixados em paz.',
+    16,
+    28,
+    (c) =>
+      c.every(0.5, 40, () => {
+        const line = c.foes(c.inv ? 20 : 8);
+        if (c.inv) {
+          const last = line.at(-1);
+          if (last && dist(last.location, c.at) > 3) c.pull(last, c.at, 0.6, 0.1);
+          return;
+        }
+        for (const e of line.slice(1)) if (dist(e.location, c.at) < 7) c.push(e, c.at, 0.6, 0.1);
+      }),
+  ],
+  [
+    'GBD',
+    'Tirar da Toca',
+    'Ex Antro Extrahere',
+    'Arranca para fora os inimigos a até 16 blocos que estão sob teto e os traz para onde você está; os que já estão a céu aberto ficam pregados por 5 s.',
+    'O céu escolhe os seus e não deixa que se escondam dele.',
+    'Você é que escolhe o céu: se estiver sob teto, é levado ao lugar aberto mais próximo, a até 16 blocos.',
+    15,
+    16,
+    (c) => {
+      if (c.inv) {
+        const open = [4, 8, 12, 16]
+          .flatMap((r) => ring(c.at, r, 10))
+          .map((p) => c.ground(p, 5))
+          .find((p) => p !== null && c.skylight(up(p)) > 14);
+        return open && c.move(c.me, open) ? undefined : c.fail('Nenhum céu aberto por perto.');
+      }
+      const all = c.foes(16);
+      if (all.length === 0) return c.fail('Ninguém na toca.');
+      for (const e of all) {
+        if (c.skylight(up(e.location)) > 14) c.fx(e, 'slowness', 5, 9);
+        else c.move(e, c.ground(c.ahead(3), 3));
+      }
+      return undefined;
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 7,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Plano magnético elementaris (Kircher AMS I p. 209); Forma #29 Attractio.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBC',
-    letters: ['G', 'B', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Voz que Distingue o Rebanho',
-    titleLatin: 'Affatus Gregis Discernens',
-    propositionPt:
-      'Pelo sexto sentido do Affatus, a vontade separa o brado sereno da ira e congrega animais dóceis.',
-    propositionLatin:
-      'Per sextum sensum Affatus voluntas placidum clamorem ab ira separat et mites congregat.',
-    effectSummaryPt:
-      'Acalma criaturas hostis via Affatus, agrupa rebanhos próximos e serena abelhas e lobos.',
-    offhandHintPt: 'Trigo: expande o raio de reunião pastoral dos animais.',
-    arborId: 'sensualis',
-    arborPart: 'branchae',
-    formaId: 27,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    secondaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 0,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: -28,
-      height: 2.4,
+  ],
+  [
+    'GBE',
+    'Não Era para Cair',
+    'Non Erat Cadendum',
+    'Por 5 min, o item que você soltar sem querer volta para a mochila em 2 s; soltar agachado é de propósito, e ele fica.',
+    'O homem distingue o que quis do que só lhe aconteceu.',
+    'O que você soltar agachado se consome no fogo, e cada pilha dá 2 de experiência.',
+    6,
+    60,
+    (c) =>
+      c.when('drop', 300, (ev) => {
+        const meant = c.sneak;
+        if (meant !== c.inv) return;
+        const { e } = ev;
+        c.after(c.inv ? 0.5 : 2, () => {
+          const item = c.now(e)?.item;
+          if (!item || !c.collect(e)) return;
+          if (c.inv) c.xp(2);
+          else c.give(item.typeId, item.amount);
+        });
+      }),
+  ],
+  [
+    'GBF',
+    'Isca do Orgulho',
+    'Esca Superbiae',
+    'Um brilho no ponto mirado atrai por 10 s só os inimigos que se acham inteiros (acima de 80% da vida). Quem o alcança leva 10; os feridos nem olham.',
+    'A imaginação mostra a cada um o que ele já quer, e o soberbo quer brilhar.',
+    'Atrai só os feridos (abaixo da metade), que vêm em busca de alívio.',
+    14,
+    16,
+    (c) => {
+      const lure = c.top;
+      const bitten = new Set<string>();
+      c.every(0.5, 20, (beat) => {
+        if (beat % 2 === 0) c.circle('star', up(lure), 0.5);
+        for (const e of c.foes(14, lure)) {
+          if (bitten.has(e.id) || (c.inv ? share(e) >= 0.5 : share(e) <= 0.8)) continue;
+          if (dist(e.location, lure) > 1.6) c.pull(e, lure, 0.5, 0.1);
+          else {
+            bitten.add(e.id);
+            c.hurt(e, 10);
+          }
+        }
+      });
     },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'mob.sheep.say',
-      pitchOffset: 0.12,
+  ],
+  [
+    'GBG',
+    'Sineiro do Rebanho',
+    'Dux Gregis',
+    'O animal mirado vira guia por 90 s: ele segue você, e todos os da sua espécie, a até 20 blocos, seguem a ele.',
+    'O rebanho não segue qualquer um: segue aquele que escolheu seguir.',
+    'O guia fica onde está e segura os outros à volta dele, a menos de 5 blocos.',
+    10,
+    40,
+    (c) => {
+      const lead = c.aim && !c.aim.isHostile && !c.aim.isPlayer ? c.aim : c.beasts(6)[0];
+      if (!lead) return c.fail('Mire o guia.');
+      c.title(lead, '§6Guia', 90);
+      c.every(1, 90, () => {
+        const n = c.now(lead);
+        if (!n) return false;
+        if (!c.inv && dist(n.location, c.at) > 3) c.pull(n, c.at, 0.55, 0.12);
+        for (const e of c.beasts(20, n.location)) {
+          const reach = c.inv ? 5 : 3;
+          if (e.id === n.id || e.typeId !== n.typeId || dist(e.location, n.location) < reach)
+            continue;
+          c.pull(e, n.location, 0.5, 0.12);
+        }
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 13,
-    baseCooldownTicks: 38,
-    baseRange: 11,
-    baseRadius: 8.5,
-    basePower: 6,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Arbor Sensualis: o 6º sentido Affatus (fala comunicativa) pacifica brutos.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBD',
-    letters: ['G', 'B', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Divisão das Águas Frias',
-    titleLatin: 'Divisio Aquarum Frigidarum',
-    propositionPt:
-      'A frieza própria da água distingue o líquido móvel da rocha firme ao erguer fronteira cristalina.',
-    propositionLatin:
-      'Frigiditas aquae propria liquidum mobile a solido distinguit limitem crystallinum erigens.',
-    effectSummaryPt:
-      'Drena bolsões de água ao redor, congela superfícies adjacentes e firma um domo de gelo.',
-    offhandHintPt: 'Bola de Neve: reforça a espessura da cúpula congelada.',
-    arborId: 'elementalis',
-    arborPart: 'rami',
-    formaId: 68,
-    element: 'Aqua',
-    primaryOp: { kind: 'terrain', variant: 'drain_water' },
-    secondaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    polarityOp: { kind: 'terrain', variant: 'ice_dome' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 0,
-      glyphCol: 2,
-      arms: 6,
-      spinDeg: -56,
-      height: 3.1,
+  ],
+  [
+    'GBH',
+    'As Sementes Querem a Terra',
+    'Semina Terram Petunt',
+    'As sementes e mudas caídas no chão a até 12 blocos se plantam sozinhas no lugar certo mais próximo: semente em terra arada, muda em relva.',
+    'Cada semente escolhe a terra que lhe convém.',
+    'Por 60 s, cada semente ou muda que você soltar se planta onde você estiver olhando.',
+    9,
+    10,
+    (c) => {
+      const crops: Record<string, string> = {
+        wheat_seeds: 'wheat',
+        carrot: 'carrots',
+        potato: 'potatoes',
+        beetroot_seeds: 'beetroot',
+      };
+      const bedFor = (kind: string, near: Vec): Vec | undefined =>
+        kind in crops
+          ? c
+              .find('farmland', 7, near, 60)
+              .map((p) => up(p))
+              .find((p) => c.free(p))
+          : c
+              .find('soil', 4, near, 60)
+              .map((p) => up(p))
+              .find((p) => c.free(p) && c.free(up(p, 2)));
+      const sow = (kind: string, n: number, near: Vec): number => {
+        let left = n;
+        while (left > 0) {
+          const bed = bedFor(kind, near);
+          if (!bed || !c.turn(bed, crops[kind] ?? kind)) break;
+          left -= 1;
+        }
+        return left;
+      };
+      const isSeed = (t: string): boolean => bare(t) in crops || t.endsWith('_sapling');
+      if (c.inv) {
+        return c.when('drop', 60, (ev) => {
+          const { e } = ev;
+          const item = e?.item;
+          if (!item || !isSeed(item.typeId)) return;
+          c.after(0.5, () => {
+            if (!c.collect(c.now(e))) return;
+            const left = sow(bare(item.typeId), item.amount, c.gaze(10) ?? c.at);
+            if (left > 0) c.give(item.typeId, left);
+          });
+        });
+      }
+      const seeds = c.drops(12).filter((d) => d.item && isSeed(d.item.typeId));
+      if (seeds.length === 0) return c.fail('Nenhuma semente no chão.');
+      for (const d of seeds) {
+        if (!d.item || !c.collect(d)) continue;
+        const left = sow(bare(d.item.typeId), Math.min(12, d.item.amount), d.location);
+        const rest = left + Math.max(0, d.item.amount - 12);
+        if (rest > 0) c.item(d.item.typeId, d.location, rest);
+      }
     },
-    sound: {
-      primarySoundId: 'block.glass.place',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: -0.08,
+  ],
+  [
+    'GBI',
+    'Ímã de Veio',
+    'Magnes Venae',
+    'Por 24 s, o minério de ferro a até 7 blocos caminha por dentro da pedra na sua direção, um bloco a cada 2 s, e ao chegar ao ar cai inteiro aos seus pés.',
+    'O ímã distingue o ferro de tudo o mais, e só a ele chama.',
+    'O chamado é para o ouro e o cobre.',
+    16,
+    30,
+    (c) => {
+      const kinds = c.inv ? ['gold_ore', 'copper_ore'] : ['iron_ore'];
+      const ids = kinds.flatMap((k) => [`minecraft:${k}`, `minecraft:deepslate_${k}`]);
+      if (c.find(ids, 7, c.at, 1).length === 0) return c.fail('O ímã não sente nada.');
+      c.every(2, 12, () => {
+        const here = cell(c.at);
+        for (const p of c.find(ids, 7, here, 4).map(cell)) {
+          const kind = bare(c.type(p));
+          const d = plus(here, -p.x, -p.y, -p.z);
+          const far = Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z));
+          const next =
+            Math.abs(d.x) === far
+              ? plus(p, Math.sign(d.x), 0, 0)
+              : Math.abs(d.z) === far
+                ? plus(p, 0, 0, Math.sign(d.z))
+                : plus(p, 0, Math.sign(d.y), 0);
+          const rock = bare(c.type(next));
+          if (far <= 2 || c.free(next)) {
+            if (c.wipe(p)) c.item(kind, c.at);
+          } else if (c.is(next, 'stone') || c.is(next, 'soil')) {
+            if (c.turn(next, kind)) c.turn(p, rock);
+          }
+        }
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Quadrângulo elemental: frigidez da Água sobre fluidez húmida.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBE',
-    letters: ['G', 'B', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Crivo de Orbe e Experiência',
-    titleLatin: 'Cribrum Orbis Experientiae',
-    propositionPt:
-      'O apetite volitivo aparta o saber acumulado do chão disperso e impele o corpo com leveza.',
-    propositionLatin:
-      'Appetitus volitivus scientiam collectam a solo segregat et corpus leviter impellit.',
-    effectSummaryPt:
-      'Imanta exclusivamente orbes de XP, projeta pulso sônico desconcertante e concede salto preciso.',
-    offhandHintPt: 'Garrafa de Encantamento: duplica a tração sobre orbes distantes.',
-    arborId: 'humanalis',
-    arborPart: 'folia',
-    formaId: 28,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    secondaryOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    polarityOp: { kind: 'space_time', variant: 'precision_leap' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 0,
-      glyphCol: 3,
-      arms: 4,
-      spinDeg: 64,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'mob.warden.sonic_charge',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 32,
-    baseRange: 10,
-    baseRadius: 8.0,
-    basePower: 7,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Forma #28 Appetitus aplicada à coleta seletiva de experiência.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBF',
-    letters: ['G', 'B', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Discernimento das Águas Túrvas',
-    titleLatin: 'Discretio Aquarum Turbidarum',
-    propositionPt:
-      'A Aqua Fatua destilada separa a névoa ocular do olhar límpido e revela espíritos ocultos.',
-    propositionLatin:
-      'Aqua fatua destillata caliginem ab oculo limpido separat et spiritus occultos detegit.',
-    effectSummaryPt:
-      'Concede visão subaquática cristalina, discerne ameaças próximas e marca fraquezas visíveis.',
-    offhandHintPt: 'Olho de Aranha Fermentado: aguça o contraste contra inimigos ocultos.',
-    arborId: 'imaginalis',
-    arborPart: 'flores',
-    formaId: 53,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    secondaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    polarityOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 0,
-      glyphCol: 4,
-      arms: 8,
-      spinDeg: -38,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'ambient.underwater.enter',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 12,
-    baseRadius: 9.0,
-    basePower: 6,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Lavinheta: Aqua Fatua (3ª fração destilada) para clareza do sentido da visão.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBG',
-    letters: ['G', 'B', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Pêndulo do Querer Polar',
-    titleLatin: 'Pendulum Voluntatis Polaris',
-    propositionPt:
-      'A vontade em si duplicada separa polos de atração e repulsão segundo a índole do ente.',
-    propositionLatin:
-      'Voluntas duplicata polos attractionis et repulsionis pro indole entis discernit.',
-    effectSummaryPt:
-      'Gera vórtice centrípeto que puxa inimigos ao centro, seguido de estilhaço glacial e refração.',
-    offhandHintPt: 'Lápis-Lazúli: estreita o foco gravitacional do vórtice.',
-    arborId: 'coelestialis',
-    arborPart: 'truncus',
-    formaId: 18,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'centripetal_vortex' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    polarityOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 0,
-      glyphCol: 5,
-      arms: 7,
-      spinDeg: 88,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'block.conduit.activate',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: -0.05,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 48,
-    baseRange: 11,
-    baseRadius: 6.5,
-    basePower: 10,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Duplicatio G·B·G: tensão entre atração e diferenciação qualitativa.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBH',
-    letters: ['G', 'B', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Extração da Quintessência Salina',
-    titleLatin: 'Extractio Quintessentiae Salis',
-    propositionPt:
-      'A destilação vegetativa separa o sal nutritivo do humor impuro e conforta o ânimo.',
-    propositionLatin:
-      'Destillatio vegetativa salem nutritivum ab humore impuro separat et animum confortat.',
-    effectSummaryPt:
-      'Destila reagentes na mão secundária, localiza veios salinos e extrai ervas da folhagem próxima.',
-    offhandHintPt: 'Frasco de Vidro: aumenta o rendimento da destilação alquímica.',
-    arborId: 'vegetalis',
-    arborPart: 'fructus',
-    formaId: 34,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_salts' },
-    polarityOp: { kind: 'botany', variant: 'herbal_extract' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 0,
-      glyphCol: 6,
-      arms: 5,
-      spinDeg: -48,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'block.amethyst_cluster.break',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Lavinheta / Rupescissa: separação do puro pelo regime da 4ª Digestão.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBI',
-    letters: ['G', 'B', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Rosa dos Ventos Magnética',
-    titleLatin: 'Rosa Ventorum Magnetica',
-    propositionPt:
-      'O afeto retificado pela verdade distingue o norte seguro e guia o navegante pela cerração.',
-    propositionLatin:
-      'Affectus veritate rectificatus septentrionem tutum discernit et nautam per caliginem ducit.',
-    effectSummaryPt:
-      'Crava marco magnético de bússola no terreno, acende sondagem profunda e dissipa a tempestade.',
-    offhandHintPt: 'Bússola: grava a direção com precisão e estende o alcance da sondagem.',
-    arborId: 'quaestionalis',
-    arborPart: 'branchae',
-    formaId: 96,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    secondaryOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    polarityOp: { kind: 'space_time', variant: 'weather_clear' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 0,
-      glyphCol: 7,
-      arms: 8,
-      spinDeg: 24,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'item.lodestone_compass.link_compass_to_lodestone',
-      secondarySoundId: 'note.chime',
-      pitchOffset: 0.05,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 14,
-    baseRadius: 8.0,
-    basePower: 6,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Centum Formae #96 Navigatio: orientação na razão 4:3 exaloch.',
-  },
-  {
-    figure: 'IV',
-    code: 'GBK',
-    letters: ['G', 'B', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Canto de Alívio aos Humildes',
-    titleLatin: 'Cantus Levaminis Humilibus',
-    propositionPt:
-      'A piedade volitiva separa a aflição menor e oferece refúgio caloroso nas águas noturnas.',
-    propositionLatin:
-      'Pietas volitiva afflictionem minorem separat et refugium calidum in aquis nocturnis praebet.',
-    effectSummaryPt:
-      'Outorga proteção térmico-aquática, condensa víveres soltos e purifica veneno ou definhação.',
-    offhandHintPt: 'Sopa de Cogumelo: fortalece a saciedade conferida na cura.',
-    arborId: 'maternalis',
-    arborPart: 'folia',
-    formaId: 59,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    secondaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 0,
-      glyphCol: 8,
-      arms: 6,
-      spinDeg: -22,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'note.bell',
-      secondarySoundId: 'random.burp',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Arbor Maternalis: Misericordia (#59) unida à temperança hídrica.',
-  },
+  ],
+  [
+    'GBK',
+    'Mão Invisível',
+    'Manus Invisibilis',
+    'Por 40 s, um gesto aciona de longe a porta, alavanca ou botão que você estiver olhando, a até 24 blocos.',
+    'A vontade escolhe o mecanismo, e ele obedece sem que ninguém o toque.',
+    'Um gesto tranca: a porta olhada se fecha e não abre por 30 s.',
+    10,
+    30,
+    (c) =>
+      c.when('swing', 40, () => {
+        const p = c.gaze(24);
+        if (!p) return;
+        const door = c.is(p, 'door');
+        if (c.inv) {
+          if (door)
+            c.every(1, 30, () =>
+              c.state(p, 'open_bit') === true && c.setState(p, 'open_bit', false)
+                ? true
+                : undefined,
+            );
+          return;
+        }
+        if (door) c.setState(p, 'open_bit', c.state(p, 'open_bit') !== true);
+        else if (c.is(p, 'switch')) c.pulse(p);
+        else return;
+        c.sound('random.click', 1.2);
+      }),
+  ],
 
-  // ── Linha GC (Voluntas · Concordantia) — Atração, concórdia e marés ─────────
-  {
-    figure: 'IV',
-    code: 'GCB',
-    letters: ['G', 'C', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Concílio das Ovelhas e Abelhas',
-    titleLatin: 'Concilium Ovium et Apium',
-    propositionPt:
-      'A concórdia amativa une os sentidos do campo, recolhendo lã e mel sem ferir o ser sensível.',
-    propositionLatin:
-      'Concordantia amativa sensus agri unit, lanam et mel colligens sine laesione animalis.',
-    effectSummaryPt:
-      'Executa cuidado pastoral com tosquia suave, propaga flores ao redor e serena enxames.',
-    offhandHintPt: 'Tesoura: aumenta o alcance e recolhe as fibras imediatamente.',
-    arborId: 'sensualis',
-    arborPart: 'fructus',
-    formaId: 62,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'pastoral_care_shear' },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers' },
-    polarityOp: { kind: 'life_social', variant: 'summon_bee' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 1,
-      glyphCol: 0,
-      arms: 5,
-      spinDeg: 54,
-      height: 2.3,
+  // ── GC·: will in Concordance ──────────────────────────────────────────────
+  [
+    'GCB',
+    'Onde Está o Teu Tesouro',
+    'Ubi Thesaurus Tuus',
+    'Seu coração fica no bloco mirado por 4 min: enquanto você estiver a até 14 blocos dele, tem Força, Resistência e cura 1 a cada 5 s. Longe, nada.',
+    'Onde está o teu tesouro, aí está também o teu coração.',
+    'Coração livre: por 4 min, enquanto não houver baú algum a 10 blocos, você tem Velocidade e Salto.',
+    17,
+    120,
+    (c) => {
+      const home = c.spot;
+      if (!c.inv) c.circle('heart', c.top, 1);
+      c.every(5, 48, () => {
+        if (c.inv) {
+          if (c.find('chest', 10, c.at, 1).length > 0) return;
+          c.fx(c.me, 'speed', 6);
+          return c.fx(c.me, 'jump_boost', 6);
+        }
+        if (dist(c.at, home) > 14) return;
+        c.fx(c.me, 'strength', 6);
+        c.fx(c.me, 'resistance', 6);
+        c.heal(c.me, 1);
+      });
     },
-    sound: {
-      primarySoundId: 'mob.sheep.shear',
-      secondarySoundId: 'mob.bee.loop_aggressive',
-      pitchOffset: 0.2,
+  ],
+  [
+    'GCC',
+    'Comboio',
+    'Agmen',
+    'Por 90 s, aldeões, golens e animais domados a até 20 blocos vêm atrás de você em fila, sem se ferir em quedas.',
+    'Um guia, muitos que confiam nele, um só caminho.',
+    'O comboio para: ninguém sai do lugar por 30 s, e todos resistem mais.',
+    12,
+    50,
+    (c) => {
+      const band = c
+        .folk(20)
+        .slice(1)
+        .filter((f) => !f.isPlayer);
+      if (band.length === 0) return c.fail('Não há quem guiar.');
+      if (c.inv) {
+        const posts = band.map((f) => ({ f, at: f.location }));
+        return c.every(1, 30, () => {
+          for (const { f, at } of posts) {
+            if (dist(c.now(f)?.location ?? at, at) > 1) c.move(f, at);
+            c.fx(f, 'resistance', 2, 3);
+          }
+        });
+      }
+      c.every(1, 90, () => {
+        band.forEach((f, i) => {
+          const n = c.now(f);
+          const gap = n ? dist(n.location, c.at) : 0;
+          if (!n || gap < 3 + i) return;
+          c.fx(n, 'slow_falling', 2);
+          if (gap > 16) c.move(n, c.ground(c.ahead(-2), 3));
+          else c.pull(n, c.at, 0.6, 0.2);
+        });
+      });
+      return undefined;
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Concordância entre Vegetalis e Sensualis na ordinatio pastoral.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCC',
-    letters: ['G', 'C', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Grande Maré de Navegação',
-    titleLatin: 'Magnus Aestus Navigationis',
-    propositionPt:
-      'Duplicada a concórdia na vontade, as águas obedecem em uníssono e lançam o viajante adiante.',
-    propositionLatin:
-      'Duplicata concordantia in voluntate aquae uno motu obediunt et viatorem provehunt.',
-    effectSummaryPt:
-      'Impulso aquático veloz sobre rios e mares, acompanhado de chuva branda e resfriamento.',
-    offhandHintPt: 'Tridente: amplia o impulso frontal sobre superfícies molhadas.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 25,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 7,
-      spinDeg: 72,
-      height: 3.8,
+  ],
+  [
+    'GCD',
+    'Vento Constante',
+    'Ventus Constans',
+    'Por 20 s sopra um vento na direção em que você olhou: empurra de leve, sem parar, tudo o que estiver a até 12 blocos, amigos e inimigos. Contra ele, ninguém avança.',
+    'O céu inteiro quer ir para um lado, e tudo concorda.',
+    'O vento sopra de todos os lados para você.',
+    15,
+    28,
+    (c) => {
+      const way = { x: c.look.x, y: 0, z: c.look.z };
+      c.every(0.5, 40, (beat) => {
+        for (const e of [...c.foes(12), ...c.beasts(12), ...c.drops(12)].slice(0, 16)) {
+          if (c.inv) c.pull(e, c.at, 0.3, 0.05);
+          else c.fling(e, way, 0.32, 0.06);
+        }
+        if (beat % 2 === 0) c.beam('snow', c.ahead(-6, 1), c.ahead(6, 1));
+      });
+      if (!c.inv) c.fx(c.me, 'speed', 20);
     },
-    sound: {
-      primarySoundId: 'item.trident.riptide_2',
-      secondarySoundId: 'ambient.weather.rain',
-      pitchOffset: -0.06,
+  ],
+  [
+    'GCE',
+    'Cordada',
+    'Funis Communis',
+    'Você e o aliado mais próximo ficam presos pela mesma corda por 3 min: quem cair é seguro pelo outro e desce devagar, e quem se afastar 12 blocos é trazido.',
+    'Dois homens numa parede de gelo querem a mesma coisa.',
+    'Algemas: por 15 s, você e o inimigo mirado não conseguem ficar a mais de 5 blocos um do outro.',
+    11,
+    60,
+    (c) => {
+      const mate = c.inv ? c.foe(12) : c.folk(12)[1];
+      if (!mate) return c.fail(c.inv ? 'Mire a quem algemar.' : 'Falta um companheiro de corda.');
+      const reach = c.inv ? 5 : 12;
+      let highest = c.at.y;
+      c.every(0.5, c.inv ? 30 : 360, (beat) => {
+        const n = c.now(mate);
+        if (!n) return false;
+        if (beat % 4 === 0) c.beam('dust', c.at, n.location);
+        if (dist(n.location, c.at) > reach) c.pull(n, c.at, 0.9, 0.3);
+        if (c.inv) return true;
+        for (const e of [c.me, n]) {
+          if (e.onGround === false && highest - e.location.y > 3) c.fx(e, 'slow_falling', 2);
+        }
+        highest = Math.max(c.at.y, n.location.y);
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 40,
-    baseRange: 12,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Arbor Coelestialis: influência da Lua sobre as marés e a navegação.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCD',
-    letters: ['G', 'C', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ponte de Gelo Sob os Passos',
-    titleLatin: 'Pons Glacialis Sub Vestigiis',
-    propositionPt:
-      'O querer concorde com a duração firma caminho de água congelada para atravessar abismos líquidos.',
-    propositionLatin:
-      'Volle concors cum duratione viam aquae congelatae firmat ad profunda liquida transeunda.',
-    effectSummaryPt:
-      'Ativa caminhada sobre a água em gelo firme, projeta ponte do item secundário e congela inimigos.',
-    offhandHintPt: 'Gelo Compactado: amplia a extensão da passarela cristalina.',
-    arborId: 'elementalis',
-    arborPart: 'folia',
-    formaId: 43,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    secondaryOp: { kind: 'terrain', variant: 'bridge_offhand' },
-    polarityOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 1,
-      glyphCol: 2,
-      arms: 4,
-      spinDeg: -44,
-      height: 2.2,
+  ],
+  [
+    'GCF',
+    'Sinal Combinado',
+    'Signum Constitutum',
+    'Por 3 min, agachar duas vezes em 1 s é o sinal: todos os aliados e animais domados a até 32 blocos aparecem no lugar para onde você olha.',
+    'Quem tem na mente a mesma imagem não precisa de palavras.',
+    'O sinal é de retirada: eles aparecem 12 blocos atrás de você.',
+    13,
+    70,
+    (c) => {
+      let last = -1000;
+      c.when('sneak', 180, () => {
+        const quick = Math.abs(c.clock - last) <= 20;
+        last = c.clock;
+        if (!quick) return;
+        const p = c.inv ? c.ahead(-12) : c.gaze(24);
+        const goal = p && c.ground(up(p), 5);
+        if (!goal) return c.say('O sinal não achou lugar.');
+        for (const f of c.folk(32).slice(1)) c.move(f, goal);
+      });
     },
-    sound: {
-      primarySoundId: 'step.glass',
-      secondarySoundId: 'random.fizz',
-      pitchOffset: 0.08,
+  ],
+  [
+    'GCG',
+    'Pastorear com o Olhar',
+    'Oculis Pascere',
+    'Por 25 s, os animais a até 16 blocos vão todos para onde você olha, como um só corpo.',
+    'O cão de pastor não morde: olha, e o rebanho quer o que ele quer.',
+    'O rebanho roda em volta de você, a 5 blocos, e ninguém passa por ele.',
+    9,
+    22,
+    (c) => {
+      const herd = c.beasts(16);
+      if (herd.length === 0) return c.fail('Não há rebanho.');
+      c.every(1, 25, (beat) => {
+        const goal = c.inv ? null : (c.gaze(20) ?? c.ahead(12));
+        herd.slice(0, 16).forEach((e, i) => {
+          const slot = ring(c.at, 5, 16)[(beat + i) % 16];
+          const n = c.now(e);
+          const to = goal ?? slot;
+          if (n && to && dist(n.location, to) > 2) c.pull(n, to, 0.55, 0.15);
+        });
+        if (c.inv) for (const e of c.foes(6)) if (dist(e.location, c.at) > 4) c.push(e, c.at, 0.7);
+      });
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Scientia Puncti aplicada à linha (Linea #43) de travessia hídrica.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCE',
-    letters: ['G', 'C', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Atração Férrea dos Veios',
-    titleLatin: 'Attractio Ferrea Venarum',
-    propositionPt:
-      'O poder magnético da terra concorda com o ferro nascido de enxofre e mercúrio congelados.',
-    propositionLatin: 'Vis magnetica terrae cum ferro ex sulphure et mercurio congelato concordat.',
-    effectSummaryPt:
-      'Puxa exclusivamente minérios caídos ao redor, recolhe ao inventário e soa alerta de sino.',
-    offhandHintPt: 'Magnetita: dobra a atração sobre minérios metálicos soltos.',
-    arborId: 'elementalis',
-    arborPart: 'truncus',
-    formaId: 9,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_metals' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: 36,
-      height: 3.0,
+  ],
+  [
+    'GCH',
+    'Curral Vivo',
+    'Saeptum Vivum',
+    'Uma cerca de folhas de 2 de altura nasce em círculo, a 4 blocos do ponto mirado, por 60 s, e fecha quem estiver dentro.',
+    'Muitos ramos querem o mesmo círculo.',
+    'A cerca se fecha: os inimigos dentro do círculo são levados para o centro, cada vez mais apertados, por 9 s.',
+    14,
+    26,
+    (c) => {
+      const heart = c.top;
+      if (c.inv) {
+        return c.every(1, 9, (beat) => {
+          const r = 5 - beat * 0.45;
+          c.circle('leaf', heart, r);
+          for (const e of c.foes(6, heart))
+            if (dist(e.location, heart) > r) c.pull(e, heart, 0.8, 0.1);
+        });
+      }
+      let n = 0;
+      for (const p of ring(heart, 4, 28)) {
+        for (const h of [0, 1]) if (c.temp(up(p, h), 'oak_leaves', 60)) n += 1;
+      }
+      return n > 10 ? undefined : c.fail('Falta espaço para a cerca.');
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'step.chain',
-      pitchOffset: -0.1,
+  ],
+  [
+    'GCI',
+    'Muralha de Grãos',
+    'Murus Granorum',
+    'Chama a areia e o cascalho soltos a até 7 blocos e os junta numa muralha de 5 por 3 à sua frente. Precisa de haver grãos por perto.',
+    'Um grão não é nada; todos de acordo são um muro.',
+    'Os grãos se juntam sob seus pés numa coluna que o ergue, até 8 blocos.',
+    13,
+    12,
+    (c) => {
+      const grains = c.find('sand', 7, c.at, 15).filter((p) => dist(p, c.at) > 1.5);
+      if (grains.length === 0) return c.fail('Falta areia ou cascalho por perto.');
+      const base = c.ground(c.ahead(3), 2) ?? c.ahead(3);
+      const alongX = Math.abs(c.look.z) >= Math.abs(c.look.x);
+      const foot = cell(c.at);
+      const slots = c.inv
+        ? Array.from({ length: 8 }, (_, h) => up(foot, h))
+        : [0, 1, 2].flatMap((h) =>
+            [-2, -1, 0, 1, 2].map((w) => plus(base, alongX ? w : 0, h, alongX ? 0 : w)),
+          );
+      const load = grains.slice(0, slots.length).map((p) => {
+        const kind = bare(c.type(p));
+        return c.wipe(p) ? kind : '';
+      });
+      if (c.inv && !c.move(c.me, up(plus(foot, 0.5, 0, 0.5), load.length))) c.say('Teto baixo.');
+      load.forEach((kind, i) => {
+        const p = slots[i];
+        if (kind && p && c.free(p)) c.turn(p, kind);
+        else if (kind) c.item(kind, c.at);
+      });
+      return undefined;
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 13,
-    baseRadius: 9.0,
-    basePower: 8,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Kircher AMS I pp. 85–87: simpatia natural entre pedra-ímã e ferro.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCF',
-    letters: ['G', 'C', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Escala Diatônica do Afeto',
-    titleLatin: 'Scala Diatonica Affectus',
-    propositionPt:
-      'A razão musical concorda com o coração sensível, ordenando movimentos em harmonia diatônica.',
-    propositionLatin:
-      'Ratio musica cum corde sensibili concordat, motus in harmonia diatonica ordinans.',
-    effectSummaryPt:
-      'Toca escala diatônica que desperta celeridade, restaura vigor e serena o ambiente.',
-    offhandHintPt: 'Bloco de Nota: prolonga o acorde de pressa harmônica.',
-    arborId: 'exemplificalis',
-    arborPart: 'flores',
-    formaId: 85,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    secondaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 1,
-      glyphCol: 4,
-      arms: 8,
-      spinDeg: -62,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'note.flute',
-      secondarySoundId: 'note.chime',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Lavinheta fóls. 287–295 e Forma #85 Musica: ut-re-mi-fa-sol-la.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCG',
-    letters: ['G', 'C', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Concórdia dos Seis Sentidos',
-    titleLatin: 'Concordantia Sex Sensuum',
-    propositionPt:
-      'Na duplicação da vontade harmônica, a fala pacifica a fera e o companheiro alado acode.',
-    propositionLatin:
-      'In voluntatis harmonicae duplicatione affatus feram placat et comes alatus adest.',
-    effectSummaryPt:
-      'Convoca um Allay prestativo, acalma criaturas próximas e estende encantamentos ativos.',
-    offhandHintPt: 'Fragmento de Ametista: reforça a duração da sintonia com o Allay.',
-    arborId: 'angelicalis',
-    arborPart: 'rami',
-    formaId: 30,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'summon_allay' },
-    secondaryOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    polarityOp: { kind: 'space_time', variant: 'extend_buffs' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 9,
-      spinDeg: 95,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'mob.allay.item_given',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 54,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Plano magnético angelica (Kircher AMS I p. 209); Forma #30 Receptio.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCH',
-    letters: ['G', 'C', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Bosque de Bagas e Orvalho',
-    titleLatin: 'Nemus Baccarum et Roris',
-    propositionPt:
-      'A virtude retentiva da água concorda com as folhas úmidas para multiplicar frutos suaves.',
-    propositionLatin:
-      'Virtus retentiva aquae cum foliis humidis concordat ad fructus lenes multiplicandos.',
-    effectSummaryPt:
-      'Irriga solo ressequido, faz florescer arbustos de bagas e cultiva algas em leitos submersos.',
-    offhandHintPt: 'Bagas Doces: amplia o raio de floração pastoral.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 33,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom' },
-    polarityOp: { kind: 'botany', variant: 'aquatic_kelp' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 5,
-      spinDeg: -32,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Lavinheta fól. 228: potência Retentiva regida pela Água e pela Lua.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCI',
-    letters: ['G', 'C', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Convite Cívico da Aldeia',
-    titleLatin: 'Invitatio Civica Pagi',
-    propositionPt:
-      'A concórdia verdadeira entre vontade e justiça abençoa a praça e reúne o trabalho comum.',
-    propositionLatin:
-      'Concordantia vera inter voluntatem et iustitiam forum benedicit et opus commune unit.',
-    effectSummaryPt:
-      'Abençoa aldeões com proteção, oferece banquete de saciedade e acende onda de lamparinas.',
-    offhandHintPt: 'Esmeralda: intensifica o favor cívico nos habitantes próximos.',
-    arborId: 'imperialis',
-    arborPart: 'folia',
-    formaId: 90,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    secondaryOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    polarityOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: 28,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'mob.villager.yes',
-      secondarySoundId: 'block.lantern.place',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Arbor Imperialis e Forma #90 Politica no plano magnético humana.',
-  },
-  {
-    figure: 'IV',
-    code: 'GCK',
-    letters: ['G', 'C', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aliança do Lobo Guardião',
-    titleLatin: 'Foedus Lupi Custodis',
-    propositionPt:
-      'A concórdia afetuosa une o homem à fera fiel, pacificando o instinto para defesa mútua.',
-    propositionLatin:
-      'Concordantia affectuosa hominem ferae fideli iungit, instinctum ad tutelam placans.',
-    effectSummaryPt:
-      'Convoca um lobo aliado, reúne rebanhos ao redor e purifica ferimentos com cura célere.',
-    offhandHintPt: 'Osso: fortalece o companheiro evocado na guarda.',
-    arborId: 'maternalis',
-    arborPart: 'rami',
-    formaId: 76,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'summon_wolf' },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 1,
-      glyphCol: 8,
-      arms: 4,
-      spinDeg: -50,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'mob.wolf.bark',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #76 Similitudo: aliança afetiva entre espécies sensíveis.',
-  },
+  ],
+  [
+    'GCK',
+    'Portas Irmãs',
+    'Ianuae Sorores',
+    'Por 5 min, ao tocar uma porta, todas as portas a até 12 blocos fazem o mesmo que ela.',
+    'Muitos instrumentos, uma vontade: a casa inteira se abre de uma vez.',
+    'Eclusa: ao tocar uma porta, todas as outras se fecham.',
+    9,
+    40,
+    (c) =>
+      c.when('touch', 300, (ev) => {
+        if (!c.is(ev.at, 'door')) return;
+        c.after(0.5, () => {
+          const open = c.state(ev.at, 'open_bit') === true;
+          for (const p of c.find('door', 10, ev.at, 24)) {
+            if (dist(p, ev.at) < 1.2) continue;
+            if (c.state(p, 'open_bit') !== undefined)
+              c.setState(p, 'open_bit', c.inv ? false : open);
+          }
+        });
+      }),
+  ],
 
-  // ── Linha GD (Voluntas · Contrarietas) — Repulsão, gelo e antítese ──────────
-  {
-    figure: 'IV',
-    code: 'GDB',
-    letters: ['G', 'D', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Repulsão Diametral de Fogo e Água',
-    titleLatin: 'Repulsio Diametralis Ignis et Aquae',
-    propositionPt:
-      'A contrariedade diagonal entre fogo e água expele com veemência projéteis e corpos hostis.',
-    propositionLatin:
-      'Contrarietas diagonalis ignis et aquae tela et corpora hostilia vehementer expellit.',
-    effectSummaryPt:
-      'Deflete projéteis em voo, afasta agressores por repulsão centrífuga e apaga chamas.',
-    offhandHintPt: 'Escudo: amplia o ângulo de deflexão balística.',
-    arborId: 'moralis',
-    arborPart: 'radices',
-    formaId: 35,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    secondaryOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 8,
-      spinDeg: -102,
-      height: 3.0,
+  // ── GD·: will by Contrariety ──────────────────────────────────────────────
+  [
+    'GDB',
+    'Queda do Cavalo',
+    'Saulus Cadens',
+    'O inimigo mirado cai cego por 3 s e se levanta do seu lado: por 20 s combate contra os que eram seus, e nem você nem ele se ferem.',
+    'Saulo ia num sentido e acordou no contrário.',
+    'Cai cego, larga a luta e vai embora: por 20 s não ataca ninguém e se afasta de todos.',
+    19,
+    36,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Mire o perseguidor.');
+      c.fx(e, 'blindness', 3);
+      c.halt(e);
+      c.when('strike', 20, (ev) => ev.e?.id === e.id && ev.stop());
+      c.when('hurt', 20, (ev) => ev.e?.id === e.id && ev.stop());
+      c.after(3, () =>
+        c.every(2, 9, () => {
+          const n = c.now(e);
+          if (!n) return false;
+          const old = c.foes(12, n.location).find((f) => f.id !== n.id);
+          if (c.inv) {
+            c.fx(n, 'weakness', 3, 6);
+            c.push(n, old?.location ?? c.at, 0.9);
+          } else {
+            c.provoke(n, old);
+            c.hurt(old, 3);
+            c.beam('star', n.location, old?.location);
+          }
+          return true;
+        }),
+      );
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'item.shield.block',
-      secondarySoundId: 'random.fizz',
-      pitchOffset: -0.06,
+  ],
+  [
+    'GDC',
+    'Rapto da Águia',
+    'Raptus Aquilae',
+    'Agarra o inimigo mirado, a até 6 blocos, e sobe com ele 10 blocos: lá em cima o solta. Você desce planando; ele, não.',
+    'A águia quer para cima; a presa, para baixo.',
+    'Põe a salvo: agarra o aliado ou animal domado mais ferido, a até 16 blocos, e o larga no lugar, a até 14 blocos, mais longe de qualquer inimigo, curado em 4.',
+    17,
+    14,
+    (c) => {
+      if (c.inv) {
+        const own = c
+          .folk(16)
+          .slice(1)
+          .sort((a, b) => share(a) - share(b))[0];
+        if (!own) return c.fail('Não há a quem levar.');
+        const foes = c.foes(30);
+        const danger = (p: Vec): number => Math.min(40, ...foes.map((x) => dist(x.location, p)));
+        const nest = [...ring(c.at, 13, 12), ...ring(c.at, 7, 6)]
+          .map((p) => c.ground(p, 6))
+          .filter((p): p is Vec => p !== null)
+          .sort((a, b) => danger(b) - danger(a))[0];
+        if (!nest || !c.move(own, nest)) return c.fail('Não há lugar seguro por perto.');
+        c.beam('snow', c.at, nest);
+        return c.heal(own, 4);
+      }
+      const e = c.foe(6);
+      if (!e) return c.fail('Ninguém ao alcance das garras.');
+      const top = up(c.at, 10);
+      if (![4, 7, 10, 11].every((h) => c.free(up(c.at, h)))) return c.fail('Falta céu para subir.');
+      c.move(e, plus(top, 1, 0, 0));
+      c.move(c.me, top);
+      c.fx(c.me, 'slow_falling', 12);
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Quadrângulo diagonal Água×Fogo (1.35×): Forma #35 Expulsio.',
-  },
-  {
-    figure: 'IV',
-    code: 'GDC',
-    letters: ['G', 'D', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Claustro de Gelo Contraposto',
-    titleLatin: 'Claustrum Glacialis Oppositi',
-    propositionPt:
-      'Ao conter a impetuosidade contrária, a frieza aquática cristaliza jaula rígida ao inimigo.',
-    propositionLatin:
-      'Impetum contrarium cohibens, frigiditas aquatica caveam rigidam hosti crystallizat.',
-    effectSummaryPt:
-      'Prende o adversário em jaula glacial, aplica frio elemental e levita alvos desorientados.',
-    offhandHintPt: 'Gelo Azul: estende a duração do aprisionamento.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 26,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    secondaryOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    polarityOp: { kind: 'alchemy', variant: 'freeze_water' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 4,
-      spinDeg: 78,
-      height: 3.4,
+  ],
+  [
+    'GDD',
+    'Maré Cheia, Maré Vazante',
+    'Fluxus et Refluxus',
+    'Por 3 s puxa para você tudo o que é hostil a até 12 blocos; então a maré vira, lança todos para longe e fere 9.',
+    'A lua quer a água e depois a recusa, duas vezes por dia.',
+    'Vaza primeiro: afasta todos, e 3 s depois os traz de volta, exaustos, com fraqueza por 8 s.',
+    17,
+    18,
+    (c) => {
+      if (c.foes(12).length === 0) return c.fail('A praia está vazia.');
+      const out = (): void => {
+        for (const e of c.foes(c.inv ? 12 : 6)) {
+          c.push(e, c.at, 2, 0.4);
+          if (!c.inv) c.hurt(e, 9);
+        }
+        c.circle('drop', c.at, 6);
+      };
+      const back = (): void => {
+        for (const e of c.foes(16)) c.pull(e, c.at, 0.8, 0.1);
+      };
+      if (!c.inv) {
+        c.every(0.5, 6, back);
+        return c.after(3.5, out);
+      }
+      out();
+      return c.after(3, () => {
+        c.every(0.5, 4, back);
+        for (const e of c.foes(20)) c.fx(e, 'weakness', 8, 4);
+      });
     },
-    sound: {
-      primarySoundId: 'block.glass.break',
-      secondarySoundId: 'mob.stray.idle',
-      pitchOffset: -0.14,
+  ],
+  [
+    'GDE',
+    'Vontade de Ferro',
+    'Voluntas Ferrea',
+    'Por 90 s, sempre que sua vida estiver abaixo de um terço, a vontade contraria o corpo: Força 2, Resistência 2 e nenhuma lentidão. Curar-se desliga.',
+    'O corpo diz que não pode mais; o homem diz que vai.',
+    'Vale para a fome: com menos de 6 de saciedade, Velocidade e Pressa, e a fome não fere.',
+    14,
+    70,
+    (c) => {
+      const pressed = (): boolean => (c.inv ? c.food < 6 : c.hp < c.maxHp / 3);
+      c.every(1, 90, () => {
+        if (!pressed()) return;
+        const gifts = c.inv ? ['speed', 'haste'] : ['strength', 'resistance'];
+        for (const g of gifts) c.fx(c.me, g, 2, 2);
+        c.unfx(c.me, 'slowness');
+      });
+      if (c.inv) c.when('hurt', 90, (ev) => ev.kind === 'starve' && ev.stop());
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 10,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #26 Immobilitas como antítese controlada ao ímpeto hostil.',
-  },
-  {
-    figure: 'IV',
-    code: 'GDD',
-    letters: ['G', 'D', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Degelo do Inverno Obstinado',
-    titleLatin: 'Liquefactio Hiemis Obstinatae',
-    propositionPt:
-      'A duração contraposta ao gelo excessivo descongela a crosta dura e renova o solo cultivável.',
-    propositionLatin:
-      'Duratio glaciei nimiae opposita crustam duram solvit et solum arabile renovat.',
-    effectSummaryPt:
-      'Derrete gelo em correnteza branda, limpa neve das lavouras e endurece argamassa próxima.',
-    offhandHintPt: 'Balde de Água: amplia o volume convertido no degelo.',
-    arborId: 'elementalis',
-    arborPart: 'flores',
-    formaId: 69,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'botany', variant: 'clear_crop_snow' },
-    polarityOp: { kind: 'alchemy', variant: 'concrete_harden' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 46,
-      height: 2.6,
+  ],
+  [
+    'GDF',
+    'Solidão',
+    'Solitudo',
+    'Por 14 s, o inimigo mirado foge dos seus: a cada segundo é repelido do companheiro mais próximo, até ficar sozinho; e sozinho (10 blocos) sofre 2 por segundo.',
+    'O pior sonho da vontade é querer companhia e não a suportar.',
+    'Os companheiros é que grudam nele: a cada segundo o mais próximo é puxado, e juntos mal se movem.',
+    14,
+    20,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Mire a quem isolar.');
+      c.every(1, 14, () => {
+        const n = c.now(e);
+        if (!n) return false;
+        const mate = c.foes(10, n.location).find((f) => f.id !== n.id);
+        if (c.inv) {
+          if (mate) {
+            c.pull(mate, n.location, 0.7);
+            c.fx(mate, 'slowness', 2, 3);
+            c.fx(n, 'slowness', 2, 3);
+          }
+        } else if (mate) c.push(n, mate.location, 0.9);
+        else c.hurt(n, 2);
+        return true;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'bucket.fill_water',
-      pitchOffset: 0.08,
+  ],
+  [
+    'GDG',
+    'Cheiro Ruim',
+    'Foetor',
+    'Por 15 s, o inimigo mirado fede: os companheiros se afastam dele 5 blocos, e todo lobo, gato e golem a até 20 blocos corre para atacá-lo.',
+    'O sentido decide antes da vontade de quem gostar e de quem fugir.',
+    'Perfume: por 15 s os animais a até 14 blocos se juntam em volta de você e se curam 1 a cada 3 s.',
+    12,
+    20,
+    (c) => {
+      if (c.inv) {
+        return c.every(1, 15, (beat) => {
+          for (const e of c.beasts(14)) {
+            if (dist(e.location, c.at) > 3) c.pull(e, c.at, 0.5, 0.12);
+            if (beat % 3 === 0) c.heal(e, 1);
+          }
+        });
+      }
+      const e = c.foe();
+      if (!e) return c.fail('Mire em quem pôr o cheiro.');
+      c.every(1, 15, (beat) => {
+        const n = c.now(e);
+        if (!n) return false;
+        c.circle('smoke', up(n.location), 0.6);
+        for (const f of c.foes(5, n.location)) if (f.id !== n.id) c.push(f, n.location, 0.8);
+        if (beat % 3 === 0) {
+          for (const f of c.folk(20, n.location).slice(1)) {
+            if (!f.typeFamilies.includes('villager')) c.provoke(f, n);
+          }
+        }
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Duplicatio G·D·D: resolução dos contrários frio/calor (Alteratio #69).',
-  },
-  {
-    figure: 'IV',
-    code: 'GDE',
-    letters: ['G', 'D', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sifão de Escória Magmática',
-    titleLatin: 'Sipho Scoriae Magmaticae',
-    propositionPt:
-      'O princípio frio da vontade subjuga a lava errante, solidificando-a em basalto firme.',
-    propositionLatin:
-      'Principium frigidum voluntatis lavam errantem subigit, in basaltum solidans.',
-    effectSummaryPt:
-      'Solidifica lava em rocha, drena magma perigoso e levanta passarela de obsidiana refratada.',
-    offhandHintPt: 'Pederneira: estabiliza a borda vítrea do basalto formado.',
-    arborId: 'elementalis',
-    arborPart: 'branchae',
-    formaId: 67,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    secondaryOp: { kind: 'terrain', variant: 'drain_lava' },
-    polarityOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: -84,
-      height: 3.5,
+  ],
+  [
+    'GDH',
+    'Planta Carnívora',
+    'Planta Carnivora',
+    'Abre-se no ponto mirado, por 20 s, uma boca de folhas: puxa os inimigos a até 5 blocos e, a cada 2 s, morde 6 o que estiver no meio.',
+    'A planta que come o animal: a vontade da natureza virada ao contrário.',
+    'O que ela morde vira alimento: morde 3, e cada mordida faz crescer um estágio das plantas a até 5 blocos.',
+    16,
+    28,
+    (c) => {
+      const mouth = c.top;
+      c.temp(mouth, 'fern', 20);
+      c.every(1, 20, (beat) => {
+        for (const e of c.foes(5, mouth)) c.pull(e, mouth, 0.35, 0.05);
+        if (beat % 2 === 0) return;
+        const prey = c.foes(1.8, mouth)[0];
+        if (!prey) return;
+        c.circle('leaf', mouth, 1);
+        c.hurt(prey, c.inv ? 3 : 6);
+        if (c.inv) for (const p of c.find('crop', 5, mouth, 24)) c.ripen(p, 1);
+      });
     },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'block.basalt.place',
-      pitchOffset: -0.16,
+  ],
+  [
+    'GDI',
+    'Bolha Seca',
+    'Bulla Sicca',
+    'Por 40 s, a água recusa você: afasta-se 3 blocos à sua volta e volta a se fechar atrás, e você anda no fundo do rio como em terra.',
+    'O elemento quer entrar; a vontade, contrária, não deixa.',
+    'É a lava que recusa você: afasta-se 3 blocos, e o fogo não o queima.',
+    19,
+    40,
+    (c) => {
+      if (c.inv) c.fx(c.me, 'fire_resistance', 42);
+      c.every(1, 40, () => {
+        for (const p of c.find(c.inv ? 'lava' : 'water', 3, up(c.at), 60)) c.temp(p, 'air', 3);
+      });
+      if (!c.inv) c.fx(c.me, 'water_breathing', 40);
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Kircher AMS I: pedras são terrae congelatae pelo frio da Água.',
-  },
-  {
-    figure: 'IV',
-    code: 'GDF',
-    letters: ['G', 'D', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sentinela de Neve Silenciosa',
-    titleLatin: 'Custos Nivis Taciturnus',
-    propositionPt:
-      'O intelecto contraposto ao calor do deserto molda um guardião glacial que retarda invasores.',
-    propositionLatin:
-      'Intellectus calori oppositus custodem glacialem fingit qui invasores tardat.',
-    effectSummaryPt:
-      'Convoca um Golem de Neve, projeta zona de frio penetrante e marca fraqueza nos alvos.',
-    offhandHintPt: 'Abóbora Entalhada: aumenta o vigor do guardião evocado.',
-    arborId: 'imaginalis',
-    arborPart: 'rami',
-    formaId: 48,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'summon_snow_golem' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    polarityOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 4,
-      spinDeg: -36,
-      height: 2.9,
+  ],
+  [
+    'GDK',
+    'Bumerangue',
+    'Telum Rediens',
+    'A arma da mão vai e volta: gira 14 blocos na direção do olhar, fere 7 quem estiver no caminho e, na volta, 7 outra vez.',
+    'O que você manda embora quer voltar: o instrumento contraria o próprio lançamento.',
+    'A arma para no fim do caminho e gira ali por 5 s: 3 por segundo a até 2,5 blocos.',
+    14,
+    9,
+    (c) => {
+      if (!c.hand || c.hand.maxDurability === 0) return c.fail('Segure uma arma ou ferramenta.');
+      const lane = Array.from({ length: 7 }, (_, i) => c.ahead((i + 1) * 2, 0.5));
+      const stop = lane.findIndex((p) => !c.free(p) && !c.free(up(p)));
+      const path = stop < 0 ? lane : lane.slice(0, Math.max(1, stop));
+      const cut = (p: Vec | undefined, n: number, r = 1.7): void => {
+        if (!p) return;
+        c.circle('crit', p, 0.7);
+        for (const e of c.foes(r, p)) c.hurt(e, n);
+      };
+      const n = path.length;
+      c.every(0.5, c.inv ? n : n * 2, (beat) =>
+        cut(beat < n ? path[beat] : path[2 * n - 1 - beat], 7),
+      );
+      if (c.inv) c.after(n / 2, () => c.every(1, 5, () => cut(path[n - 1], 3, 2.5)));
+      c.wear(2);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'step.snow',
-      secondarySoundId: 'block.powder_snow.place',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Arbor Imaginalis: forma figurada (#48 Figura) plasmada em neve viva.',
-  },
-  {
-    figure: 'IV',
-    code: 'GDG',
-    letters: ['G', 'D', 'G'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Dreno da Vontade Desordenada',
-    titleLatin: 'Haustus Voluntatis Inordinatae',
-    propositionPt:
-      'A vontade justa retira a força do apetite vicioso e a devolve em amparo vital ao justo.',
-    propositionLatin:
-      'Voluntas iusta vim ab appetitu vitioso haurit et in subsidium vitale iusto redigit.',
-    effectSummaryPt:
-      'Drena vitalidade do agressor, desestabiliza armaduras e recua o conjurador em segurança.',
-    offhandHintPt: 'Ametista: intensifica o retorno vital capturado.',
-    arborId: 'moralis',
-    arborPart: 'branchae',
-    formaId: 79,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain' },
-    secondaryOp: { kind: 'combat_moral', variant: 'armor_shatter' },
-    polarityOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 6,
-      spinDeg: 112,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'mob.witch.drink',
-      secondarySoundId: 'mob.phantom.swoop',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 11,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Virtude Esperança vencendo a Inveja na matriz moral 9×9 (AGU).',
-  },
-  {
-    figure: 'IV',
-    code: 'GDH',
-    letters: ['G', 'D', 'H'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Estilhaço Acústico de Ruptura',
-    titleLatin: 'Fragor Acusticus Rupturae',
-    propositionPt:
-      'A dissonância intencional rompe o ritmo do adversário, desfazendo sua investida brutal.',
-    propositionLatin:
-      'Dissonantia intenta rhythmum adversarii rumpit, impetum eius brutalem dissolvens.',
-    effectSummaryPt:
-      'Dispara disrupção sonora da Musurgia, atordoa inimigos e os lança para fora da área.',
-    offhandHintPt: 'Chifre de Cabra: prolonga o atordoamento acústico.',
-    arborId: 'sensualis',
-    arborPart: 'folia',
-    formaId: 86,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'musurgia_sonic_disrupt' },
-    secondaryOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    polarityOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 7,
-      spinDeg: -124,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'mob.warden.sonic_boom',
-      secondarySoundId: 'note.bass',
-      pitchOffset: -0.18,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 6.5,
-    basePower: 10,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Kircher Nova Musurgia: choque de harmônicos dissonantes.',
-  },
-  {
-    figure: 'IV',
-    code: 'GDI',
-    letters: ['G', 'D', 'I'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Recuo de Fase Reflexa',
-    titleLatin: 'Recessus Phasis Reflexae',
-    propositionPt:
-      'Quando o golpe é inevitável, a vontade desloca o corpo por breve instante para posição neutra.',
-    propositionLatin:
-      'Cum ictus inevitabilis est, voluntas corpus breviter in situm neutrum transfert.',
-    effectSummaryPt:
-      'Executa deslocamento rápido para trás, cria zona de refração óptica e limpa malefícios.',
-    offhandHintPt: 'Pérola do Ender: estende a distância do recuo seguro.',
-    arborId: 'angelicalis',
-    arborPart: 'folia',
-    formaId: 24,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    secondaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 5,
-      spinDeg: 66,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'block.glass.place',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 6,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Lavinheta Perspectiva: desvio por raios fraturados (refração).',
-  },
-  {
-    figure: 'IV',
-    code: 'GDK',
-    letters: ['G', 'D', 'K'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Ruptura da Carapaça Hostil',
-    titleLatin: 'Ruptura Loricae Hostilis',
-    propositionPt:
-      'O vigor menor bem direcionado fende a defesa orgulhosa e submete o inimigo à gravidade.',
-    propositionLatin:
-      'Vigor minor bene directus defensionem superbam findit et hostem gravitati subicit.',
-    effectSummaryPt:
-      'Quebra a resistência de armaduras, levita o alvo em suspensão e aciona estase temporal breve.',
-    offhandHintPt: 'Obsidiana: intensifica o impacto sobre inimigos encouraçados.',
-    arborId: 'christianalis',
-    arborPart: 'radices',
-    formaId: 20,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    secondaryOp: { kind: 'combat_moral', variant: 'armor_shatter' },
-    polarityOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 2,
-      glyphCol: 8,
-      arms: 9,
-      spinDeg: -74,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'mob.shulker.bullet.hit',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Passio (#20) imposta à soberba defensiva pelo choque gravitacional.',
-  },
+  ],
 
-  // ── Linha GE (Voluntas · Principium) — Nascente, imantação e voz Affatus ────
-  {
-    figure: 'IV',
-    code: 'GEB',
-    letters: ['G', 'E', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Nascente da Cúpula de Vidro',
-    titleLatin: 'Fons Tholi Vitrei',
-    propositionPt:
-      'O princípio volitivo modela a água e a areia em abóbada límpida que abriga o viajante submerso.',
-    propositionLatin:
-      'Principium volitivum aquam et arenam in tholum lucidum fingit viatorem submersum tegens.',
-    effectSummaryPt:
-      'Ergue cúpula de vidro protetora, drena água interna e ativa farol luminoso no centro.',
-    offhandHintPt: 'Bloco de Vidro: amplia o raio da abóbada transparente.',
-    arborId: 'imaginalis',
-    arborPart: 'truncus',
-    formaId: 46,
-    element: 'Aqua',
-    primaryOp: { kind: 'terrain', variant: 'glass_dome' },
-    secondaryOp: { kind: 'terrain', variant: 'drain_water' },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon', param: 1 },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 3,
-      glyphCol: 0,
-      arms: 6,
-      spinDeg: 32,
-      height: 3.4,
+  // ── GE·: will at the Beginning ────────────────────────────────────────────
+  [
+    'GEB',
+    'Como o Cervo',
+    'Sicut Cervus',
+    'Desperta em você a sede: aponta a água mais próxima, a até 10 blocos, ou espera que você a ache. Se tocar água em 90 s, recebe 45 de mana e 10 de vida.',
+    'Como suspira a corça pelas águas vivas: o desejo é o princípio do encontro.',
+    'A sede é repartida: ao tocar a água, cada aliado a até 8 blocos é que cura 10, e fica limpo de todo mal.',
+    8,
+    100,
+    (c) => {
+      if (c.me.inWater) return c.fail('Você já está na água.');
+      const well = c.find('water', 10, c.at, 1)[0];
+      c.say(well ? `Água a ${Math.round(dist(well, c.at))} blocos.` : 'Procure as águas.');
+      c.every(1, 90, (beat) => {
+        if (well && beat % 3 === 0 && beat < 30) c.beam('drop', c.at, well);
+        if (!c.me.inWater) return true;
+        if (c.inv) {
+          for (const f of c.folk(8).slice(1)) {
+            c.heal(f, 10);
+            c.cleanse(f);
+          }
+        } else {
+          c.addMana(45);
+          c.heal(c.me, 10);
+        }
+        return false;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.glass.place',
-      secondarySoundId: 'beacon.activate',
-      pitchOffset: 0.14,
+  ],
+  [
+    'GEC',
+    'Cadeia das Águas',
+    'Catena Aquae',
+    'Uma corrente de água salta do inimigo mirado ao mais próximo, até cinco elos, e arrasta todos para o primeiro. Molhados e presos, mal andam por 6 s.',
+    'O primeiro elo quer, e os outros vêm atrás.',
+    'A corrente passa pelos aliados: apaga o fogo, cura 5 e traz cada um para o seguinte.',
+    17,
+    16,
+    (c) => {
+      const pool = c.inv ? c.folk(20).slice(1) : c.foes(20);
+      let link: Being | undefined = c.inv ? pool[0] : (c.foe() ?? undefined);
+      if (!link) return c.fail('Falta o primeiro elo.');
+      const head = link;
+      const chain = [link];
+      while (chain.length < 5) {
+        const last: Being = link;
+        const next: Being | undefined = pool
+          .filter((e) => !chain.some((x) => x.id === e.id) && dist(e.location, last.location) < 9)
+          .sort((a, b) => dist(a.location, last.location) - dist(b.location, last.location))[0];
+        if (!next) break;
+        c.beam('drop', last.location, next.location);
+        chain.push(next);
+        link = next;
+      }
+      for (const e of chain) {
+        c.temp(cell(e.location), 'water', 2);
+        if (c.inv) {
+          c.douse(e);
+          c.heal(e, 5);
+        } else c.fx(e, 'slowness', 6, 5);
+        if (e.id !== head.id) c.pull(e, head.location, 1.4, 0.3);
+      }
+      return undefined;
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 48,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #46 Circulus: abóbada circular que separa interior seco do mar.',
-  },
-  {
-    figure: 'IV',
-    code: 'GEC',
-    letters: ['G', 'E', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cadeia das Águas',
-    titleLatin: 'Catena Aquae',
-    propositionPt: 'Contrariedade física de Aqua contra Ignis expressa em correnteza controlada.',
-    propositionLatin:
-      'Memoria localis in voluntate firma oritur quae portum tutum ante iter signat.',
-    effectSummaryPt: 'Congela água em área e fere criaturas de Fogo (1.35× por Contrariedade).',
-    offhandHintPt: 'Magnetita: grava a âncora com maior proteção de retorno.',
-    arborId: 'humanalis',
-    arborPart: 'radices',
-    formaId: 100,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    polarityOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: -42,
-      height: 3.2,
+  ],
+  [
+    'GED',
+    'Seguir a Estrela',
+    'Stellam Sequi',
+    'Uma estrela se acende à sua frente e o leva, por até 3 min, à aldeia ou ao aldeão mais próximo, a até 64 blocos. Ao chegar, 10 de experiência.',
+    'Os magos viram a estrela no princípio e quiseram segui-la.',
+    'A estrela leva ao animal domado seu mais afastado, a até 64 blocos.',
+    10,
+    40,
+    (c) => {
+      const goal = c
+        .folk(64)
+        .slice(1)
+        .filter((f) => (c.inv ? f.isTamed : f.typeFamilies.includes('villager')))
+        .sort((a, b) => (c.inv ? -1 : 1) * (dist(a.location, c.at) - dist(b.location, c.at)))[0];
+      const bell = c.inv ? undefined : c.find(['minecraft:bell'], 10, c.at, 1)[0];
+      if (!goal && !bell) return c.fail('Nenhuma estrela hoje.');
+      c.every(1, 180, () => {
+        const at = (goal && c.now(goal)?.location) ?? bell;
+        if (!at) return false;
+        const d = dist(at, c.at);
+        if (d < 5) {
+          if (!c.inv) c.xp(10);
+          c.circle('star', at, 1.5);
+          return false;
+        }
+        const star = up(mid(c.at, at, Math.min(1, 6 / d)), 3);
+        c.spark('star', star);
+        c.spark('star', up(star, 0.4));
+        return true;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.02,
+  ],
+  [
+    'GEE',
+    'Primeira Decisão',
+    'Prima Electio',
+    'O primeiro ato que você fizer em 15 s, e só ele, sai grande: o pulo sobe 9 blocos, o golpe soma 12, o bloco quebrado leva mais oito iguais, a comida sacia tudo.',
+    'O homem é livre, e a primeira escolha fecha as outras portas.',
+    'Todos os quatro atos, uma vez cada, pela metade.',
+    13,
+    14,
+    (c) => {
+      const done = new Set<string>();
+      const open = (deed: string): boolean => {
+        if (done.has(deed) || (!c.inv && done.size > 0)) return false;
+        done.add(deed);
+        return true;
+      };
+      const half = c.inv ? 0.5 : 1;
+      c.when('jump', 15, () => {
+        if (!open('jump')) return;
+        c.fling(c.me, STILL, 0, c.inv ? 0.8 : 1.35);
+        c.fx(c.me, 'slow_falling', 5);
+      });
+      c.when('strike', 15, (ev) => {
+        if (open('strike')) ev.n += 12 * half;
+      });
+      c.when('mine', 15, (ev) => {
+        if (!open('mine')) return;
+        for (const p of c.find([ev.type], 2, ev.at, 8 * half)) if (c.dig(p)) c.wear(1);
+      });
+      c.when('eat', 15, () => {
+        if (open('eat')) c.feed(20 * half);
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 6,
-    baseRadius: 4.5,
-    basePower: 6,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #100 Memoria unida à navegação (#96) para retorno determinístico.',
-  },
-  {
-    figure: 'IV',
-    code: 'GED',
-    letters: ['G', 'E', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Retorno ao Porto Gravado',
-    titleLatin: 'Reditus ad Portum Signatum',
-    propositionPt:
-      'O princípio de finalidade reconduz o navegante à âncora memorizada através do espaço contrário.',
-    propositionLatin:
-      'Principium finalitatis nautam ad ancoram memoratam per spatium oppositum reducit.',
-    effectSummaryPt:
-      'Teleporta de volta à âncora salva, purga efeitos nocivos em absorção e extingue chamas.',
-    offhandHintPt: 'Pérola do Ender: reduz o custo de foco do retorno.',
-    arborId: 'angelicalis',
-    arborPart: 'branchae',
-    formaId: 23,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 3,
-      glyphCol: 2,
-      arms: 8,
-      spinDeg: 58,
-      height: 3.8,
+  ],
+  [
+    'GEF',
+    'Castelo de Ar',
+    'Castellum in Aere',
+    'Ergue 14 blocos acima de você um terraço de vidro de 5 por 5, com parapeito, e o põe lá em cima por 40 s. Ao se desfazer, você desce planando.',
+    'A imaginação começa sempre por um castelo nas nuvens.',
+    'Um porão: abre sob seus pés um quarto de 3 por 3 com luz, por 40 s, e o fecha em cima.',
+    20,
+    60,
+    (c) => {
+      const foot = cell(c.at);
+      if (c.inv) {
+        const floor = up(foot, -5);
+        let n = 0;
+        for (const h of [0, 1])
+          for (const p of square(up(floor, h), 1)) if (c.veil(p, 'air', 40)) n += 1;
+        if (n < 14) return c.fail('O chão aqui não é maciço.');
+        c.temp(up(floor, 1), 'light_block_15', 40);
+        c.move(c.me, plus(floor, 0.5, 0.1, 0.5));
+        return c.after(38.5, () => {
+          if (dist(c.at, floor) < 3) c.move(c.me, plus(foot, 0.5, 0.1, 0.5));
+        });
+      }
+      const deck = up(foot, 14);
+      if (![4, 8, 12, 14, 15, 16].every((h) => c.free(up(foot, h)))) return c.fail('Falta céu.');
+      for (const p of square(deck, 2)) c.temp(p, 'glass', 40);
+      for (const p of square(up(deck), 2)) {
+        const edge = Math.abs(p.x - deck.x) === 2 || Math.abs(p.z - deck.z) === 2;
+        if (edge) c.temp(p, 'glass_pane', 40);
+      }
+      c.move(c.me, plus(deck, 0.5, 1.1, 0.5));
+      return c.after(38, () => c.fx(c.me, 'slow_falling', 12));
     },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: 0.16,
+  ],
+  [
+    'GEG',
+    'A Ovelha Perdida',
+    'Ovis Perdita',
+    'Acha, a até 32 blocos, o animal que está mais longe dos da sua espécie, traz esse para junto de você e o cura por inteiro.',
+    'Deixa as noventa e nove e vai atrás da que se perdeu: o amor começa pela que falta.',
+    'Cuida das noventa e nove: junta todas as outras da espécie num só lugar, à sua frente.',
+    11,
+    18,
+    (c) => {
+      const all = c.beasts(32);
+      const apart = (e: Being): number =>
+        Math.min(
+          99,
+          ...all
+            .filter((x) => x.id !== e.id && x.typeId === e.typeId)
+            .map((x) => dist(x.location, e.location)),
+        );
+      const herds = all.filter((e) => apart(e) < 99);
+      const lost = (herds.length > 0 ? herds : all).reduce<Being | null>(
+        (a, b) => (!a || apart(b) > apart(a) ? b : a),
+        null,
+      );
+      if (!lost) return c.fail('Nenhum animal por perto.');
+      const goal = c.ground(c.ahead(2), 2) ?? c.at;
+      if (c.inv) {
+        const rest = all.filter((e) => e.typeId === lost.typeId && e.id !== lost.id);
+        if (rest.length === 0) return c.fail('Só há uma.');
+        for (const e of rest.slice(0, 16)) c.move(e, goal);
+        return undefined;
+      }
+      c.move(lost, goal);
+      c.heal(lost, 40);
+      c.circle('heart', goal, 1);
+      return c.say(`Estava a ${Math.round(dist(lost.location, c.at))} blocos.`);
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 52,
-    baseRange: 16,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #23 Tempus e plano magnético mundana no retorno ao ponto fixo.',
-  },
-  {
-    figure: 'IV',
-    code: 'GEE',
-    letters: ['G', 'E', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Arco de Água e Vento',
-    titleLatin: 'Arcus Aquae et Venti',
-    propositionPt:
-      'O poder duplo do princípio volitivo abre pórtico fluido e ergue plataforma aérea sobre o abismo.',
-    propositionLatin:
-      'Potestas duplex principii volitivi porticum fluidum aperit et suggestum aereum erigit.',
-    effectSummaryPt:
-      'Constrói arco estrutural, forma plataforma suspensa e impulsa o salto preciso adiante.',
-    offhandHintPt: 'Pena: prolonga a sustentação da plataforma aérea.',
-    arborId: 'humanalis',
-    arborPart: 'branchae',
-    formaId: 44,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'arch_frame' },
-    secondaryOp: { kind: 'terrain', variant: 'air_platform' },
-    polarityOp: { kind: 'space_time', variant: 'precision_leap' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 3,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: -68,
-      height: 2.9,
+  ],
+  [
+    'GEH',
+    'A Semente Quer Ser Árvore',
+    'Semen Arbor Fieri Vult',
+    'A muda mirada vira árvore na hora: tronco de 5 e copa. Precisa de céu livre acima.',
+    'No princípio da árvore já está inteira a vontade dela.',
+    'A árvore quer voltar a ser semente: a mirada, até 48 troncos, some e deixa no lugar uma muda e a madeira no chão.',
+    15,
+    14,
+    (c) => {
+      if (c.inv) {
+        const base = c.is(c.spot, 'log') ? c.spot : c.find('log', 2, c.spot, 1)[0];
+        if (!base) return c.fail('Mire uma árvore.');
+        const wood = bare(c.type(base)).replace('_log', '');
+        let foot = cell(base);
+        while (c.is(up(foot, -1), 'log')) foot = up(foot, -1);
+        if (c.fell(foot) === 0) return c.fail('Isso não é uma árvore solta.');
+        return c.after(1, () => c.free(foot) && c.turn(foot, `${wood}_sapling`));
+      }
+      const kind = bare(c.type(c.spot));
+      const near = c.find(
+        ['oak', 'birch', 'spruce', 'jungle', 'acacia', 'dark_oak', 'cherry'].map(
+          (w) => `minecraft:${w}_sapling`,
+        ),
+        1,
+        c.spot,
+        1,
+      )[0];
+      const root = kind.endsWith('_sapling') ? cell(c.spot) : near && cell(near);
+      if (!root) return c.fail('Mire uma muda.');
+      if (![1, 2, 3, 4, 5].every((h) => c.free(up(root, h)))) return c.fail('Falta céu para ela.');
+      const wood = bare(c.type(root)).replace('_sapling', '');
+      for (const [h, r] of [
+        [3, 2],
+        [4, 2],
+        [5, 1],
+      ] as const) {
+        for (const p of square(up(root, h), r)) {
+          const corner = Math.abs(p.x - root.x) === r && Math.abs(p.z - root.z) === r;
+          if (!corner && c.free(p)) c.turn(p, `${wood}_leaves`);
+        }
+      }
+      for (let h = 0; h < 5; h += 1) c.turn(up(root, h), `${wood}_log`);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'step.stone',
-      secondarySoundId: 'mob.phantom.flap',
-      pitchOffset: 0.12,
+  ],
+  [
+    'GEI',
+    'Quente ou Frio',
+    'Calidum aut Frigidum',
+    'Por 2 min, seu desejo esquenta perto do que é nobre: diz frio, morno, quente ou fervendo conforme a distância do diamante, esmeralda ou ouro mais próximo, a até 10 blocos.',
+    'A pedra chama antes de ser vista, e a vontade começa a andar.',
+    'Esquenta perto da lava: serve para fugir dela.',
+    13,
+    60,
+    (c) => {
+      const gems = ['diamond', 'emerald', 'gold'].flatMap((g) => [
+        `minecraft:${g}_ore`,
+        `minecraft:deepslate_${g}_ore`,
+      ]);
+      let last = '';
+      c.every(1, 120, () => {
+        const p = c.find(c.inv ? 'lava' : gems, 10, c.at, 1)[0];
+        const d = p ? dist(p, c.at) : 99;
+        const word =
+          d < 3
+            ? '§cFervendo'
+            : d < 5.5
+              ? '§6Quente'
+              : d < 8
+                ? '§eMorno'
+                : d < 18
+                  ? '§bFrio'
+                  : '§7Nada';
+        if (word !== last) {
+          c.say(word);
+          c.sound('note.pling', d < 3 ? 2 : d < 5.5 ? 1.5 : d < 8 ? 1 : 0.6);
+        }
+        last = word;
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Duplicatio G·E·E: Artes Mecânicas de Arquitetura e Navegação (Lavinheta).',
-  },
-  {
-    figure: 'IV',
-    code: 'GEF',
-    letters: ['G', 'E', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sondagem da Salmoura Profunda',
-    titleLatin: 'Exploratio Salsuginis Profundae',
-    propositionPt:
-      'A inteligência volitiva perscruta o leito subterrâneo atrás de sais, cavidades e águas ocultas.',
-    propositionLatin:
-      'Intellegentia volitiva solum subterraneum scrutatur ad sales, cavitates et aquas inveniendas.',
-    effectSummaryPt:
-      'Detecta depósitos de sais e minerais, varre cavidades próximas e condensa itens soltos.',
-    offhandHintPt: 'Luneta: aumenta o alcance da leitura mineral.',
-    arborId: 'quaestionalis',
-    arborPart: 'radices',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'sonar_salts' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_cavities' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 3,
-      glyphCol: 4,
-      arms: 4,
-      spinDeg: 48,
-      height: 2.7,
+  ],
+  [
+    'GEK',
+    'Aprendiz de Feiticeiro',
+    'Discipulus Magi',
+    'A ferramenta vai trabalhar sozinha: por 24 s, quebra uma a uma as pedras e terras mais próximas do ponto mirado, um bloco por segundo, e se gasta como se fosse a sua mão.',
+    'A vassoura começou a querer por conta própria.',
+    'Constrói em vez de quebrar: tapa com seus pedregulhos, um por segundo, os vãos mais próximos do ponto mirado, no nível dele.',
+    14,
+    30,
+    (c) => {
+      const site = c.spot;
+      if (!c.inv && (c.hand?.maxDurability ?? 0) === 0)
+        return c.fail('Segure a ferramenta que irá.');
+      c.every(1, 24, () => {
+        if (c.inv) {
+          const gap = square(site, 3)
+            .filter((p) => c.free(p))
+            .sort((a, b) => dist(a, site) - dist(b, site))[0];
+          return gap ? c.take('cobblestone') && c.turn(gap, 'cobblestone') : false;
+        }
+        const next = [...c.find('stone', 4, site, 1), ...c.find('soil', 4, site, 1)].sort(
+          (a, b) => dist(a, site) - dist(b, site),
+        )[0];
+        if (!next || !c.dig(next)) return false;
+        c.spark('crit', next);
+        return c.wear(1);
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'item.spyglass.use',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 14,
-    baseRadius: 9.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #75 Inventio; Kircher AMS I pp. 85–87 (sais e sucos minerais).',
-  },
-  {
-    figure: 'IV',
-    code: 'GEG',
-    letters: ['G', 'E', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Turbinhão da Correnteza Vontade',
-    titleLatin: 'Turbo Fluminis Voluntatis',
-    propositionPt:
-      'Nascida da vontade ativa, a corrente em espiral atrai adversários e os eleva sem trégua.',
-    propositionLatin:
-      'Ex voluntate activa orta, spira fluidi adversarios attrahit et sine mora sublevat.',
-    effectSummaryPt:
-      'Abre vórtice centrípeto forte, suspende inimigos atraídos e dispara onda de refração.',
-    offhandHintPt: 'Coração do Mar: amplia a força centrípeta da espiral.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 19,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'centripetal_vortex' },
-    secondaryOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 3,
-      glyphCol: 5,
-      arms: 9,
-      spinDeg: -116,
-      height: 3.9,
-    },
-    sound: {
-      primarySoundId: 'item.trident.riptide_3',
-      secondarySoundId: 'mob.breeze.shoot',
-      pitchOffset: -0.04,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 50,
-    baseRange: 11,
-    baseRadius: 7.0,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Forma #19 Actio aplicada à dinâmica de fluidos e atração magnética.',
-  },
-  {
-    figure: 'IV',
-    code: 'GEH',
-    letters: ['G', 'E', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aliança da Colmeia Serena',
-    titleLatin: 'Foedus Alvearii Sereni',
-    propositionPt:
-      'O princípio sensitivo da paz convoca abelhas laboriosas e faz brotar prados perfumados.',
-    propositionLatin:
-      'Principium sensitivum pacis apes laboriosas vocat et prata odorifera germinare facit.',
-    effectSummaryPt:
-      'Invoca abelhas pacíficas, multiplica flores no entorno e acalma animais defensivos.',
-    offhandHintPt: 'Favo de Mel: prolonga a serenidade e o vigor do enxame.',
-    arborId: 'vegetalis',
-    arborPart: 'flores',
-    formaId: 37,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'summon_bee' },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 3,
-      glyphCol: 6,
-      arms: 5,
-      spinDeg: 38,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'block.beehive.work',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #37 Pulchritudo: simpatia entre florações e sentido do odor.',
-  },
-  {
-    figure: 'IV',
-    code: 'GEI',
-    letters: ['G', 'E', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Chamado da Quinta Justa',
-    titleLatin: 'Vocatio Diapente Iustae',
-    propositionPt:
-      'Da razão pitagórica de três para dois nasce um acorde que alinha o passo e ilumina o caminho.',
-    propositionLatin:
-      'Ex ratione Pythagorica sesquialtera chorda nascitur quae gressum ordinat et viam illustrat.',
-    effectSummaryPt:
-      'Entoa escala de quintas perfeitas, aciona sino de vigília e fortalece a visão subaquática.',
-    offhandHintPt: 'Sino: amplia o raio da chamada harmônica aos aliados.',
-    arborId: 'exemplificalis',
-    arborPart: 'truncus',
-    formaId: 55,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 3,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: -52,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'note.chime',
-      secondarySoundId: 'block.bell.use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 11,
-    baseRadius: 7.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Lavinheta fóls. 287–295: diapente (3:2) e Forma #55 Proportio.',
-  },
-  {
-    figure: 'IV',
-    code: 'GEK',
-    letters: ['G', 'E', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Raio de Vigília da Tempestade',
-    titleLatin: 'Radius Vigiliae Procellae',
-    propositionPt:
-      'A vontade prudente convoca o relâmpago contido para marcar o espaço sem ferir o inocente.',
-    propositionLatin:
-      'Voluntas prudens fulmen temperatum vocat ad spatium signandum sine laesione innocentis.',
-    effectSummaryPt:
-      'Emite pulso elétrico focado, aciona sinal de redstone próximo e protege contra projéteis.',
-    offhandHintPt: 'Para-raios de Cobre: amplifica a canalização do pulso.',
-    arborId: 'coelestialis',
-    arborPart: 'radices',
-    formaId: 61,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'redstone_pulse' },
-    secondaryOp: { kind: 'combat_moral', variant: 'focused_thunder' },
-    polarityOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 6,
-      spinDeg: 82,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'block.lever.click',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Simpatia elétrica entre Cobre (Vênus) e tempestades atmosféricas.',
-  },
+  ],
 
-  // ── Linha GF (Voluntas · Medium) — Confluência, escuta e ressonância ────────
-  {
-    figure: 'IV',
-    code: 'GFB',
-    letters: ['G', 'F', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Purificação da Mesa Alquímica',
-    titleLatin: 'Purificatio Mensae Alchymicae',
-    propositionPt:
-      'O meio nutritivo separa o alimento são da toxina oculta, confortando a primeira digestão.',
-    propositionLatin:
-      'Medium nutritivum cibum sanum a toxina occulta separat primam digestionem confortans.',
-    effectSummaryPt:
-      'Purifica alimentos na mão, cura veneno ou definhação e serve banquete de saciedade.',
-    offhandHintPt: 'Pão: amplia a restauração de fome e vigor vital.',
-    arborId: 'maternalis',
-    arborPart: 'fructus',
-    formaId: 32,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    secondaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 0,
-      glyphCol: 9,
-      arms: 6,
-      spinDeg: 44,
-      height: 2.6,
+  // ── GF·: will through a Middle ────────────────────────────────────────────
+  [
+    'GFB',
+    'Intercessão dos Muitos',
+    'Multorum Intercessio',
+    'Todos os aliados a até 12 blocos pedem pelo mais ferido, você inclusive: ele cura 4 por cada um que pede.',
+    'Entre quem precisa e quem dá, os santos se põem no meio.',
+    'Todos pedem por você: cada um leva embora um dos seus males, do mais longo ao mais curto.',
+    13,
+    18,
+    (c) => {
+      const choir = c.folk(12);
+      if (choir.length < 2) return c.fail('Falta quem interceda.');
+      if (c.inv) {
+        const ills = c
+          .effects(c.me)
+          .filter((x) => HARMFUL.test(x.id))
+          .sort((a, b) => b.seconds - a.seconds);
+        if (ills.length === 0) return c.fail('Você não tem males.');
+        choir.slice(1).forEach((f, i) => {
+          const ill = ills[i];
+          if (!ill) return;
+          c.beam('star', f.location, c.at);
+          c.unfx(c.me, ill.id);
+        });
+        return;
+      }
+      const weakest = choir.reduce((a, b) => (share(b) < share(a) ? b : a));
+      for (const f of choir) if (f.id !== weakest.id) c.beam('heart', f.location, weakest.location);
+      c.heal(weakest, Math.min(24, (choir.length - 1) * 4));
     },
-    sound: {
-      primarySoundId: 'random.eat',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.16,
+  ],
+  [
+    'GFC',
+    'Encomenda',
+    'Mandatum',
+    'O que você segura, a pilha inteira, vai pelo ar até o baú mirado, a até 48 blocos.',
+    'O mensageiro é o meio entre a mão que manda e a casa que recebe.',
+    'Do baú mirado, a até 48 blocos, vem uma pilha do que houver em maior quantidade.',
+    7,
+    5,
+    (c) => {
+      const p = c.gaze(48);
+      const box = p && (c.is(p, 'chest') ? p : c.find('chest', 1, p, 1)[0]);
+      if (!box) return c.fail('Mire um baú.');
+      if (c.inv) {
+        const most = [...c.inside(box)].sort((a, b) => b.amount - a.amount)[0];
+        if (!most || c.fetch(box, most.typeId, 64) === 0) return c.fail('O baú está vazio.');
+        return c.beam('spell', box, c.at);
+      }
+      const held = c.hand;
+      if (!held) return c.fail('Segure o que enviar.');
+      const sent = c.stash(box, held.typeId, held.amount);
+      if (sent === 0) return c.fail('O baú está cheio.');
+      c.beam('spell', c.at, box);
+      return c.say(`${sent} enviado(s).`);
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 7,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Lavinheta fóls. 228–229: 4 Digestões e Forma #32 Plenitudo.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFC',
-    letters: ['G', 'F', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Troca de Sítios por Simpatia',
-    titleLatin: 'Permutatio Locorum per Sympathiam',
-    propositionPt:
-      'Pelo termo médio da atração mútua, dois corpos trocam de lugar em equilíbrio exato.',
-    propositionLatin:
-      'Per medium attractionis mutuae duo corpora loca sua in aequilibrio exacto permutant.',
-    effectSummaryPt:
-      'Permuta posição com o alvo focado, emite clarão de refração e confunde inimigos vizinhos.',
-    offhandHintPt: 'Espelho/Vidro: fortalece a proteção refratária após a troca.',
-    arborId: 'imaginalis',
-    arborPart: 'branchae',
-    formaId: 22,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'swap_position' },
-    secondaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    polarityOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 0,
-      glyphCol: 10,
-      arms: 5,
-      spinDeg: -66,
-      height: 3.0,
+  ],
+  [
+    'GFD',
+    'Vento nas Velas',
+    'Ventus in Velis',
+    'Por 60 s, na água, o vento o leva na direção do olhar, rápido como um golfinho; junto, você respira.',
+    'Entre o céu e o mar, a vela: ela quer aonde o piloto quer.',
+    'Leva os aliados que estiverem na água, a até 12 blocos, para onde você olha.',
+    11,
+    40,
+    (c) =>
+      c.every(0.5, 120, () => {
+        const crew = c.inv
+          ? c
+              .folk(12)
+              .slice(1)
+              .filter((f) => f.inWater)
+          : c.me.inWater
+            ? [c.me]
+            : [];
+        for (const f of crew) {
+          c.fling(f, c.look, 0.75, c.look.y * 0.6);
+          c.fx(f, 'water_breathing', 3);
+        }
+      }),
+  ],
+  [
+    'GFE',
+    'Tributo',
+    'Tributum',
+    'Compra a paz: cada inimigo a até 10 blocos aceita uma pepita de ouro ou duas de ferro da sua mochila e vai embora por 20 s, sem vontade de brigar.',
+    'Entre dois que querem coisas contrárias, a moeda é o meio.',
+    'Cobra o tributo: cada inimigo a até 10 blocos larga uma pepita de ferro e fica furioso, com Força por 10 s.',
+    7,
+    24,
+    (c) => {
+      const all = c.foes(10);
+      if (all.length === 0) return c.fail('Não há com quem tratar.');
+      let n = 0;
+      for (const e of all) {
+        if (c.inv) {
+          c.item('iron_nugget', e.location);
+          c.fx(e, 'strength', 10);
+          c.provoke(e, c.me);
+          n += 1;
+          continue;
+        }
+        const gold = c.count('minecraft:gold_nugget') > 0 && c.take('gold_nugget');
+        if (!gold && !(c.count('minecraft:iron_nugget') > 1 && c.take('iron_nugget', 2))) break;
+        n += 1;
+        c.fx(e, 'weakness', 20, 6);
+        c.push(e, c.at, 1.8);
+      }
+      if (n === 0) return c.fail('Faltam pepitas.');
+      return c.say(`${n} tributo(s).`);
     },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'block.amethyst_block.resonate',
-      pitchOffset: 0.2,
+  ],
+  [
+    'GFF',
+    'Fonte dos Desejos',
+    'Fons Votorum',
+    'Por 60 s, jogue uma moeda na água: pepita de ferro pede vigor (Pressa e Velocidade por 60 s), pepita de ouro pede saúde (cura tudo), esmeralda pede saber (25 de experiência). Um desejo.',
+    'Entre o desejo e a imagem dele há a água, e uma moeda que afunda.',
+    'O desejo é pelos outros: o mesmo dom vai para cada aliado a até 10 blocos, menos o saber.',
+    8,
+    60,
+    (c) => {
+      let asked = false;
+      c.when('drop', 60, (ev) => {
+        const kind = bare(ev.e?.item?.typeId ?? '');
+        if (asked || !['iron_nugget', 'gold_nugget', 'emerald'].includes(kind)) return;
+        const coin = ev.e;
+        c.after(1, () => {
+          const n = c.now(coin);
+          if (!n || asked || c.find('water', 1, n.location, 1).length === 0 || !c.collect(n))
+            return;
+          asked = true;
+          if (n.item && n.item.amount > 1) c.give(kind, n.item.amount - 1);
+          c.circle('drop', n.location, 1);
+          for (const f of c.inv ? c.folk(10).slice(1) : [c.me]) {
+            if (kind === 'gold_nugget') c.heal(f, 40);
+            else if (kind === 'emerald') {
+              if (!c.inv) c.xp(25);
+            } else {
+              c.fx(f, 'haste', 60);
+              c.fx(f, 'speed', 60);
+            }
+          }
+          c.say('Concedido.');
+        });
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 13,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 130,
-    doctrineNotePt: 'Forma #22 Situs: permutação espacial simétrica por simpatia.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFD',
-    letters: ['G', 'F', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cúpula de Gelo sobre a Maré',
-    titleLatin: 'Tholus Glacialis Super Aestum',
-    propositionPt:
-      'A frieza média entre água e ar sustenta abrigo translúcido e repele o calor adverso.',
-    propositionLatin:
-      'Frigiditas media inter aquam et aerem refugium translucidum sustinet et calorem repellit.',
-    effectSummaryPt:
-      'Forma domo de gelo ao redor, outorga proteção térmico-aquática e apaga focos de fogo.',
-    offhandHintPt: 'Gelo Compactado: amplia a altura da abóbada glacial.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 47,
-    element: 'Aqua',
-    primaryOp: { kind: 'terrain', variant: 'ice_dome' },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 0,
-      glyphCol: 11,
-      arms: 7,
-      spinDeg: -34,
-      height: 3.5,
+  ],
+  [
+    'GFG',
+    'Marionete',
+    'Pupa Mobilis',
+    'Por 12 s, o inimigo mirado repete cada passo seu, na mesma direção: ande, e ele anda; dê com ele na parede ou no abismo.',
+    'O fio é o meio entre a mão e o boneco.',
+    'Repete ao contrário: você avança, ele recua; você vai à direita, ele vai à esquerda.',
+    16,
+    20,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Mire a marionete.');
+      let last = c.at;
+      c.fx(e, 'weakness', 12, 5);
+      c.every(0.5, 24, () => {
+        const n = c.now(e);
+        if (!n) return false;
+        const way = c.inv ? -1 : 1;
+        const dx = (c.at.x - last.x) * way;
+        const dz = (c.at.z - last.z) * way;
+        last = c.at;
+        c.halt(n);
+        const step = Math.hypot(dx, dz);
+        if (step > 0.2) c.fling(n, { x: dx, y: 0, z: dz }, Math.min(1.4, step * 0.6), 0.12);
+        c.beam('dust', up(n.location, 4), n.location);
+        return true;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.glass.place',
-      secondarySoundId: 'step.snow',
-      pitchOffset: -0.08,
+  ],
+  [
+    'GFH',
+    'O Boi no Arado',
+    'Bos in Aratro',
+    'Cada animal a até 12 blocos vai até a plantação mais próxima e a aduba: a planta e as vizinhas avançam dois estágios.',
+    'Entre a terra e o fruto está o animal, que quer sem saber que trabalha.',
+    'A planta serve ao animal: cada um come uma planta madura, cura-se por inteiro e, se for filhote, cresce.',
+    13,
+    26,
+    (c) => {
+      const herd = c.beasts(12).slice(0, 10);
+      const crops = c.find('crop', 10, c.at, 60);
+      let n = 0;
+      for (const e of herd) {
+        const p = crops
+          .filter((q) => c.ripe(q) === c.inv)
+          .sort((a, b) => dist(a, e.location) - dist(b, e.location))[0];
+        if (!p) continue;
+        n += 1;
+        c.pull(e, p, 0.7);
+        if (c.inv) {
+          c.ripen(p, -7);
+          c.heal(e, 40);
+          c.grow(e);
+        } else for (const q of [p, ...SIDES.map((s) => plus(p, s.x, 0, s.z))]) c.ripen(q, 2);
+      }
+      return n > 0 ? undefined : c.fail('Falta animal ou falta plantação.');
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #47 Corpus: contenção térmica do espaço habitável.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFE',
-    letters: ['G', 'F', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Extrato do Humor Vital',
-    titleLatin: 'Extractum Humorís Vitalis',
-    propositionPt:
-      'A destilação média extrai a quinta essência que media entre matéria elementar e alma sensível.',
-    propositionLatin:
-      'Destillatio media quintam essentiam extrahit quae inter materiam et animam mediat.',
-    effectSummaryPt:
-      'Extrai quintessência de reagentes, restaura vigor por cura contínua e recolhe orbes de XP.',
-    offhandHintPt: 'Lágrima de Ghast: eleva a potência da regeneração extraída.',
-    arborId: 'exemplificalis',
-    arborPart: 'radices',
-    formaId: 64,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    secondaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 0,
-      glyphCol: 12,
-      arms: 8,
-      spinDeg: 74,
-      height: 3.3,
+  ],
+  [
+    'GFI',
+    'Acéquia',
+    'Fossa Aquaria',
+    'Conduz a água: abre um rego do ponto de água mais próximo, a até 9 blocos, até o ponto mirado, e o enche. Fica para sempre.',
+    'A água quer descer; o canal, posto no meio, faz com que ela queira aonde você quer.',
+    'Aterra o rego: a água rasa a até 4 blocos do ponto mirado vira terra.',
+    14,
+    12,
+    (c) => {
+      if (c.inv) {
+        const wet = c.find('water', 4, c.spot, 24).filter((p) => !c.is(up(p, -1), 'water'));
+        if (wet.length === 0) return c.fail('Não há rego ali.');
+        for (const p of wet) c.turn(p, 'dirt');
+        return;
+      }
+      const source = c.find('water', 9, c.spot, 1)[0];
+      if (!source) return c.fail('Não há água a 9 blocos dali.');
+      const from = cell(source);
+      const to = cell(c.spot);
+      const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.z - from.z));
+      let n = 0;
+      for (let i = 1; i <= steps; i += 1) {
+        const p = cell(plus(mid(from, to, i / steps), 0.5, 0, 0.5));
+        const q = { ...p, y: from.y };
+        if (c.is(q, 'water')) continue;
+        if (c.free(up(q, -1)) || !(c.is(q, 'soil') || c.is(q, 'stone') || c.is(q, 'sand')))
+          continue;
+        if (c.turn(q, 'water')) n += 1;
+      }
+      return n > 0 ? undefined : c.fail('O terreno não deixa a água passar.');
     },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.14,
+  ],
+  [
+    'GFK',
+    'Elevador',
+    'Machina Ascensoria',
+    'Uma plataforma de 3 por 3 nasce sob seus pés e sobe com quem estiver nela, dois blocos por segundo, até você agachar ou chegar a 24. Fica no alto por 30 s.',
+    'O instrumento que está entre o chão e o alto, e vai até onde você quer.',
+    'Desce: abre o chão em volta de você e baixa a plataforma, até agachar ou 24 blocos.',
+    15,
+    22,
+    (c) => {
+      const riders = c.folk(2.5).filter((f) => dist(f.location, c.at) < 2.5);
+      const foot = cell(c.at);
+      let floor = foot.y - 1;
+      const step = c.inv ? -1 : 1;
+      c.every(0.5, 24, (beat) => {
+        const deck = { ...foot, y: floor + step };
+        const cells = square(deck, 1);
+        if (c.sneak && beat > 1) return false;
+        if (c.inv) {
+          const shaft = square(up(deck, 1), 1);
+          if (!shaft.every((p) => c.free(p) || c.is(p, 'stone') || c.is(p, 'soil'))) return false;
+          for (const p of shaft) if (!c.free(p)) c.veil(p, 'air', 30);
+        } else {
+          if (!square(up(deck, 3), 1).every((p) => c.free(p))) return false;
+          for (const p of square({ ...foot, y: floor }, 1))
+            if (c.type(p).endsWith('glass')) c.wipe(p);
+        }
+        for (const f of riders) c.move(f, plus(foot, 0.5, deck.y + 1.05 - foot.y, 0.5));
+        if (!c.inv) for (const p of cells) c.temp(p, 'glass', 30);
+        floor += step;
+        return true;
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 48,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Lavinheta/Rupescissa: Quinta Essentia e Forma #64 Gratia.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFF',
-    letters: ['G', 'F', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Lente das Águas Refletidas',
-    titleLatin: 'Lens Aquarum Reflexarum',
-    propositionPt:
-      'Duplicado o meio intelectual na vontade, o raio óptico atravessa névoas e lê sinais ocultos.',
-    propositionLatin:
-      'Duplicato medio intellectuali in voluntate radius opticus nebulas transit et signa legit.',
-    effectSummaryPt:
-      'Realiza varredura profunda com a Lente, revela fraqueza dos hostis e clareia a visão aquática.',
-    offhandHintPt: 'Luneta: duplica a amplitude da leitura epistemológica.',
-    arborId: 'quaestionalis',
-    arborPart: 'flores',
-    formaId: 74,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    secondaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    polarityOp: { kind: 'life_social', variant: 'discern_spirits' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 6,
-      spinDeg: -48,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'item.spyglass.use',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 14,
-    baseRadius: 9.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Duplicatio G·F·F: Perspectiva (Lavinheta fóls. 336–339); Forma #74.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFG',
-    letters: ['G', 'F', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Jardim Submerso de Algas',
-    titleLatin: 'Hortus Submersus Algarum',
-    propositionPt:
-      'A mediação entre terra e água desperta vegetação marinha e abençoa a travessia subaquática.',
-    propositionLatin:
-      'Mediatio inter terram et aquam vegetationem marinam excitat et transitum benedicit.',
-    effectSummaryPt:
-      'Cultiva algas em leitos aquáticos, acelera o nado com impulso e acalma criaturas da água.',
-    offhandHintPt: 'Alga: multiplica a extensão do jardim cultivado.',
-    arborId: 'vegetalis',
-    arborPart: 'folia',
-    formaId: 5,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'aquatic_kelp' },
-    secondaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 0,
-      glyphCol: 14,
-      arms: 5,
-      spinDeg: 62,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'liquid.water',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Arbor Vegetalis no domínio úmido; Forma #5 Natura.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFH',
-    letters: ['G', 'F', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cura do Passo Vacilante',
-    titleLatin: 'Sanatio Gressus Vacillantis',
-    propositionPt:
-      'A virtude média reconstrói o equilíbrio do corpo cansado e estende o vigor ao caminhante.',
-    propositionLatin:
-      'Virtus media aequilibrium corporis fessi restituit et vigorem viatori extendit.',
-    effectSummaryPt:
-      'Restaura saúde em explosão luminosa, limpa venenos e prolonga efeitos benéficos ativos.',
-    offhandHintPt: 'Melão Reluzente: aumenta a cura imediata aos aliados.',
-    arborId: 'christianalis',
-    arborPart: 'flores',
-    formaId: 92,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    secondaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 0,
-      glyphCol: 15,
-      arms: 7,
-      spinDeg: -26,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'random.levelup',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #92 Medicina aplicada à temperança dos quatro humores.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFI',
-    letters: ['G', 'F', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ressonância da Campainha Fiel',
-    titleLatin: 'Resonantiae Campanulae Fidelis',
-    propositionPt:
-      'O som verdadeiro atravessa paredes e distâncias, reunindo dispersos sob o escudo do acordo.',
-    propositionLatin:
-      'Sonus verus parietes et spatia penetrat, dispersos sub scuto concordiae congregans.',
-    effectSummaryPt:
-      'Toca sino de reunião protetora, puxa itens próximos e entoa acorde de celeridade.',
-    offhandHintPt: 'Sino: amplia a duração da aura de proteção coletiva.',
-    arborId: 'imperialis',
-    arborPart: 'branchae',
-    formaId: 87,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    secondaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 6,
-      spinDeg: 34,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'note.flute',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 12,
-    baseRadius: 8.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #87 Logica e Nova Musurgia na concórdia cívica.',
-  },
-  {
-    figure: 'IV',
-    code: 'GFK',
-    letters: ['G', 'F', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Condensação das Provisões',
-    titleLatin: 'Condensatio Provisionum',
-    propositionPt:
-      'O cuidado discreto reúne migalhas e frutos dispersos em fardos úteis ao sustento da jornada.',
-    propositionLatin:
-      'Cura discreta micas et fructus dispersos in sarcinas utiles itineri congregat.',
-    effectSummaryPt:
-      'Condensa alimentos dispersos, recolhe itens ao inventário e cultiva bagas próximas.',
-    offhandHintPt: 'Pote/Tigela: otimiza a compactação dos víveres.',
-    arborId: 'humanalis',
-    arborPart: 'fructus',
-    formaId: 11,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    secondaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    polarityOp: { kind: 'botany', variant: 'berry_bloom' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 4,
-      spinDeg: -40,
-      height: 2.3,
-    },
-    sound: {
-      primarySoundId: 'random.pop',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Forma #11 Compositio: economia doméstica da Arbor Humanalis.',
-  },
+  ],
 
-  // ── Linha GG (Voluntas · Finis) — Triplicatio, saciedade e síntese ──────────
-  {
-    figure: 'IV',
-    code: 'GGB',
-    letters: ['G', 'G', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Refração do Arco Polar',
-    titleLatin: 'Refractio Arcus Polaris',
-    propositionPt:
-      'A vontade madura desvia raios e setas hostis numa zona serena que protege os fracos.',
-    propositionLatin:
-      'Voluntas matura radios et sagittas hostiles in zona serena deviat infirmos protegens.',
-    effectSummaryPt:
-      'Ergue campo de refração óptica, deflete projéteis e outorga bênção de escudo vital.',
-    offhandHintPt: 'Prisma/Vidro: expande a duração da barreira refrativa.',
-    arborId: 'divinalis',
-    arborPart: 'branchae',
-    formaId: 54,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 8,
-      spinDeg: 54,
-      height: 3.4,
+  // ── GG·: will at its End ──────────────────────────────────────────────────
+  [
+    'GGB',
+    'Coração Inquieto',
+    'Cor Inquietum',
+    'Por 90 s, a inquietação o faz correr (Velocidade 2) e lhe tira 1 de vida a cada 10 s; quando você se ajoelhar e ficar 4 s quieto, tudo o que ela tirou volta em triplo, com 20 de mana, e ela cessa.',
+    'Fizeste-nos para ti, e inquieto está o nosso coração enquanto não repousa em ti.',
+    'Coração em paz: por 60 s, enquanto você andar sem correr, cura 1 a cada 4 s.',
+    9,
+    80,
+    (c) => {
+      let last = c.at;
+      if (c.inv) {
+        return c.every(4, 15, () => {
+          const walked = dist(c.at, last);
+          last = c.at;
+          if (walked > 1 && walked < 20) c.heal(c.me, 1);
+        });
+      }
+      let paid = 0;
+      let rest = 0;
+      c.every(1, 90, (beat) => {
+        const still = dist(c.at, last) < 0.3;
+        last = c.at;
+        rest = c.sneak && still ? rest + 1 : 0;
+        if (rest >= 4) {
+          c.heal(c.me, Math.max(6, paid * 3));
+          c.addMana(20);
+          c.unfx(c.me, 'speed');
+          c.say('Repouso.');
+          return false;
+        }
+        c.fx(c.me, 'speed', 2, 2);
+        if (beat % 10 === 9) paid += c.bleed(1);
+        return true;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.resonate',
-      secondarySoundId: 'item.shield.block',
-      pitchOffset: 0.16,
+  ],
+  [
+    'GGC',
+    'Acudir',
+    'Succurrere',
+    'Põe você ao lado do aliado mais ferido, a até 48 blocos, afasta os inimigos dele e o cura 6.',
+    'O anjo já está onde a vontade dele termina.',
+    'É ele que vem para o seu lado, e recebe Resistência por 10 s.',
+    18,
+    20,
+    (c) => {
+      const others = c.folk(48).slice(1);
+      if (others.length === 0) return c.fail('Não há a quem acudir.');
+      const f = others.reduce((a, b) => (share(b) < share(a) ? b : a));
+      if (c.inv) {
+        if (!c.move(f, c.ground(c.ahead(1.5), 2))) return c.fail('Ele não pôde vir.');
+        c.heal(f, 6);
+        return c.fx(f, 'resistance', 10, 3);
+      }
+      if (!c.move(c.me, c.ground(plus(f.location, 1, 0, 0), 2) ?? f.location)) {
+        return c.fail('O caminho não se abriu.');
+      }
+      c.heal(f, 6);
+      for (const e of c.foes(6, f.location)) c.push(e, f.location, 1.6);
+      return undefined;
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #54 Color: decomposição óptica do ataque em paz.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGC',
-    letters: ['G', 'G', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Banquete da Paz Sensível',
-    titleLatin: 'Convivium Pacis Sensibilis',
-    propositionPt:
-      'Quando o apetite encontra seu fim verdadeiro, a fartura pacifica o campo e restaura o alento.',
-    propositionLatin:
-      'Cum appetitus finem suum verum invenit, copia agrum placat et halitum restituit.',
-    effectSummaryPt:
-      'Promove banquete de saciedade, pacifica bestas ao redor e agrupa o rebanho dócil.',
-    offhandHintPt: 'Maçã Dourada: estende a saciedade aos companheiros próximos.',
-    arborId: 'maternalis',
-    arborPart: 'truncus',
-    formaId: 65,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    secondaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 1,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: -30,
-      height: 2.9,
+  ],
+  [
+    'GGD',
+    'Atrás do Sol',
+    'Post Solem',
+    'Por 3 min, andar na direção do sol (de manhã para leste, à tarde para oeste) dá Velocidade e Pressa. De noite vale a lua, que faz o mesmo caminho.',
+    'Toda coisa quer chegar aonde a luz está.',
+    'Andar de costas para a luz dá Resistência e Salto.',
+    8,
+    60,
+    (c) => {
+      let last = c.at.x;
+      c.every(1, 180, () => {
+        const east = c.time % 12000 < 6000;
+        const step = c.at.x - last;
+        last = c.at.x;
+        if (Math.abs(step) < 1.5) return;
+        if ((step > 0 === east) === c.inv) return;
+        c.fx(c.me, c.inv ? 'resistance' : 'speed', 2, 2);
+        c.fx(c.me, c.inv ? 'jump_boost' : 'haste', 2, 2);
+      });
     },
-    sound: {
-      primarySoundId: 'random.eat',
-      secondarySoundId: 'mob.cow.say',
-      pitchOffset: 0.12,
+  ],
+  [
+    'GGE',
+    'Espólio',
+    'Spolia',
+    'Por 60 s, o que cada inimigo derrotado por você deixa cair vem em dobro.',
+    'O fim da luta é o que se traz dela.',
+    'Renúncia ao espólio: o que eles deixam cair se desfaz, e cada pilha vira 3 de vida e 4 de experiência.',
+    17,
+    70,
+    (c) =>
+      c.when('kill', 60, (ev) => {
+        c.after(0.5, () => {
+          for (const d of c.drops(2.5, ev.at).slice(0, 8)) {
+            if (!d.item) continue;
+            if (!c.inv) c.item(d.item.typeId, d.location, d.item.amount);
+            else if (c.collect(d)) {
+              c.heal(c.me, 3);
+              c.xp(4);
+            }
+          }
+        });
+      }),
+  ],
+  [
+    'GGF',
+    'Ninguém Ficou para Trás',
+    'Nemo Relictus',
+    'Você promete: por 60 s, nenhum aliado a até 20 blocos vai morrer. Cumprida a promessa, todos se curam por inteiro e você ganha 5 de experiência por cada um.',
+    'O final feliz é uma imagem que a vontade se obriga a realizar.',
+    'Se algum cair, a promessa vira ira: Força 3 e Velocidade por 30 s.',
+    11,
+    90,
+    (c) => {
+      const band = c.folk(20).slice(1);
+      if (band.length === 0) return c.fail('Não há a quem prometer.');
+      let broken = false;
+      c.when('die', 60, (ev) => {
+        if (!band.some((f) => f.id === ev.e?.id)) return;
+        broken = true;
+        if (!c.inv) return c.say('A promessa se quebrou.');
+        c.fx(c.me, 'strength', 30, 3);
+        c.fx(c.me, 'speed', 30, 2);
+      });
+      c.after(59, () => {
+        if (broken || c.inv) return;
+        for (const f of band) c.heal(f, 100);
+        c.xp(Math.min(40, band.length * 5));
+        c.say('Todos em casa.');
+      });
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #65 Perfectio: repouso do apetite sensitivo.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGD',
-    letters: ['G', 'G', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maré da Noite Tranquila',
-    titleLatin: 'Aestus Noctis Tranquillae',
-    propositionPt:
-      'A fleuma aquática rege o repouso noturno, trazendo frescor e visão serena ao navegante.',
-    propositionLatin:
-      'Phlegma aquatica quietem nocturnam regit, refrigerium et visum serenum nautae ferens.',
-    effectSummaryPt:
-      'Inclina o ciclo para a noite aquática, concede proteção térmico-hídrica e visão clara.',
-    offhandHintPt: 'Lápis-Lazúli: prolonga o frescor aquático da vigília.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 83,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'time_night_aqua' },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 9,
-      spinDeg: -60,
-      height: 3.6,
+  ],
+  [
+    'GGG',
+    'Abismo da Vontade',
+    'Abyssus Voluntatis',
+    'Um abismo se abre no ponto mirado por 6 s e quer tudo: puxa inimigos e itens a até 10 blocos, cada vez mais forte, e ao se fechar fere 18 quem estiver a até 2,5 blocos do centro.',
+    'Três vezes vontade: desejo que não tem fundo e que acaba por engolir o que ama.',
+    'O abismo devolve: por 6 s nada consegue ficar a menos de 7 blocos do ponto, e o que chegar é atirado longe.',
+    30,
+    34,
+    (c) => {
+      const pit = up(c.top, 0.5);
+      c.every(0.5, 12, (beat) => {
+        c.circle('soul', pit, c.inv ? 1 + beat / 2 : Math.max(0.5, 5 - beat * 0.4));
+        for (const e of [...c.foes(c.inv ? 7 : 10, pit), ...c.drops(10, pit)].slice(0, 20)) {
+          if (c.inv) c.push(e, pit, 1.1, 0.25);
+          else c.pull(e, pit, 0.25 + beat * 0.06, 0.08);
+        }
+      });
+      if (!c.inv)
+        c.after(6, () => {
+          c.sound('random.explode', 0.6);
+          for (const e of c.foes(2.5, pit)) c.hurt(e, 18);
+        });
     },
-    sound: {
-      primarySoundId: 'block.conduit.ambient',
-      secondarySoundId: 'ambient.underwater.enter',
-      pitchOffset: -0.06,
+  ],
+  [
+    'GGH',
+    'Dafne',
+    'Daphne in Laurum',
+    'O inimigo mirado vira loureiro por 10 s: fecha-se em folhas e não anda, não bate nem é ferido. Quando a casca cai, ele sai com um terço a menos da vida que tinha.',
+    'Dafne pediu para não ser alcançada, e a vontade dela acabou em árvore.',
+    'Você é que se fecha em folhas por 10 s: invisível, imóvel e curando 1 por segundo.',
+    16,
+    20,
+    (c) => {
+      const e = c.inv ? c.me : c.foe();
+      if (!e) return c.fail('Mire quem há de virar árvore.');
+      const root = cell(e.location);
+      const before = e.health?.current ?? 20;
+      for (const s of SIDES)
+        for (const h of [0, 1]) c.temp(plus(root, s.x, h, s.z), 'oak_leaves', 10);
+      c.temp(up(root, 2), 'oak_leaves', 10);
+      c.fx(e, 'slowness', 10, 10);
+      c.fx(e, 'weakness', 10, 10);
+      if (c.inv) {
+        c.fx(c.me, 'invisibility', 10);
+        return c.every(1, 10, () => c.heal(c.me, 1));
+      }
+      c.when('strike', 10, (ev) => ev.e?.id === e.id && ev.stop());
+      return c.after(10, () => c.hurt(c.now(e), Math.min(30, before / 3)));
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 54,
-    baseRange: 11,
-    baseRadius: 7.0,
-    basePower: 8,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Lavinheta Hortulus Medicus fól. 351: Água/Fleuma (21h–3h).',
-  },
-  {
-    figure: 'IV',
-    code: 'GGE',
-    letters: ['G', 'G', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Imã Universal de Despojos',
-    titleLatin: 'Magnes Universalis Spoliorum',
-    propositionPt:
-      'O fim útil da busca atrai metais, gemas e relíquias dispersas com rigor geométrico.',
-    propositionLatin:
-      'Finis utilis inquisitionis metalla, gemmas et reliquias dispersas rigore geometrico attrahit.',
-    effectSummaryPt:
-      'Atrai todos os despojos e minérios soltos, compacta pilhas e envia ao inventário.',
-    offhandHintPt: 'Bloco de Ferro: estende o raio magnético total.',
-    arborId: 'elementalis',
-    arborPart: 'fructus',
-    formaId: 29,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 7,
-      spinDeg: 92,
-      height: 2.9,
+  ],
+  [
+    'GGI',
+    'Gravidade Dobrada',
+    'Gravitas Duplex',
+    'Por 12 s, a terra quer mais: nenhum inimigo a até 10 blocos consegue pular nem voar. Os que estão no ar são postos no chão com 4 de dano, e todos se arrastam.',
+    'O fim de todo corpo pesado é o centro.',
+    'Gravidade pela metade para os seus: por 20 s, você e os aliados a até 10 blocos pulam alto e caem devagar.',
+    16,
+    22,
+    (c) => {
+      if (c.inv) {
+        for (const f of c.folk(10)) {
+          c.fx(f, 'jump_boost', 20, 3);
+          c.fx(f, 'slow_falling', 20);
+        }
+        return;
+      }
+      c.every(1, 12, () => {
+        for (const e of c.foes(10)) {
+          c.fx(e, 'slowness', 2, 3);
+          if (e.onGround !== false) continue;
+          c.fling(e, STILL, 0, -1.4);
+          c.hurt(e, 4);
+        }
+      });
     },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.charge',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.12,
+  ],
+  [
+    'GGK',
+    'Completar a Obra',
+    'Opus Complere',
+    'Fecha os buracos da parede, do piso ou do teto mirado, a até 4 blocos: todo vão que tenha o mesmo bloco dos dois lados é preenchido com ele, da sua mochila.',
+    'A obra quer estar inteira, e o vão é um desejo dela.',
+    'Apara as pontas: tira os blocos iguais ao mirado que sobram sozinhos, presos por um lado só.',
+    12,
+    6,
+    (c) => {
+      const kind = c.type(c.spot);
+      if (!kind || c.free(c.spot) || /chest|furnace|door|bed|water|lava/.test(kind))
+        return c.fail('Mire a obra.');
+      const same = (p: Vec): boolean => c.type(p) === kind;
+      let n = 0;
+      if (c.inv) {
+        const all = [...SIDES, up(STILL), up(STILL, -1)];
+        for (const p of c.find([kind], 4, c.spot, 80)) {
+          const held = all.filter((s) => !c.free(plus(p, s.x, s.y, s.z))).length;
+          if (held <= 1 && c.wipe(p)) {
+            c.give(kind);
+            n += 1;
+          }
+        }
+        return n > 0 ? c.say(`${n} ponta(s) aparada(s).`) : c.fail('Nada sobra.');
+      }
+      const spots = [-4, -3, -2, -1, 0, 1, 2, 3, 4].flatMap((h) => square(up(c.spot, h), 4));
+      for (const p of spots) {
+        if (n >= 32 || !c.free(p)) continue;
+        const between =
+          (same(plus(p, 1, 0, 0)) && same(plus(p, -1, 0, 0))) ||
+          (same(plus(p, 0, 0, 1)) && same(plus(p, 0, 0, -1))) ||
+          (same(up(p)) && same(up(p, -1)));
+        if (between && c.take(kind) && c.turn(p, bare(kind))) n += 1;
+      }
+      return n > 0
+        ? c.say(`${n} vão(s) fechado(s).`)
+        : c.fail('A obra já está inteira, ou falta material.');
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 12,
-    baseRadius: 9.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Plano magnético elementaris em síntese prática de coleta.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGF',
-    letters: ['G', 'G', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Canto da Chuva Benfazeja',
-    titleLatin: 'Cantus Pluviae Beneficae',
-    propositionPt:
-      'A sabedoria volitiva chama a chuva suave para regar lavouras e apagar brasas nocivas.',
-    propositionLatin:
-      'Sapientia volitiva pluviam lenem vocat ad sata irriganda et prunas nocivas exstinguendas.',
-    effectSummaryPt:
-      'Evoca chuva branda, irriga canteiros próximos e faz brotar flores e arbustos de bagas.',
-    offhandHintPt: 'Balde de Água: amplia a fertilização hídrica do solo.',
-    arborId: 'vegetalis',
-    arborPart: 'rami',
-    formaId: 60,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    polarityOp: { kind: 'botany', variant: 'berry_bloom' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 5,
-      spinDeg: -46,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.rain',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 50,
-    baseRange: 12,
-    baseRadius: 8.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #60 Necessitas: provisão de chuva para a lavoura.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGG',
-    letters: ['G', 'G', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Abismo da Vontade',
-    titleLatin: 'Abyssus Voluntatis',
-    propositionPt: 'Triplicatio de G: apetite irresistível atraindo entes e despojos ao seu fim.',
-    propositionLatin:
-      'Voluntas triplicata attractionem, pacem et fluiditatem in uno actu maris placidi unit.',
-    effectSummaryPt:
-      'Vórtice gravitacional que puxa inimigos ao centro e recolhe todos os itens próximos.',
-    offhandHintPt: 'Coração do Mar: eleva ao máximo o domínio das marés.',
-    arborId: 'sensualis',
-    arborPart: 'truncus',
-    formaId: 3,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'centripetal_vortex' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    polarityOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 2,
-      glyphCol: 9,
-      arms: 9,
-      spinDeg: 132,
-      height: 4.4,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'mob.endermen.portal',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 22,
-    baseCooldownTicks: 58,
-    baseRange: 13,
-    baseRadius: 8.0,
-    basePower: 13,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Triplicatio GGG: Kircher AMS I p. 376 (Amor, Desiderium, Delectatio).',
-  },
-  {
-    figure: 'IV',
-    code: 'GGH',
-    letters: ['G', 'G', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Santuário da Esperança Serena',
-    titleLatin: 'Sanctuarium Spei Serenae',
-    propositionPt:
-      'O fim último do afeto virtuoso abriga os fatigados em paz inviolável e vigor renovado.',
-    propositionLatin:
-      'Finis ultimus affectus virtuosi fessos in pace inviolabili et vigore renovato fovet.',
-    effectSummaryPt:
-      'Ergue aura de santuário, restaura vida em onda suave e purifica malefícios persistentes.',
-    offhandHintPt: 'Lótus/Flor: expande a duração do abrigo pastoral.',
-    arborId: 'apostolicalis',
-    arborPart: 'flores',
-    formaId: 99,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    polarityOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 8,
-      spinDeg: -28,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'beacon.ambient',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 10,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Virtude Esperança (G) e Forma #99 Oratio no santuário apostólico.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGI',
-    letters: ['G', 'G', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Norte Perfeito da Bússola Viva',
-    titleLatin: 'Septentrio Perfectus Acus Vivae',
-    propositionPt:
-      'A vontade rendida à verdade repousa no rumo exato, dissipando nuvens e enganos.',
-    propositionLatin:
-      'Voluntas veritati subdita in cursu exacto quiescit, nubes et errores dissipans.',
-    effectSummaryPt:
-      'Crava marco magnético preciso, limpa o céu de tempestades e acende onda de lamparinas.',
-    offhandHintPt: 'Bússola: fixa a orientação exata com alcance estendido.',
-    arborId: 'quaestionalis',
-    arborPart: 'fructus',
-    formaId: 96,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    secondaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    polarityOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 6,
-      spinDeg: 26,
-      height: 3.8,
-    },
-    sound: {
-      primarySoundId: 'item.lodestone_compass.link_compass_to_lodestone',
-      secondarySoundId: 'block.lantern.place',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 14,
-    baseRadius: 8.5,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Kircher AMS II §§140–141 (GI): repouso da vontade em finis verus.',
-  },
-  {
-    figure: 'IV',
-    code: 'GGK',
-    letters: ['G', 'G', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Coroa de Harmonia Pastoral',
-    titleLatin: 'Corona Harmoniae Pastoralis',
-    propositionPt:
-      'A glória humilde do pastor reúne canto, paz e sustento para todos os seres sob sua guarda.',
-    propositionLatin:
-      'Gloria humilis pastoris cantum, pacem et alimentum omnibus sub tutela sua unit.',
-    effectSummaryPt: 'Entoa escala diatônica, abençoa aldeões vizinhos e convoca abelhas serenas.',
-    offhandHintPt: 'Favo de Mel: amplia o raio da bênção harmônica.',
-    arborId: 'moralis',
-    arborPart: 'fructus',
-    formaId: 71,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    secondaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    polarityOp: { kind: 'life_social', variant: 'summon_bee' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 9,
-      spinDeg: -36,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'note.chime',
-      secondarySoundId: 'mob.villager.celebrate',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 48,
-    baseRange: 11,
-    baseRadius: 7.5,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #71 Honor e concórdia pastoral entre Humanalis e Sensualis.',
-  },
+  ],
 
-  // ── Linha GH (Voluntas · Maioritas) — Grandes marés, vórtices e rebanho ─────
-  {
-    figure: 'IV',
-    code: 'GHB',
-    letters: ['G', 'H', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Convocação do Grande Rebanho',
-    titleLatin: 'Convocatio Magni Gregis',
-    propositionPt:
-      'A maioridade do cuidado pastoral congrega dispersos ao aprisco e cura males pequenos.',
-    propositionLatin:
-      'Maioritas curae pastoralis dispersos ad ovile congregat et mala minora sanat.',
-    effectSummaryPt:
-      'Reúne rebanhos distantes com força ampliada, realiza tosquia suave e serena feras vizinhas.',
-    offhandHintPt: 'Trigo: dobra o alcance da convocação animal.',
-    arborId: 'sensualis',
-    arborPart: 'rami',
-    formaId: 4,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    secondaryOp: { kind: 'life_social', variant: 'pastoral_care_shear' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 2,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: 46,
-      height: 2.8,
+  // ── GH·: will by the Greater ──────────────────────────────────────────────
+  [
+    'GHB',
+    'Fogo que se Comunica',
+    'Ignis Communicans',
+    'O bem que você tiver de mais forte passa de um em um: a cada 2 s salta ao aliado mais próximo que ainda não o tem, até oito, com 30 s para cada.',
+    'O zelo cresce quando se reparte: uma vela acende outra e não perde nada.',
+    'O desânimo é que se comunica: começa no inimigo mirado e passa de um a outro, fraqueza por 10 s.',
+    15,
+    30,
+    (c) => {
+      const lit = new Set<string>();
+      let last: Being | null = c.inv ? c.foe() : c.me;
+      const gift = c
+        .effects(c.me)
+        .filter((x) => !HARMFUL.test(x.id))
+        .sort((a, b) => b.level - a.level)[0];
+      if (!last || (!c.inv && !gift))
+        return c.fail(c.inv ? 'Mire o primeiro.' : 'Você não tem bem a comunicar.');
+      if (!c.inv) lit.add(c.me.id);
+      c.every(2, 8, () => {
+        const from = c.now(last)?.location ?? c.at;
+        const pool = c.inv ? c.foes(12, from) : c.folk(12, from);
+        const next = pool.find((e) => !lit.has(e.id));
+        if (!next) return false;
+        lit.add(next.id);
+        c.beam(c.inv ? 'smoke' : 'flame', from, next.location);
+        if (c.inv) c.fx(next, 'weakness', 10, 3);
+        else if (gift) c.fx(next, gift.id, 30, gift.level);
+        last = next;
+        return true;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'mob.sheep.say',
-      secondarySoundId: 'mob.sheep.shear',
-      pitchOffset: 0.08,
+  ],
+  [
+    'GHC',
+    'Precipício',
+    'Praecipitium',
+    'Procura o abismo mais próximo de cada inimigo, a até 6 blocos dele (queda de 4 ou mais, ou lava), e o empurra para lá.',
+    'Quem quis subir demais encontra em volta de si a altura.',
+    'Afasta da beira: nenhum aliado ou animal a até 12 blocos fica a menos de 3 blocos de uma queda ou de lava.',
+    13,
+    12,
+    (c) => {
+      const edge = (at: Vec, reach: number): Vec | undefined =>
+        [2, 4, 6]
+          .filter((r) => r <= reach)
+          .flatMap((r) => ring(at, r, 8))
+          .find((p) => {
+            const drop = [0, -1, -2, -3, -4].every((h) => c.free(up(p, h)));
+            return drop || c.is(up(p, -1), 'lava');
+          });
+      let n = 0;
+      for (const e of c.inv ? [...c.folk(12).slice(1), ...c.beasts(12)] : c.foes(14)) {
+        const p = edge(e.location, c.inv ? 2 : 6);
+        if (!p) continue;
+        n += 1;
+        if (c.inv) c.push(e, p, 1.2, 0.2);
+        else c.pull(e, p, 0.7 + dist(e.location, p) / 6, 0.3);
+      }
+      return n > 0 ? undefined : c.fail('Não há beira por perto.');
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 13,
-    baseRadius: 9.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #4 Pluralitas ordenada sob o cuidado da vontade maior.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHC',
-    letters: ['G', 'H', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vórtice Amplo de Imantação',
-    titleLatin: 'Vortex Magnus Magnetizationis',
-    propositionPt:
-      'A virtude maior do ímã mundano reúne simultaneamente os corpos soltos e os dispersos do ar.',
-    propositionLatin:
-      'Virtus maior magnetis mundani corpora soluta et dispersa aeris simul congregat.',
-    effectSummaryPt:
-      'Atrai itens e orbes em grande raio, compacta pilhas semelhantes e envia ao inventário.',
-    offhandHintPt: 'Magnetita: reduz o tempo de recarga da atração ampla.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 16,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 8,
-      spinDeg: -96,
-      height: 3.3,
+  ],
+  [
+    'GHD',
+    'Olhos no Alto',
+    'Oculi in Altum',
+    'Olhe para o céu, até 6 s: cada segundo aumenta a força. Ao baixar os olhos, puxa os inimigos a até 4 blocos por segundo olhado e os fere 3 por segundo.',
+    'O desejo cresce enquanto olha para cima.',
+    'Ao baixar os olhos, é você que sobe: 2 blocos por segundo olhado, e plana.',
+    14,
+    14,
+    (c) => {
+      let gaze = 0;
+      c.every(1, 14, () => {
+        if (c.look.y > 0.6 && gaze < 6) {
+          gaze += 1;
+          c.say('✦'.repeat(gaze));
+          return true;
+        }
+        if (gaze === 0) return true;
+        if (c.look.y > 0.6) return true;
+        if (c.inv) {
+          c.fling(c.me, STILL, 0, 0.35 + gaze * 0.2);
+          c.fx(c.me, 'slow_falling', 4 + gaze);
+        } else {
+          for (const e of c.foes(gaze * 4)) {
+            c.pull(e, c.at, 1 + gaze * 0.15);
+            c.hurt(e, gaze * 3);
+          }
+        }
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.charge',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.06,
+  ],
+  [
+    'GHE',
+    'Emulação',
+    'Aemulatio',
+    'Por 60 s, você e os aliados disputam quem fere mais vezes, a até 24 blocos. Se você vencer, Força por 60 s e 15 de experiência; se perder, eles curam 10.',
+    'Um homem corre mais quando outro corre ao lado.',
+    'Disputam quem apanha menos: se você sair com menos feridas do que eles, Resistência 2 por 60 s.',
+    12,
+    100,
+    (c) => {
+      if (c.folk(24).length < 2) return c.fail('Falta com quem competir.');
+      let mine = 0;
+      let theirs = 0;
+      const ours = (e: Being | null): boolean =>
+        e !== null && !e.isHostile && (e.isTamed === true || e.isPlayer || /golem/.test(e.typeId));
+      c.when(c.inv ? 'hurt' : 'strike', 60, () => {
+        mine += 1;
+      });
+      c.when('wound', 60, (ev) => {
+        if (c.inv ? ours(ev.e) : ours(ev.by)) theirs += 1;
+      });
+      c.after(59, () => {
+        c.say(`${mine} a ${theirs}.`);
+        if (c.inv) {
+          if (mine < theirs) c.fx(c.me, 'resistance', 60, 2);
+        } else if (mine > theirs) {
+          c.fx(c.me, 'strength', 60);
+          c.xp(15);
+        } else for (const f of c.folk(24).slice(1)) c.heal(f, 10);
+      });
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 14,
-    baseRadius: 10.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #16 Quantitas e plano magnético mundana (Kircher AMS I p. 209).',
-  },
-  {
-    figure: 'IV',
-    code: 'GHD',
-    letters: ['G', 'H', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maremoto Repulsivo de Fronteira',
-    titleLatin: 'Aestus Repulsivus Limitis',
-    propositionPt:
-      'O vigor maior da água em choque contra o fogo impele hordas hostis para longe da praça.',
-    propositionLatin: 'Vigor maior aquae cum igne pugnans turbas hostiles a foro longe repellit.',
-    effectSummaryPt:
-      'Desfere repulsão centrífuga ampla, deflete projéteis e lança rajada de frio elemental.',
-    offhandHintPt: 'Balde de Água: amplia a distância do empurrão hidráulico.',
-    arborId: 'imperialis',
-    arborPart: 'truncus',
-    formaId: 35,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    polarityOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 9,
-      spinDeg: 108,
-      height: 3.5,
+  ],
+  [
+    'GHF',
+    'Cada Qual com Seu Igual',
+    'Pares cum Paribus',
+    'Por 5 s, cada inimigo a até 16 blocos vai para junto do mais próximo da sua espécie; os que se encontram se atrapalham e ficam lentos.',
+    'A imagem de si mesmo é a que mais atrai.',
+    'Cada um foge do seu igual, e a espécie se espalha.',
+    13,
+    16,
+    (c) => {
+      if (c.foes(16).length < 2) return c.fail('Não há iguais.');
+      c.every(0.5, 10, () => {
+        const all = c.foes(16);
+        for (const e of all) {
+          const twin = all
+            .filter((f) => f.id !== e.id && f.typeId === e.typeId)
+            .sort((a, b) => dist(a.location, e.location) - dist(b.location, e.location))[0];
+          if (!twin) continue;
+          const d = dist(twin.location, e.location);
+          if (c.inv) c.push(e, twin.location, 0.5, 0.1);
+          else if (d > 1.8) c.pull(e, twin.location, 0.5, 0.1);
+          else c.fx(e, 'slowness', 4, 4);
+        }
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'item.trident.riptide_1',
-      secondarySoundId: 'item.shield.block',
-      pitchOffset: -0.1,
+  ],
+  [
+    'GHG',
+    'Apetite',
+    'Appetitus',
+    'Por 3 min, cada refeição aumenta a vontade da seguinte e a força do braço: 2 de dano a mais por refeição, até 8, enquanto a fome não cair abaixo da metade.',
+    'Comendo é que o apetite cresce.',
+    'Cada refeição sua dá de comer aos animais domados a até 12 blocos: curam 6 e ganham Força por 20 s.',
+    11,
+    100,
+    (c) => {
+      let meals = 0;
+      c.when('eat', 180, () => {
+        if (!c.inv) {
+          meals = Math.min(4, meals + 1);
+          return c.say(`${meals}ª refeição.`);
+        }
+        for (const f of c.folk(12).filter((x) => x.isTamed)) {
+          c.heal(f, 6);
+          c.fx(f, 'strength', 20);
+        }
+      });
+      if (!c.inv)
+        c.when('strike', 180, (ev) => {
+          if (c.food < 10) meals = 0;
+          ev.n += meals * 2;
+        });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 46,
-    baseRange: 11,
-    baseRadius: 8.0,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Virtude maior de defesa cívica na fronteira da Arbor Imperialis.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHE',
-    letters: ['G', 'H', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Esvaziamento do Alagamento',
-    titleLatin: 'Exsiccatio Diluvii',
-    propositionPt:
-      'A virtude maior ordenadora retira o excesso líquido de galerias e firma o chão para obra.',
-    propositionLatin:
-      'Virtus maior ordinatrix excessum liquidum ex cuniculis tollit et solum operi firmat.',
-    effectSummaryPt:
-      'Drena água em raio amplo, endurece concreto próximo e pavimenta trecho de passagem seca.',
-    offhandHintPt: 'Esponja: dobra o volume drenado na conjuração.',
-    arborId: 'humanalis',
-    arborPart: 'rami',
-    formaId: 34,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'drain_water' },
-    secondaryOp: { kind: 'alchemy', variant: 'concrete_harden' },
-    polarityOp: { kind: 'terrain', variant: 'pave_road' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 3,
-      glyphCol: 9,
-      arms: 5,
-      spinDeg: -64,
-      height: 2.8,
+  ],
+  [
+    'GHH',
+    'Mato sem Freio',
+    'Herba Effrenata',
+    'O mato brota no ponto mirado e avança 1 bloco por segundo, até 7, por 25 s, por onde houver terra: os inimigos que o pisam se enredam e sofrem 1 por segundo.',
+    'A erva, deixada à vontade dela, toma tudo.',
+    'O mato recua diante de você: por 25 s abre-se um caminho nas plantas a 2 blocos, e andar nele dá Velocidade.',
+    14,
+    28,
+    (c) => {
+      if (c.inv) {
+        return c.every(0.5, 50, () => {
+          let n = 0;
+          for (const g of ['plant', 'leaf'] as const) {
+            for (const p of c.find(g, 2, up(c.at), 6))
+              if (c.is(p, 'plant') ? c.wipe(p) : c.dig(p)) n += 1;
+          }
+          if (n > 0) c.fx(c.me, 'speed', 3, 2);
+        });
+      }
+      const seed = c.top;
+      const grown: Vec[] = [];
+      c.every(1, 25, (beat) => {
+        const r = Math.min(7, beat + 1);
+        for (const p of ring(seed, r, 8 + r)) {
+          if (grown.length >= 60 || beat >= 7) break;
+          const g = c.ground(p, 2);
+          if (g && c.is(up(g, -1), 'soil') && c.temp(g, 'short_grass', 25 - beat)) grown.push(g);
+        }
+        for (const e of c.foes(r, seed)) {
+          if (!grown.some((g) => dist(g, e.location) < 1.6)) continue;
+          c.fx(e, 'slowness', 2, 4);
+          c.hurt(e, 1);
+        }
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.sponge.absorb',
-      secondarySoundId: 'step.stone',
-      pitchOffset: 0.04,
+  ],
+  [
+    'GHI',
+    'Geodo',
+    'Geodes',
+    'Na pedra mirada brotam cristais de ametista em cada face livre. Se já houver cristais ali, crescem um tamanho; o maior, quebrado, dá quatro lascas.',
+    'O cristal é a vontade da pedra, crescendo devagar para fora.',
+    'Colhe todos os cristais crescidos a até 8 blocos: quatro lascas de cada.',
+    14,
+    40,
+    (c) => {
+      const sizes = [
+        'small_amethyst_bud',
+        'medium_amethyst_bud',
+        'large_amethyst_bud',
+        'amethyst_cluster',
+      ];
+      if (c.inv) {
+        const ripe = c.find(['minecraft:amethyst_cluster'], 8, c.at, 24);
+        if (ripe.length === 0) return c.fail('Nenhum cristal maduro.');
+        for (const p of ripe) if (c.wipe(p)) c.item('amethyst_shard', p, 4);
+        return;
+      }
+      if (!c.is(c.spot, 'stone') && !c.type(c.spot).includes('amethyst'))
+        return c.fail('Mire a pedra.');
+      const buds = c.find(
+        sizes.map((s) => `minecraft:${s}`),
+        2,
+        c.spot,
+        12,
+      );
+      let n = 0;
+      for (const p of buds) {
+        const next = sizes[sizes.indexOf(bare(c.type(p))) + 1];
+        if (next && c.turn(p, next)) n += 1;
+      }
+      const top = up(cell(c.spot));
+      if (n === 0 && c.free(top) && c.turn(top, 'small_amethyst_bud')) n = 1;
+      return n > 0 ? undefined : c.fail('Os cristais já cresceram tudo.');
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Ars Fabrilis & Architectura (Lavinheta fóls. 340–344).',
-  },
-  {
-    figure: 'IV',
-    code: 'GHF',
-    letters: ['G', 'H', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Clamor de Vitória das Abelhas',
-    titleLatin: 'Clamor Victoriae Apium',
-    propositionPt:
-      'A inteligência pastoral converte a fúria defensiva em proteção doce e néctar abundante.',
-    propositionLatin:
-      'Intellegentia pastoralis iram defensivam in tutelam dulcem et nectar copiosum vertit.',
-    effectSummaryPt:
-      'Serena abelhas e lobos hostis, faz brotar flores silvestres e cultiva arbustos frutíferos.',
-    offhandHintPt: 'Flor: expande a floração benéfica em torno do conjurador.',
-    arborId: 'vegetalis',
-    arborPart: 'radices',
-    formaId: 38,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom' },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 3,
-      glyphCol: 10,
-      arms: 6,
-      spinDeg: -42,
-      height: 2.7,
+  ],
+  [
+    'GHK',
+    'Ferramenta Insaciável',
+    'Instrumentum Insatiabile',
+    'Por 45 s, quanto mais você quebra do mesmo bloco, mais a ferramenta quer: a cada quatro seguidos, leva um vizinho igual a mais por golpe, até cinco. Mudar de bloco recomeça.',
+    'O instrumento que prova da obra pede mais dela.',
+    'Começa faminta: o primeiro golpe leva cinco vizinhos, o seguinte quatro, até se fartar.',
+    15,
+    40,
+    (c) => {
+      let kind = '';
+      let run = 0;
+      c.when('mine', 45, (ev) => {
+        if (/chest|furnace|spawner|bed$/.test(ev.type)) return;
+        run = ev.type === kind || c.inv ? run + 1 : 1;
+        kind = ev.type;
+        const extra = c.inv ? Math.max(0, 6 - run) : Math.min(5, Math.floor(run / 4));
+        if (extra === 0) return;
+        for (const p of c.find([kind], 2, ev.at, extra)) if (c.dig(p)) c.wear(1);
+      });
     },
-    sound: {
-      primarySoundId: 'mob.bee.loop',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 11,
-    baseRadius: 7.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #38 Novitas: harmonia sensitivo-vegetativa após a calma.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHG',
-    letters: ['G', 'H', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Exaltação do Espírito Alado',
-    titleLatin: 'Exaltatio Spiritus Alati',
-    propositionPt:
-      'Na grandeza da vontade amada, a alma sensível ergue o companheiro etéreo em plena vigília.',
-    propositionLatin:
-      'In voluntatis amatae magnitudine anima sensibilis comitem aethereum in vigilia erigit.',
-    effectSummaryPt:
-      'Invoca um Allay aliado, atrai itens soltos para seu raio e estende buffs ativos.',
-    offhandHintPt: 'Ametista: fortalece a duração do auxílio angélico.',
-    arborId: 'angelicalis',
-    arborPart: 'flores',
-    formaId: 58,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'summon_allay' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 3,
-      glyphCol: 11,
-      arms: 7,
-      spinDeg: 84,
-      height: 3.9,
-    },
-    sound: {
-      primarySoundId: 'mob.allay.ambient_with_item',
-      secondarySoundId: 'note.chime',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 54,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 9,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Arbor Angelicalis: auxílio espiritual em serviço da vontade reta.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHH',
-    letters: ['G', 'H', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Crescendo da Água Viva',
-    titleLatin: 'Crescendo Aquae Vivae',
-    propositionPt:
-      'A virtude duplicada nas águas alarga o sopro e dá ao corpo vigor contínuo de navegação.',
-    propositionLatin:
-      'Virtus in aquis duplicata halitum dilatat et corpori vigorem navigationis continuum dat.',
-    effectSummaryPt:
-      'Dispara impulso aquático potente, prolonga encantamentos ativos e cura em onda vital.',
-    offhandHintPt: 'Prismarinho: aumenta a velocidade da propulsão líquida.',
-    arborId: 'aeviternalis',
-    arborPart: 'truncus',
-    formaId: 33,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    secondaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 3,
-      glyphCol: 12,
-      arms: 8,
-      spinDeg: 98,
-      height: 4.1,
-    },
-    sound: {
-      primarySoundId: 'item.trident.riptide_3',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 46,
-    baseRange: 13,
-    baseRadius: 7.0,
-    basePower: 10,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Duplicatio G·H·H: expansão vital sobre o elemento aquático.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHI',
-    letters: ['G', 'H', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Oratório das Águas Claras',
-    titleLatin: 'Oratorium Aquarum Clararum',
-    propositionPt:
-      'A verdade maior da esperança purifica a água, dissolve maldições e guia a multidão.',
-    propositionLatin:
-      'Veritas maior spei aquam purificat, maledictiones dissolvit et multitudinem ducit.',
-    effectSummaryPt:
-      'Ergue santuário luminoso, concede visão subaquática cristalina e dissipa tempestades.',
-    offhandHintPt: 'Lótus/Flor: amplia o conforto térmico da congregação.',
-    arborId: 'apostolicalis',
-    arborPart: 'truncus',
-    formaId: 80,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    secondaryOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    polarityOp: { kind: 'space_time', variant: 'weather_clear' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 3,
-      glyphCol: 13,
-      arms: 6,
-      spinDeg: 34,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'block.conduit.ambient',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 48,
-    baseRange: 12,
-    baseRadius: 8.5,
-    basePower: 9,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Forma #80 Theologia: clareza espiritual figurada nas águas límpidas.',
-  },
-  {
-    figure: 'IV',
-    code: 'GHK',
-    letters: ['G', 'H', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sino Maior da Aliança Cívica',
-    titleLatin: 'Campana Maior Foederis Civici',
-    propositionPt:
-      'A maioridade unida à piedade desperta toda a comunidade para mútua defesa e alegria.',
-    propositionLatin:
-      'Maioritas pietati iuncta totam communitatem ad mutuam defensionem et gaudium excitat.',
-    effectSummaryPt:
-      'Toca grande sino de vigília, abençoa aldeões com vigor e oferece banquete de saciedade.',
-    offhandHintPt: 'Esmeralda: estende o favor comunitário na praça.',
-    arborId: 'imperialis',
-    arborPart: 'fructus',
-    formaId: 93,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    secondaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 3,
-      glyphCol: 14,
-      arms: 9,
-      spinDeg: -56,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'mob.villager.yes',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 13,
-    baseRadius: 9.0,
-    basePower: 10,
-    baseDurationTicks: 250,
-    doctrineNotePt: 'Forma #93 Regimen Principis no cuidado protetor da cidade.',
-  },
+  ],
 
-  // ── Linha GI (Voluntas · Aequalitas) — Equilíbrio hidrostático e simetria ───
-  {
-    figure: 'IV',
-    code: 'GIB',
-    letters: ['G', 'I', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Nível Hidrostático Exato',
-    titleLatin: 'Libella Hydrostatica Exacta',
-    propositionPt:
-      'A igualdade entre água e terra nivela o terreno com precisão de prumo e aplaca o perigo.',
-    propositionLatin:
-      'Aequalitas inter aquam et terram solum ad perpendiculum aequat et periculum placat.',
-    effectSummaryPt:
-      'Nivela irregularidades do solo, irriga sulcos secos e firma borda pavimentada igual.',
-    offhandHintPt: 'Pá: amplia a largura do nivelamento hidrostático.',
-    arborId: 'humanalis',
-    arborPart: 'flores',
-    formaId: 82,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'flatten_ground' },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    polarityOp: { kind: 'terrain', variant: 'pave_road' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 3,
-      glyphCol: 15,
-      arms: 6,
-      spinDeg: 22,
-      height: 2.5,
+  // ── GI·: will by Equality: reciprocity ────────────────────────────────────
+  [
+    'GIB',
+    'Amai os Vossos Inimigos',
+    'Diligite Inimicos',
+    'Cura 20 do inimigo mirado. Por 40 s ele não levanta a mão contra você, e você recebe 15 de experiência. Se você o ferir, a paz acaba.',
+    'Fazei o bem aos que vos odeiam: querer bem a quem quer mal é o único jeito de igualar por cima.',
+    'Orai pelos que vos perseguem: por 20 s, cada golpe que você sofrer cura você em 2 e quem o deu em 2.',
+    11,
+    40,
+    (c) => {
+      if (c.inv) {
+        return c.when('hurt', 20, (ev) => {
+          if (!ev.e) return;
+          c.heal(ev.e, 2);
+          c.heal(c.me, 2);
+        });
+      }
+      const e = c.foe();
+      if (!e) return c.fail('Mire um inimigo.');
+      c.heal(e, 20);
+      c.xp(15);
+      c.circle('heart', up(e.location), 0.8);
+      let peace = true;
+      c.when('strike', 40, (ev) => {
+        if (ev.e?.id !== e.id) return;
+        peace = false;
+        c.unfx(e, 'weakness');
+      });
+      c.when('hurt', 40, (ev) => peace && ev.e?.id === e.id && ev.stop());
+      return c.every(5, 8, () => {
+        if (peace) c.fx(c.now(e), 'weakness', 6, 8);
+        return peace;
+      });
     },
-    sound: {
-      primarySoundId: 'step.gravel',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.02,
+  ],
+  [
+    'GIC',
+    'Um por Todos',
+    'Unus pro Omnibus',
+    'Por 60 s, quem ferir um dos seus, a até 20 blocos, leva de volta 2 por cada aliado presente, você incluído, até 12.',
+    'Os anjos de uma mesma legião sentem juntos.',
+    'Todos por um: quando você é ferido, cada animal domado e golem a até 20 blocos corre contra quem bateu.',
+    14,
+    50,
+    (c) => {
+      if (c.inv) {
+        return c.when('hurt', 60, (ev) => {
+          for (const f of c.folk(20).slice(1)) {
+            if (!f.typeFamilies.includes('villager')) c.provoke(f, ev.e);
+          }
+        });
+      }
+      c.when('wound', 60, (ev) => {
+        const band = c.folk(20);
+        if (!ev.by?.isHostile || !band.some((f) => f.id === ev.e?.id)) return;
+        c.hurt(ev.by, Math.min(12, band.length * 2));
+        c.beam('star', ev.e?.location, ev.by.location);
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Forma #82 Geometria: nivelamento por quadratura e equilíbrio.',
-  },
-  {
-    figure: 'IV',
-    code: 'GIC',
-    letters: ['G', 'I', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Simetria do Espelho Aquático',
-    titleLatin: 'Symmetria Speculi Aquatici',
-    propositionPt:
-      'A superfície lisa das águas devolve a imagem verdadeira e refrata com igualdade todo ataque.',
-    propositionLatin:
-      'Superficies aquae plana imaginem veram reddit et omnem impetum aequaliter refringit.',
-    effectSummaryPt:
-      'Cria zona de refração simétrica, discerne espíritos ocultos e aplica marca de fraqueza.',
-    offhandHintPt: 'Painel de Vidro: prolonga a simetria do espelho.',
-    arborId: 'imaginalis',
-    arborPart: 'folia',
-    formaId: 53,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    polarityOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 0,
-      glyphCol: 1,
-      arms: 9,
-      spinDeg: 38,
-      height: 3.1,
+  ],
+  [
+    'GID',
+    'Gangorra',
+    'Oscillum',
+    'Por 20 s, você e o inimigo mirado estão nas pontas de uma gangorra: você pula, ele é esmagado no chão com 5 de dano; você agacha, ele sobe.',
+    'O céu e a terra em dois pratos iguais: um desce quando o outro sobe.',
+    'Os dois na mesma ponta: você pula, ele pula; você agacha, ele se prende por 2 s.',
+    14,
+    22,
+    (c) => {
+      const e = c.foe(20);
+      if (!e) return c.fail('Falta quem sente do outro lado.');
+      c.when('jump', 20, () => {
+        const n = c.now(e);
+        if (c.inv) return c.fling(n, STILL, 0, 0.6);
+        c.fling(n, STILL, 0, -1.2);
+        c.hurt(n, 5);
+      });
+      c.when('sneak', 20, () => {
+        const n = c.now(e);
+        if (c.inv) c.fx(n, 'slowness', 2, 9);
+        else c.fling(n, STILL, 0, 1);
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.glass.place',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.14,
+  ],
+  [
+    'GIE',
+    'Não Pisque',
+    'Ne Conniveas',
+    'Por 20 s, enquanto você mantiver o inimigo mirado bem no centro da vista, ele é estátua. Desviou o olhar, ele corre para você, mais rápido.',
+    'Dois olhares iguais se prendem; quem desvia primeiro perde.',
+    'Só se move quando é visto: longe do seu olhar, fica parado.',
+    12,
+    22,
+    (c) => {
+      const e = c.foe(24);
+      if (!e) return c.fail('Encare alguém.');
+      c.every(0.5, 40, () => {
+        const n = c.now(e);
+        if (!n) return false;
+        const seen = c.sight(32)?.id === e.id;
+        if (seen !== c.inv) {
+          c.halt(n);
+          c.fx(n, 'slowness', 1, 10);
+          c.fx(n, 'weakness', 1, 6);
+        } else {
+          c.unfx(n, 'slowness');
+          if (!c.inv) c.fx(n, 'speed', 1, 2);
+        }
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 11,
-    baseRadius: 6.5,
-    basePower: 8,
-    baseDurationTicks: 190,
-    doctrineNotePt: 'Catóptrica de Kircher: espelho plano (#53 Speculum) em águas paradas.',
-  },
-  {
-    figure: 'IV',
-    code: 'GID',
-    letters: ['G', 'I', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Passo de Gelo em Equilíbrio',
-    titleLatin: 'Passus Glacialis in Aequilibrio',
-    propositionPt:
-      'O equilíbrio térmico entre sólido e líquido permite caminhar sereno sobre lagoas e rios.',
-    propositionLatin:
-      'Aequilibrium thermicum inter solidum et liquidum iter serenum per flumina sinit.',
-    effectSummaryPt:
-      'Estende trilha de gelo sob os pés, apaga chamas próximas e concede proteção térmico-hídrica.',
-    offhandHintPt: 'Gelo: prolonga a firmeza da superfície sob os passos.',
-    arborId: 'elementalis',
-    arborPart: 'rami',
-    formaId: 25,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'alchemy', variant: 'freeze_water' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 0,
-      glyphCol: 3,
-      arms: 5,
-      spinDeg: 52,
-      height: 2.3,
+  ],
+  [
+    'GIF',
+    'Desejo Mimético',
+    'Desiderium Mimeticum',
+    'Por 30 s, o inimigo que você ferir passa a ser cobiçado: todos os outros, a até 14 blocos, largam o que faziam e vão contra ele.',
+    'Deseja-se o que o outro deseja: basta mostrar que se quer alguém.',
+    'Quem o ferir passa a ser o cobiçado.',
+    17,
+    30,
+    (c) => {
+      let idol = '';
+      c.when(c.inv ? 'hurt' : 'strike', 30, (ev) => {
+        const { e } = ev;
+        if (!e?.isHostile || e.id === idol) return;
+        idol = e.id;
+        c.title(e, '§e★', 6);
+        for (const f of c.foes(14, e.location)) if (f.id !== e.id) c.provoke(f, e);
+      });
     },
-    sound: {
-      primarySoundId: 'step.glass',
-      secondarySoundId: 'block.powder_snow.place',
-      pitchOffset: 0.1,
+  ],
+  [
+    'GIG',
+    'Patinhos em Fila',
+    'Pulli in Ordine',
+    'Por 2 min, os filhotes a até 14 blocos tomam você por mãe e o seguem em fila, um atrás do outro, sem sofrer dano de queda.',
+    'O filhote quer aquilo que vê primeiro, e vai igual ao da frente.',
+    'São os adultos que fazem fila.',
+    7,
+    40,
+    (c) => {
+      const line = [
+        ...c.beasts(14),
+        ...c
+          .folk(14)
+          .slice(1)
+          .filter((f) => f.isTamed),
+      ]
+        .filter((e) => (e.isBaby === true) !== c.inv)
+        .slice(0, 12);
+      if (line.length === 0) return c.fail(c.inv ? 'Não há adultos.' : 'Não há filhotes.');
+      c.every(1, 120, () => {
+        let front = c.at;
+        for (const e of line) {
+          const n = c.now(e);
+          if (!n) continue;
+          if (dist(n.location, front) > 1.8) c.pull(n, front, 0.5, 0.18);
+          c.fx(n, 'slow_falling', 2);
+          front = n.location;
+        }
+      });
+      return undefined;
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Equilíbrio de fase líquido/sólido na superfície aquática.',
-  },
-  {
-    figure: 'IV',
-    code: 'GIE',
-    letters: ['G', 'I', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Agulha Fiel do Astrolábio',
-    titleLatin: 'Acus Fidelis Astrolabii',
-    propositionPt:
-      'A igualdade magnética alinha o ponteiro ao eixo celeste e mede com rigor o lugar exato.',
-    propositionLatin:
-      'Aequalitas magnetica acum ad axem caelestem dirigit et locum exactum metitur.',
-    effectSummaryPt:
-      'Crava marco magnético de bússola, realiza varredura profunda e recolhe minérios soltos.',
-    offhandHintPt: 'Bússola: grava a direção com precisão estendida.',
-    arborId: 'quaestionalis',
-    arborPart: 'truncus',
-    formaId: 84,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    polarityOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 0,
-      glyphCol: 5,
-      arms: 4,
-      spinDeg: -46,
-      height: 3.3,
+  ],
+  [
+    'GIH',
+    'Simbiose',
+    'Symbiosis',
+    'Por 90 s, toda cura que você receber faz crescer um estágio das plantas a até 6 blocos, até dez vezes.',
+    'A planta e o homem respiram um para o outro.',
+    'Por 3 min, é o crescer delas que o cura: cada estágio que uma plantação a até 6 blocos daqui ganhar, por si ou por adubo, cura 1 de você.',
+    12,
+    60,
+    (c) => {
+      let n = 0;
+      if (c.inv) {
+        const field = c.find('crop', 6, c.at, 40);
+        if (field.length === 0) return c.fail('Não há plantação por perto.');
+        const before = field.map((p) => c.growth(p));
+        return c.every(3, 60, () => {
+          let grown = 0;
+          field.forEach((p, i) => {
+            const now = c.growth(p);
+            grown += Math.max(0, now - (before[i] ?? 0));
+            before[i] = now;
+          });
+          if (grown > 0) c.heal(c.me, grown);
+        });
+      }
+      let last = c.hp;
+      c.every(1, 90, () => {
+        const healed = c.hp > last;
+        last = c.hp;
+        if (!healed) return true;
+        n += 1;
+        for (const p of c.find('crop', 6, c.at, 40)) c.ripen(p, 1);
+        c.circle('leaf', c.at, 3);
+        return n < 10;
+      });
     },
-    sound: {
-      primarySoundId: 'item.lodestone_compass.link_compass_to_lodestone',
-      secondarySoundId: 'item.spyglass.use',
-      pitchOffset: 0.08,
+  ],
+  [
+    'GII',
+    'Trocar Dois Blocos',
+    'Lapides Permutare',
+    'Por 90 s, bata num bloco e depois noutro, de pedra, terra, areia ou madeira: os dois trocam de lugar.',
+    'Dois corpos iguais em dignidade podem ocupar um o lugar do outro.',
+    'O segundo bloco vira igual ao primeiro, à custa da sua mochila, e o antigo lhe é devolvido.',
+    9,
+    30,
+    (c) => {
+      let first: { at: Vec; type: string } | null = null;
+      const plain = (p: Vec): boolean =>
+        (['stone', 'soil', 'sand', 'log', 'wool', 'glass'] as const).some((g) => c.is(p, g)) ||
+        /planks|brick/.test(c.type(p));
+      c.when('tap', 90, (ev) => {
+        if (!plain(ev.at)) return;
+        const kind = c.type(ev.at);
+        const old = first;
+        if (!old || dist(old.at, ev.at) < 0.5) {
+          first = { at: cell(ev.at), type: kind };
+          return c.spark('star', up(ev.at));
+        }
+        first = null;
+        if (old.type === kind) return;
+        if (c.inv) {
+          if (!c.take(old.type)) return c.say('Falta o bloco na mochila.');
+          c.turn(ev.at, bare(old.type));
+          return c.give(kind);
+        }
+        if (c.turn(ev.at, bare(old.type))) c.turn(old.at, bare(kind));
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 36,
-    baseRange: 14,
-    baseRadius: 8.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #84 Arithmetica e navegação astronômica de precisão.',
-  },
-  {
-    figure: 'IV',
-    code: 'GIF',
-    letters: ['G', 'I', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equivalência da Destilação Limpa',
-    titleLatin: 'Aequivalentia Destillationis Purae',
-    propositionPt:
-      'Quando o intelecto pesa a dose correta, o destilado restaura sem excesso e purifica o humor.',
-    propositionLatin:
-      'Cum intellectus mensuram rectam ponderat, destillatum sine excessu sanat et purgat.',
-    effectSummaryPt:
-      'Destila reagente da mão secundária, purifica alimentos e limpa veneno ou definhação.',
-    offhandHintPt: 'Frasco de Vidro: eleva a pureza da fração destilada.',
-    arborId: 'exemplificalis',
-    arborPart: 'folia',
-    formaId: 55,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    secondaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 0,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: 62,
-      height: 2.7,
+  ],
+  [
+    'GIK',
+    'Escambo com o Baú',
+    'Permutatio',
+    'Troca com o baú mirado ou mais próximo, a até 6 blocos: até 16 do que você segura por outro tanto do que nele houver mais. Um por um.',
+    'Tanto por tanto: a vontade de cada lado fica igual.',
+    'Entrega ao baú um de cada coisa que ele já tem e você carrega, e nada pede.',
+    7,
+    6,
+    (c) => {
+      const box = c.is(c.spot, 'chest') ? c.spot : c.find('chest', 6, c.at, 1)[0];
+      if (!box) return c.fail('Nenhum baú por perto.');
+      const goods = [...c.inside(box)].sort((a, b) => b.amount - a.amount);
+      if (c.inv) {
+        let n = 0;
+        for (const kind of new Set(goods.map((g) => g.typeId)))
+          if (c.count(kind) > 0) n += c.stash(box, kind, 1);
+        return n > 0 ? undefined : c.fail('Vocês não têm nada em comum.');
+      }
+      const held = c.hand;
+      const theirs = goods.find((g) => g.typeId !== held?.typeId);
+      if (!held || !theirs) return c.fail('Falta o que trocar.');
+      const n = Math.min(16, held.amount, theirs.amount);
+      const got = c.fetch(box, theirs.typeId, n);
+      if (got === 0) return c.fail('A troca não se fez.');
+      c.stash(box, held.typeId, got);
+      return c.say(`${got} ${bare(held.typeId)} por ${got} ${bare(theirs.typeId)}.`);
     },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'random.eat',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Lavinheta: 21 Regras Farmacológicas (Temperatissima e Confortativa).',
-  },
-  {
-    figure: 'IV',
-    code: 'GIG',
-    letters: ['G', 'I', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Balança da Voz Conciliadora',
-    titleLatin: 'Bilanx Affatus Conciliantis',
-    propositionPt:
-      'A igualdade entre duas vontades pela fala apazigua o litígio e abre caminho à cura mútua.',
-    propositionLatin:
-      'Aequalitas inter duas voluntates per affatum litem placat et curam mutuam aperit.',
-    effectSummaryPt:
-      'Pacifica criaturas pelo Affatus, restaura vida em explosão suave e purga efeitos nocivos.',
-    offhandHintPt: 'Favo de Mel: amplia o raio da pacificação conciliadora.',
-    arborId: 'sensualis',
-    arborPart: 'flores',
-    formaId: 88,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    polarityOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 0,
-      glyphCol: 9,
-      arms: 8,
-      spinDeg: -38,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 7.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Hieróglifo mnemônico da Balança (Bilanx) e Forma #88 Grammatica.',
-  },
-  {
-    figure: 'IV',
-    code: 'GIH',
-    letters: ['G', 'I', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equilíbrio do Prado e da Água',
-    titleLatin: 'Aequilibrium Prati et Aquae',
-    propositionPt:
-      'Entre excesso de secura e alagamento, a vontade justa mantém o solo fértil e florido.',
-    propositionLatin:
-      'Inter siccitatem nimiam et diluvium voluntas iusta solum fertile et floridum servat.',
-    effectSummaryPt:
-      'Limpa neve das safras, irriga a terra e propaga flores para abelhas e pastoreio.',
-    offhandHintPt: 'Semente de Trigo: acelera a resposta fértil da terra.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 56,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'clear_crop_snow' },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers' },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 0,
-      glyphCol: 11,
-      arms: 6,
-      spinDeg: -50,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'step.snow',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #56 Dispositio: temperamento adequado do solo cultivado.',
-  },
-  {
-    figure: 'IV',
-    code: 'GII',
-    letters: ['G', 'I', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Diapasão Perfeito da Verdade',
-    titleLatin: 'Diapason Perfectum Veritatis',
-    propositionPt:
-      'A razão de dois para um unifica o grave e o agudo, pacificando o espírito pelo ritmo exato.',
-    propositionLatin: 'Ratio dupla grave et acutum unit, spiritum rhythmo exacto placans.',
-    effectSummaryPt:
-      'Entoa escala de quintas e oitavas, desperta pressa harmônica e limpa maldições sutis.',
-    offhandHintPt: 'Bloco de Nota: amplia a duração do acorde perfeito.',
-    arborId: 'divinalis',
-    arborPart: 'folia',
-    formaId: 85,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
-    secondaryOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    polarityOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 8,
-      spinDeg: 68,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'note.chime',
-      secondarySoundId: 'note.flute',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 11,
-    baseRadius: 7.5,
-    basePower: 8,
-    baseDurationTicks: 230,
-    doctrineNotePt: 'Duplicatio G·I·I: consonância diapason (2:1) de Boécio/Lavinheta.',
-  },
-  {
-    figure: 'IV',
-    code: 'GIK',
-    letters: ['G', 'I', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Passagem Serena em Micro-Fase',
-    titleLatin: 'Transitus Serenus in Micro-Phasi',
-    propositionPt:
-      'A igualdade modesta ajusta o corpo ao vão exato, atravessando o obstáculo sem violência.',
-    propositionLatin:
-      'Aequalitas modesta corpus spatio exacto aptat, obstaculum sine violentia transiens.',
-    effectSummaryPt:
-      'Realiza micro-deslocamento de fase, concede salto preciso e recua de riscos imediatos.',
-    offhandHintPt: 'Pena: suaviza o pouso ao término da travessia.',
-    arborId: 'angelicalis',
-    arborPart: 'radices',
-    formaId: 21,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'micro_step_phase' },
-    secondaryOp: { kind: 'space_time', variant: 'precision_leap' },
-    polarityOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 0,
-      glyphCol: 15,
-      arms: 5,
-      spinDeg: -72,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'mob.phantom.flap',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 4.0,
-    basePower: 6,
-    baseDurationTicks: 110,
-    doctrineNotePt: 'Forma #21 Habitus: ajuste fino da mobilidade no espaço.',
-  },
+  ],
 
-  // ── Linha GK (Voluntas · Minoritas) — Orvalho sutil, minúcias e consolo ─────
-  {
-    figure: 'IV',
-    code: 'GKB',
-    letters: ['G', 'K', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Recolha das Pequenas Migalhas',
-    titleLatin: 'Collectio Minutarum Micarum',
-    propositionPt:
-      'A humildade volitiva não desperdiça o menor bem, reunindo grãos e frutas dispersos no chão.',
-    propositionLatin:
-      'Humilitas volitiva minimum bonum non spernit, grana et fructus dispersos colligens.',
-    effectSummaryPt:
-      'Condensa víveres soltos, atrai itens pequenos próximos e recolhe tudo ao inventário.',
-    offhandHintPt: 'Cesta/Baú: otimiza a organização das pilhas recolhidas.',
-    arborId: 'maternalis',
-    arborPart: 'radices',
-    formaId: 30,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 3,
-      spinDeg: 30,
-      height: 1.9,
+  // ── GK·: will in the Least ────────────────────────────────────────────────
+  [
+    'GKB',
+    'Oferta',
+    'Oblatio',
+    'Oferece uma peça do que você segura, e a oferta sobe: pepita de ferro 3 de mana, barra de ferro 12, ouro 25, esmeralda 40, diamante 80. Outras coisas não valem.',
+    'Larga-se um pouco do que se quer, por amor de quem se quer mais.',
+    'Oferece mantimento: um pão, uma maçã ou um trigo cura 5 de cada aliado a até 10 blocos.',
+    2,
+    8,
+    (c) => {
+      const worth: Record<string, number> = {
+        iron_nugget: 3,
+        gold_nugget: 5,
+        copper_ingot: 6,
+        iron_ingot: 12,
+        lapis_lazuli: 10,
+        gold_ingot: 25,
+        emerald: 40,
+        diamond: 80,
+      };
+      const kind = bare(c.hand?.typeId ?? '');
+      if (c.inv) {
+        if (!['bread', 'apple', 'wheat'].includes(kind) || c.folk(10).length < 2) {
+          return c.fail('Segure pão, maçã ou trigo, e tenha a quem dar.');
+        }
+        if (!c.take(kind)) return c.fail('A oferta não foi aceita.');
+        for (const f of c.folk(10).slice(1)) c.heal(f, 5);
+        return;
+      }
+      const gain = worth[kind];
+      if (!gain || !c.take(kind)) return c.fail('Segure um metal ou uma gema.');
+      c.addMana(gain);
+      c.spark('star', up(c.at, 2.5));
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'random.pop',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
+  ],
+  [
+    'GKC',
+    'Aquiles e a Tartaruga',
+    'Achilles et Testudo',
+    'Por 15 s, nenhum inimigo a até 10 blocos consegue alcançá-lo: a cada meio segundo, perde metade do que avançou, e sempre falta um pouco.',
+    'Dividindo sempre o menor em dois, o caminho não acaba: Zenão ficaria contente.',
+    'Você é que sempre alcança: a cada meio segundo a distância até o inimigo mirado cai pela metade.',
+    15,
+    24,
+    (c) => {
+      if (c.inv) {
+        const e = c.foe(24);
+        if (!e) return c.fail('Mire a tartaruga.');
+        c.fx(c.me, 'slow_falling', 5);
+        return c.every(0.5, 8, () => {
+          const n = c.now(e);
+          if (!n || dist(n.location, c.at) < 2) return false;
+          c.move(c.me, c.ground(mid(c.at, n.location), 3));
+          return true;
+        });
+      }
+      const near = new Map<string, number>();
+      c.every(0.5, 30, () => {
+        for (const e of c.foes(10)) {
+          const d = dist(e.location, c.at);
+          const before = near.get(e.id) ?? d;
+          if (d < before) {
+            const back = mid(c.at, e.location, (d + (before - d) / 2) / Math.max(0.5, d));
+            c.push(e, c.at, 0.25 + (before - d) / 2, 0.08);
+            if (d < 2.5) c.move(e, c.ground(mid(c.at, back, 1.6), 2));
+          }
+          near.set(e.id, Math.min(before, Math.max(2.5, d)));
+        }
+      });
+      return undefined;
     },
-    baseFocusCost: 11,
-    baseCooldownTicks: 28,
-    baseRange: 8,
-    baseRadius: 6.5,
-    basePower: 5,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Menoridade virtuosa aplicada à guarda das provisões simples.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKC',
-    letters: ['G', 'K', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Gota de Orvalho Purificadora',
-    titleLatin: 'Gutta Roris Purificans',
-    propositionPt:
-      'Mesmo a menor gota destilada basta para mitigar o veneno e refrescar o vigor enfraquecido.',
-    propositionLatin:
-      'Etiam minima gutta destillata sufficit ad venenum leniendum et vigorem reficiendum.',
-    effectSummaryPt:
-      'Cura veneno e definhação, concede leve escudo regenerativo e refresca com água clara.',
-    offhandHintPt: 'Frasco de Água: aumenta o alívio térmico da purga.',
-    arborId: 'christianalis',
-    arborPart: 'folia',
-    formaId: 64,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    secondaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 4,
-      spinDeg: 44,
-      height: 2.1,
+  ],
+  [
+    'GKD',
+    'Estrela no Fim do Fio',
+    'Stella in Filo',
+    'Prende uma estrelinha no ponto mirado, a até 24 blocos, por 60 s: cada vez que você agachar, um fio o puxa para ela. Quatro vezes.',
+    'A menor das estrelas basta para dar direção.',
+    'O fio puxa para ela o que você estiver olhando.',
+    12,
+    20,
+    (c) => {
+      const p = c.gaze(24);
+      const star = p ? up(p, 1) : null;
+      if (!star) return c.fail('A estrela não tem onde se prender.');
+      c.every(2, 30, () => c.circle('star', star, 0.4));
+      c.when(
+        'sneak',
+        60,
+        () => {
+          const e = c.inv ? c.sight(24) : c.me;
+          if (!e) return;
+          c.beam('star', e.location, star);
+          c.pull(e, star, Math.min(2.4, 0.6 + dist(e.location, star) / 8), 0.4);
+          c.fx(e, 'slow_falling', 3);
+        },
+        4,
+      );
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'liquid.water',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.24,
+  ],
+  [
+    'GKE',
+    'Contar Sementes',
+    'Semina Numerare',
+    'Derrama no ponto mirado quatro sementes de trigo da mochila: os inimigos a até 4 blocos param por 8 s, sem poder deixar de contá-las.',
+    'Diz a tradição que o mal não resiste a contar grãos: a menor mania o segura.',
+    'As sementes chamam as galinhas e outros animais pequenos a até 14 blocos, que comem e se curam.',
+    7,
+    14,
+    (c) => {
+      const spill = c.top;
+      const guests = c.inv
+        ? c.beasts(14, spill).filter((e) => (e.health?.max ?? 0) <= 10)
+        : c.foes(4, spill);
+      if (guests.length === 0) return c.fail('Ninguém para contar.');
+      if (!c.take('wheat_seeds', 4)) return c.fail('Faltam sementes de trigo.');
+      c.circle('crit', spill, 1);
+      for (const e of guests) {
+        if (c.inv) {
+          c.pull(e, spill, 1);
+          c.heal(e, 10);
+          continue;
+        }
+        c.halt(e);
+        c.face(e, spill);
+        c.fx(e, 'slowness', 8, 9);
+        c.fx(e, 'weakness', 8, 6);
+      }
+      return undefined;
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 32,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 6,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Lavinheta: 21 Regras (Expellentia venenum) em dose temperada.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKD',
-    letters: ['G', 'K', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Brisa Breve de Desvio',
-    titleLatin: 'Aura Brevis Declinationis',
-    propositionPt:
-      'Um pequeno movimento lateral basta à vontade prudente para escapar da seta iminente.',
-    propositionLatin:
-      'Parvus motus lateralis voluntati prudenti sufficit ad sagittam imminentem vitandam.',
-    effectSummaryPt:
-      'Executa micro-esquiva para trás, rebate projéteis próximos e aplica zumbido sônico breve.',
-    offhandHintPt: 'Escudo: amplia a janela de deflexão da brisa.',
-    arborId: 'moralis',
-    arborPart: 'folia',
-    formaId: 25,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    secondaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    polarityOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 4,
-      spinDeg: -86,
-      height: 2.2,
+  ],
+  [
+    'GKF',
+    'Capricho',
+    'Libido Levis',
+    'Realiza um capricho pequeno, ao acaso: dois biscoitos, um pulinho, uma flor aos seus pés, 6 de mana, uma nota de música ou 3 de experiência.',
+    'A fantasia quer pouco e quer agora.',
+    'O capricho cai sobre o inimigo mirado: um tropeço, um soluço, um susto ou um cisco no olho.',
+    3,
+    4,
+    (c) => {
+      const roll = Math.floor(Math.random() * (c.inv ? 4 : 6));
+      if (c.inv) {
+        const e = c.foe();
+        if (!e) return c.fail('Falta a vítima.');
+        if (roll === 0) c.fling(e, c.look, 0.6, 0.2);
+        else if (roll === 1) c.fling(e, STILL, 0, 0.45);
+        else if (roll === 2) c.push(e, c.at, 1);
+        else c.fx(e, 'blindness', 2);
+        return;
+      }
+      const flowers = ['poppy', 'dandelion', 'cornflower', 'oxeye_daisy'];
+      const bed = c.ground(c.ahead(1), 1);
+      if (roll === 0) c.give('cookie', 2);
+      else if (roll === 1) c.fling(c.me, STILL, 0, 0.6);
+      else if (roll === 2 && bed && c.is(up(bed, -1), 'soil')) {
+        c.turn(bed, flowers[Math.floor(Math.random() * 4)] ?? 'poppy');
+      } else if (roll === 3) c.addMana(6);
+      else if (roll === 4) c.sound('note.flute', 0.6 + Math.random());
+      else c.xp(3);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'mob.breeze.shoot',
-      secondarySoundId: 'item.shield.block',
-      pitchOffset: 0.18,
+  ],
+  [
+    'GKG',
+    'Ronrom',
+    'Murmur Felis',
+    'Por 60 s, enquanto você ficar parado, cada bichinho manso (até 10 de vida máxima) a até 5 blocos ronrona e cura 1 de você a cada 4 s, até quatro deles.',
+    'O contentamento do menor dos animais acalma o dono.',
+    'O ronrom adormece: em vez de vida, 4 de mana.',
+    8,
+    50,
+    (c) => {
+      const small = (): Being[] =>
+        [...c.beasts(5), ...c.folk(5).slice(1)]
+          .filter((e) => (e.health?.max ?? 99) <= 10)
+          .slice(0, 4);
+      if (small().length === 0) return c.fail('Falta um bichinho por perto.');
+      let last = c.at;
+      c.every(4, 15, () => {
+        const still = dist(c.at, last) < 0.6;
+        last = c.at;
+        if (!still) return;
+        const n = small();
+        for (const e of n) c.spark('note', up(e.location));
+        if (c.inv) c.addMana(n.length * 4);
+        else c.heal(c.me, n.length);
+      });
+      return undefined;
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 30,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 6,
-    baseDurationTicks: 110,
-    doctrineNotePt: 'Temperança defensiva: mínimo esforço para máxima esquiva.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKE',
-    letters: ['G', 'K', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Faísca de Lareira e Sopro',
-    titleLatin: 'Scintilla Foci et Halitus',
-    propositionPt: 'A menor chama bem governada aquece o alimento sem consumir a mata ao redor.',
-    propositionLatin: 'Minima flamma bene recta cibum coquit sine consumptione silvae circumsitae.',
-    effectSummaryPt:
-      'Acende o combustível de fornalhas próximas, degela gelo fino e aquece o abrigo.',
-    offhandHintPt: 'Carvão: prolonga a aceleração térmica da chama.',
-    arborId: 'elementalis',
-    arborPart: 'radices',
-    formaId: 10,
-    element: 'Ignis',
-    primaryOp: { kind: 'instrument_music', variant: 'furnace_fuel_spark' },
-    secondaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon', param: 1 },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 3,
-      spinDeg: 58,
-      height: 2.0,
+  ],
+  [
+    'GKH',
+    'Trevo de Quatro Folhas',
+    'Trifolium Quadrifolium',
+    'Num campo de mato, a até 9 blocos, um trevo raro brilha por 40 s: arranque-o com a mão e ganhe 12 de experiência, Regeneração e Salto por 20 s.',
+    'O menor desejo escondido no meio de mil iguais.',
+    'O trevo é para um animal: o mais próximo dele o come, fica são e vem até você.',
+    6,
+    20,
+    (c) => {
+      const field = c.find('plant', 9, c.at, 60);
+      if (field.length < 4) return c.fail('Falta um campo de mato.');
+      const clover = field[Math.floor(Math.random() * field.length)];
+      if (!clover) return;
+      c.say('Há um trevo por aqui.');
+      if (c.inv) {
+        const e = c.beasts(20, clover)[0];
+        if (!e || !c.wipe(clover)) return c.fail('Nenhum animal por perto.');
+        c.move(e, c.ground(clover, 1));
+        c.heal(e, 40);
+        return c.after(2, () => c.pull(e, c.at, 1.2));
+      }
+      c.every(1, 40, () => c.spark('leaf', up(clover, 0.5)));
+      c.when('mine', 40, (ev) => {
+        if (dist(cell(ev.at), cell(clover)) > 0.5) return;
+        c.xp(12);
+        c.fx(c.me, 'regeneration', 20);
+        c.fx(c.me, 'jump_boost', 20, 2);
+        c.say('Quatro folhas!');
+        c.end();
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'item.flintandsteel.use',
-      secondarySoundId: 'block.furnace.lit',
-      pitchOffset: 0.14,
+  ],
+  [
+    'GKI',
+    'Balde Cheio',
+    'Situla Plena',
+    'Enche de água um balde vazio da mochila com a poça mais próxima, a até 10 blocos, sem ir até ela.',
+    'Um gole do elemento, só o que cabe na mão.',
+    'Enche de lava, e tira do lugar o bloco de lava que usou.',
+    5,
+    3,
+    (c) => {
+      const p = c.find(c.inv ? ['minecraft:lava'] : 'water', 10, c.at, 1)[0];
+      if (!p) return c.fail(c.inv ? 'Nenhuma lava por perto.' : 'Nenhuma água por perto.');
+      if (!c.take('bucket')) return c.fail('Falta um balde vazio.');
+      c.beam(c.inv ? 'flame' : 'drop', p, c.at);
+      if (c.inv) c.wipe(p);
+      return c.give(c.inv ? 'lava_bucket' : 'water_bucket');
     },
-    baseFocusCost: 11,
-    baseCooldownTicks: 28,
-    baseRange: 6,
-    baseRadius: 4.0,
-    basePower: 5,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Forma #10 Simplicitas: centelha útil e comedida.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKF',
-    letters: ['G', 'K', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sussurro dos Sentidos Sutis',
-    titleLatin: 'Susurrus Sensuum Subtilium',
-    propositionPt:
-      'Atenção delicada percebe o menor ruído e lê sinais de perigo antes que irrompam.',
-    propositionLatin:
-      'Attentio tenuis minimum strepitum percipit et signa periculi ante eruptionem legit.',
-    effectSummaryPt:
-      'Discerne espíritos nas sombras, ilumina os arredores com lamparinas e acalma o ouvido.',
-    offhandHintPt: 'Tocha: expande o raio da onda de iluminação suave.',
-    arborId: 'sensualis',
-    arborPart: 'folia',
-    formaId: 31,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    secondaryOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 4,
-      spinDeg: -34,
-      height: 2.4,
+  ],
+  [
+    'GKK',
+    'Um de Cada',
+    'Singula Singulis',
+    'De todos os baús a até 10 blocos, traz uma só peça de cada coisa que você não carrega.',
+    'O colecionador quer pouco, mas quer de tudo.',
+    'Guarda o excesso: do que há em algum baú próximo, fica com você uma peça de cada, e o resto vai para lá.',
+    9,
+    12,
+    (c) => {
+      const boxes = c.find('chest', 10, c.at, 12);
+      let n = 0;
+      const seen = new Set<string>();
+      for (const b of boxes) {
+        for (const { typeId } of c.inside(b)) {
+          if (seen.has(typeId)) continue;
+          const have = c.count(typeId);
+          if (!c.inv && have === 0) n += c.fetch(b, typeId, 1);
+          else if (c.inv && have > 1) n += c.stash(b, typeId, have - 1);
+          else continue;
+          seen.add(typeId);
+        }
+      }
+      return n > 0 ? c.say(`${n} peça(s).`) : c.fail('Nada a mover.');
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'block.lantern.place',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 32,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 6,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #31 Phantasma: percepção sutil na Arbor Sensualis.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKG',
-    letters: ['G', 'K', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Orbe Humilde de Sabedoria',
-    titleLatin: 'Orbis Humilis Sapientiae',
-    propositionPt:
-      'Quem estima as pequenas luzes recolhe orbe por orbe até possuir grande entendimento.',
-    propositionLatin: 'Qui parvas luces aestimat orbe collecto ad magnam intellegentiam pervenit.',
-    effectSummaryPt:
-      'Atrai orbes de experiência próximos, recolhe itens ao inventário e toca nota suave.',
-    offhandHintPt: 'Garrafa de XP: estende a captação sutil de experiência.',
-    arborId: 'quaestionalis',
-    arborPart: 'folia',
-    formaId: 73,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    secondaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    polarityOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 5,
-      spinDeg: 78,
-      height: 2.2,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'note.flute',
-      pitchOffset: 0.26,
-    },
-    baseFocusCost: 11,
-    baseCooldownTicks: 26,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 5,
-    baseDurationTicks: 130,
-    doctrineNotePt: 'Forma #73 Existentia/Agentia na constância das pequenas aquisições.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKH',
-    letters: ['G', 'K', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cuidado Miúdo do Apiário',
-    titleLatin: 'Cura Parva Apiarii',
-    propositionPt:
-      'A piedade pelas criaturas menores multiplica flores simples e protege a colmeia modesta.',
-    propositionLatin:
-      'Pietas erga creaturas minores flores simplices multiplicat et alvearium tuetur.',
-    effectSummaryPt:
-      'Propaga flores no entorno, convoca uma abelha dócil e extrai ervas da vegetação próxima.',
-    offhandHintPt: 'Flor Pequena: aumenta o número de brotos cultivados.',
-    arborId: 'vegetalis',
-    arborPart: 'fructus',
-    formaId: 9,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'propagate_flowers' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_bee' },
-    polarityOp: { kind: 'botany', variant: 'herbal_extract' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 3,
-      spinDeg: 40,
-      height: 1.8,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'mob.bee.loop',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 11,
-    baseCooldownTicks: 30,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 5,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Arbor Vegetalis e Sensualis em harmonia doméstica.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKI',
-    letters: ['G', 'K', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Pulso Suave de Orientação',
-    titleLatin: 'Pulsus Lenis Directionis',
-    propositionPt:
-      'Um sinal breve basta para alinhar circuitos e despertar mecanismos adormecidos.',
-    propositionLatin:
-      'Signum breve sufficit ad circuitus ordinandos et machinas sopitas excitandas.',
-    effectSummaryPt:
-      'Dispara pulso de redstone discreto, grava referência de bússola e recolhe minérios soltos.',
-    offhandHintPt: 'Pó de Redstone: estende a resposta dos mecanismos vizinhos.',
-    arborId: 'exemplificalis',
-    arborPart: 'branchae',
-    formaId: 36,
-    element: 'Aer',
-    primaryOp: { kind: 'instrument_music', variant: 'redstone_pulse' },
-    secondaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 4,
-      spinDeg: -44,
-      height: 2.1,
-    },
-    sound: {
-      primarySoundId: 'block.lever.click',
-      secondarySoundId: 'item.lodestone_compass.link_compass_to_lodestone',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 11,
-    baseCooldownTicks: 28,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 5,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Forma #36 Significatio aplicada à telemetria de mecanismos.',
-  },
-  {
-    figure: 'IV',
-    code: 'GKK',
-    letters: ['G', 'K', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sopro Final de Mansidão',
-    titleLatin: 'Halitus Finalis Mansuetudinis',
-    propositionPt:
-      'A menoridade duplicada na vontade conclui o ciclo em paz, recolhendo o essencial com gratidão.',
-    propositionLatin:
-      'Minoritas in voluntate duplicata cyclum in pace claudit, essentialia cum gratia colligens.',
-    effectSummaryPt:
-      'Pacifica seres ao redor via Affatus, recolhe itens essenciais e oferece repouso com cura leve.',
-    offhandHintPt: 'Pena: prolonga a serenidade da aura final.',
-    arborId: 'maternalis',
-    arborPart: 'flores',
-    formaId: 65,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    secondaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 3,
-      spinDeg: -26,
-      height: 1.9,
-    },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 30,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Encerramento do Ábaco VI (GKK): Kircher AMS I p. 379 (Pietas, Mansuetudo).',
-  },
+  ],
 ];

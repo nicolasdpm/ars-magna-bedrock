@@ -48,6 +48,8 @@ import {
   saveWorldConfig,
   toggleFavoriteSpell,
 } from './persistence/grimoireStorage.js';
+import { subscribeArcanaEvents } from './runtime/arcana/arcanaEvents.js';
+import { WardBook } from './runtime/arcana/wardBook.js';
 import {
   clearArcaneGearPlayerState,
   getCrownManaRegenBonus,
@@ -112,6 +114,7 @@ interface PlayerSession {
 
 const sessions = new Map<string, PlayerSession>();
 const scheduler = new WorldRuntimeScheduler();
+const wards = new WardBook();
 let cachedWorldConfig: WorldConfig = DEFAULT_WORLD_CONFIG;
 let loopHandle: number | null = null;
 
@@ -182,6 +185,7 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
         config: cachedWorldConfig,
         hudPrefs: session.hudPrefs,
         hudQueue: session.hudQueue,
+        book: wards,
       });
       if (res.castOk || res.reason !== 'ok') {
         session.lastActionBarFeedbackTick = system.currentTick;
@@ -348,6 +352,7 @@ function startPeriodicLoop(): void {
   loopHandle = system.runInterval(() => {
     const nowTick = system.currentTick;
     scheduler.tick(nowTick);
+    wards.tick(nowTick);
 
     for (const player of world.getAllPlayers()) {
       if (!player.isValid) continue;
@@ -490,6 +495,8 @@ world.beforeEvents.playerLeave.subscribe(({ player }) => {
   if (session) saveArcaneIfChanged(player, session);
 });
 
+subscribeArcanaEvents(wards, scheduler);
+
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
   cleanupPlayerCloak(undefined, playerId);
   clearArcaneGearPlayerState(playerId);
@@ -586,6 +593,7 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
             config: cachedWorldConfig,
             hudPrefs: session.hudPrefs,
             hudQueue: session.hudQueue,
+            book: wards,
           });
           session.lastActionBarFeedbackTick = system.currentTick;
           flushHudNow(source, session);

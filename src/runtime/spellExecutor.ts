@@ -1,8 +1,7 @@
-import { getVirtueViceCell } from '../domain/kircherCanon.js';
+import { up } from '../domain/arcana.js';
 import { getElementalHour } from '../domain/lavinhetaCycle.js';
-import { getElementalMultiplier } from '../domain/lullianCanon.js';
-import { lookupEntityScala } from '../domain/scalaEntium.js';
 import type { BedrockSpellSpec, PlayerHudPrefs, WorldConfig } from '../domain/types.js';
+import { isInverted } from '../engine/combinatorialEngine.js';
 import {
   type CastEvaluation,
   commitCast,
@@ -17,25 +16,24 @@ import {
   markSpellDiscovered,
   type PropertyStore,
 } from '../persistence/grimoireStorage.js';
+import { ArcanaContext, type CastModifiers } from './arcana/arcanaContext.js';
+import type { ArcanaPort } from './arcana/arcanaPort.js';
+import { WardBook } from './arcana/wardBook.js';
 import { type PlayerHudQueue, shouldShowManaBar } from './hudBridge.js';
 import { buildParticleVariables } from './particleBridge.js';
-import { dispatchSpellOp, type PrimitiveContext } from './primitives/index.js';
 import {
-  distanceVec3,
-  type EntitySnapshot,
   normalizeVector,
   OFFHAND_CATALYST_MAP,
   type OffhandCatalystSpec,
-  type Vec3,
   type WorldActionPort,
 } from './worldTables.js';
-
-const MAX_BLOCKS_PER_CAST = 24;
 
 export interface ExecuteSpellOptions {
   readonly config?: WorldConfig;
   readonly hudPrefs?: PlayerHudPrefs;
   readonly hudQueue?: PlayerHudQueue;
+  /** Where the triggers and timers of each cast live. */
+  readonly book?: WardBook;
 }
 
 export interface SpellExecutionResult {
@@ -49,16 +47,10 @@ export interface SpellExecutionResult {
   readonly particlesSpawned: number;
   readonly entitiesAffected: number;
   readonly blocksModified: number;
+  /** There was nothing to act on: mana and cooldown were given back. */
+  readonly fizzled: boolean;
   readonly summary: string;
   readonly evaluation: CastEvaluation;
-}
-
-function addVec3(a: Vec3, b: Vec3, scale = 1): Vec3 {
-  return {
-    x: a.x + b.x * scale,
-    y: a.y + b.y * scale,
-    z: a.z + b.z * scale,
-  };
 }
 
 function resolveOffhandCatalyst(port: WorldActionPort): OffhandCatalystSpec | null {
@@ -67,78 +59,9 @@ function resolveOffhandCatalyst(port: WorldActionPort): OffhandCatalystSpec | nu
   return OFFHAND_CATALYST_MAP[item.typeId] ?? null;
 }
 
-function resolveFocalPoint(
-  spec: BedrockSpellSpec,
-  port: WorldActionPort,
-  origin: Vec3,
-  direction: Vec3,
-  range: number,
-): {
-  readonly focalPoint: Vec3;
-  readonly targetBlock: Vec3;
-  readonly hitEntity: EntitySnapshot | null;
-} {
-  const eyeOrigin: Vec3 = { x: origin.x, y: origin.y + 1.2, z: origin.z };
-  const entityHit = port.raycastEntity(range);
-  const blockHit = port.raycastBlock(range);
-
-  if (spec.figure === 'A') {
-    return {
-      focalPoint: { x: origin.x, y: origin.y + 0.5, z: origin.z },
-      targetBlock: {
-        x: Math.floor(origin.x),
-        y: Math.floor(origin.y),
-        z: Math.floor(origin.z),
-      },
-      hitEntity: entityHit,
-    };
-  }
-
-  if (entityHit !== null) {
-    const pos = {
-      x: entityHit.location.x,
-      y: entityHit.location.y + 0.6,
-      z: entityHit.location.z,
-    };
-    return {
-      focalPoint: pos,
-      targetBlock: {
-        x: Math.floor(entityHit.location.x),
-        y: Math.floor(entityHit.location.y),
-        z: Math.floor(entityHit.location.z),
-      },
-      hitEntity: entityHit,
-    };
-  }
-
-  if (blockHit !== null) {
-    return {
-      focalPoint: {
-        x: blockHit.location.x + 0.5,
-        y: blockHit.location.y + 0.5,
-        z: blockHit.location.z + 0.5,
-      },
-      targetBlock: {
-        x: Math.floor(blockHit.location.x),
-        y: Math.floor(blockHit.location.y),
-        z: Math.floor(blockHit.location.z),
-      },
-      hitEntity: null,
-    };
-  }
-
-  const end = addVec3(eyeOrigin, direction, Math.min(range, 10));
-  return {
-    focalPoint: end,
-    targetBlock: { x: Math.floor(end.x), y: Math.floor(end.y), z: Math.floor(end.z) },
-    hitEntity: null,
-  };
-}
-
-function getMoralMultiplier(spell: BedrockSpellSpec, target: EntitySnapshot): number {
-  const scala = lookupEntityScala(target.typeId, target.typeFamilies);
-  const cell = getVirtueViceCell(scala.viceLetter, spell.moralVirtue);
-  return cell.damageMultiplier;
+/** The action bar holds about two lines: the whole text lives in the menus. */
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, text.lastIndexOf(' ', max))}…`;
 }
 
 export function executeSpell(
@@ -146,7 +69,7 @@ export function executeSpell(
   state: PlayerArcaneState,
   grimoire: GrimoireState,
   store: PropertyStore,
-  port: WorldActionPort,
+  port: ArcanaPort,
   options?: ExecuteSpellOptions,
 ): SpellExecutionResult {
   const nowTick = port.getCurrentTick();
@@ -188,6 +111,7 @@ export function executeSpell(
       particlesSpawned: 0,
       entitiesAffected: 0,
       blocksModified: 0,
+      fizzled: false,
       summary: reasonPt,
       evaluation,
     };
@@ -197,136 +121,64 @@ export function executeSpell(
   commitCast(state, spec, evaluation, nowTick);
 
   const catalystUsed = catalyst?.labelPt ?? null;
-  const catalystPowerMult = 1 + (catalyst?.powerBonus ?? 0);
-  const catalystRadiusBonus = catalyst?.radiusBonus ?? 0;
-
-  // Reading Mode real mechanical modulation
-  const modePowerMult =
-    spec.readingMode === 'diagonios' ? 1.15 : spec.readingMode === 'perpendiculariter' ? 1.05 : 1.0;
-  const modeRangeBonus =
-    spec.readingMode === 'perpendiculariter' ? 3 : spec.readingMode === 'transversim' ? 2 : 0;
-  const modeRadiusBonus =
-    spec.readingMode === 'transversim' ? 1.0 : spec.readingMode === 'diagonios' ? 0.25 : 0;
-  const modeDurationMult = spec.readingMode === 'perpendiculariter' ? 1.2 : 1.0;
-
-  // Lavinheta 24h Elemental Cycle bonus
-  const hourPowerMult = hourMatches ? activeHour.powerBonusMult : 1.0;
-  const epiMult = epizeucticonTriggered ? 1.18 : 1.0;
-
-  const origin = port.getPlayerLocation();
-  const direction = normalizeVector(port.getPlayerViewDirection());
-  const effectiveRange = Math.max(4, Math.min(26, spec.range + modeRangeBonus));
-  const effectiveRadius = Math.max(
-    2,
-    Math.min(10, spec.radius + catalystRadiusBonus + modeRadiusBonus),
-  );
-  const { focalPoint, targetBlock, hitEntity } = resolveFocalPoint(
-    spec,
-    port,
-    origin,
-    direction,
-    effectiveRange,
-  );
-
-  const casterId = port.getPlayerId();
-  const nearbyEntities = port.getEntitiesInRadius(focalPoint, effectiveRadius);
-  const targets = nearbyEntities.filter(
-    (e) => e.id !== casterId && (!e.isPlayer || config.allowPvP),
-  );
-  if (
-    hitEntity &&
-    hitEntity.id !== casterId &&
-    (!hitEntity.isPlayer || config.allowPvP) &&
-    !targets.some((t) => t.id === hitEntity.id)
-  ) {
-    targets.unshift(hitEntity);
-  }
-  targets.sort(
-    (a, b) => distanceVec3(a.location, focalPoint) - distanceVec3(b.location, focalPoint),
-  );
-
-  // Sample elemental & moral multiplier against primary target (if any) for display note
-  const firstLiving = targets.find((e) => !e.isItem && !e.isPlayer) ?? null;
-  let elementalMult = 1.0;
-  let moralMult = 1.0;
-  if (firstLiving) {
-    const scala = lookupEntityScala(firstLiving.typeId, firstLiving.typeFamilies);
-    elementalMult = getElementalMultiplier(spec.element, scala.element);
-    moralMult = getMoralMultiplier(spec, firstLiving);
-  }
-
-  const totalPower = Number(
-    (
+  const { readingMode } = spec;
+  const mods: CastModifiers = {
+    power:
       spec.power *
-      catalystPowerMult *
-      modePowerMult *
-      hourPowerMult *
-      epiMult *
-      Math.max(0.85, elementalMult * 0.5 + moralMult * 0.5)
-    ).toFixed(2),
-  );
-  const totalDuration = Math.max(40, Math.round(spec.durationTicks * modeDurationMult));
-
-  const particleVars = buildParticleVariables(
-    {
-      glyphCellIndex: spec.glyphCol,
-      glyphRow: spec.glyphRow,
-      glyphCol: spec.glyphCol,
-      primaryRgb: spec.primaryRgb,
-      secondaryRgb: spec.secondaryRgb,
-      radius: effectiveRadius,
-      particleSpinDeg: spec.particleSpinDeg,
-      particleArms: spec.particleArms,
-      range: effectiveRange,
-      particleHeight: spec.particleHeight,
-    },
-    direction,
-  );
-
-  const budget = { remaining: MAX_BLOCKS_PER_CAST };
-  const ctx: PrimitiveContext = {
-    spec,
-    power: totalPower,
-    durationTicks: totalDuration,
-    radius: effectiveRadius,
-    range: effectiveRange,
-    origin,
-    direction,
-    focalPoint,
-    targetBlock,
-    targets,
-    config,
-    port,
-    budget,
-    grimoire,
-    store,
-    nowTick,
-    particleVars,
+      (1 + (catalyst?.powerBonus ?? 0)) *
+      (readingMode === 'diagonios' ? 1.15 : readingMode === 'perpendiculariter' ? 1.05 : 1) *
+      (hourMatches ? activeHour.powerBonusMult : 1) *
+      (epizeucticonTriggered ? 1.18 : 1),
+    rangeBonus: readingMode === 'perpendiculariter' ? 3 : readingMode === 'transversim' ? 2 : 0,
+    radiusBonus: Math.min(3, catalyst?.radiusBonus ?? 0) + (readingMode === 'transversim' ? 1 : 0),
+    durationMult: readingMode === 'perpendiculariter' ? 1.2 : 1,
   };
 
-  // Dispatch unique hand-authored primitives for THIS exact spell:
-  // - forward polarity: strictly primaryOp + secondaryOp (NEVER polarityOp!)
-  // - reverse polarity (Evacuation / inverse): primaryOp + polarityOp
-  let entitiesAffected = 0;
-  let blocksModified = 0;
-  const notes: string[] = [];
-
-  const primaryRes = dispatchSpellOp(spec.primaryOp, ctx);
-  entitiesAffected += primaryRes.entities;
-  blocksModified += primaryRes.blocks;
-  if (primaryRes.note) notes.push(primaryRes.note);
-
-  if (spec.polarity === 'reverse') {
-    const revRes = dispatchSpellOp(spec.polarityOp, ctx);
-    entitiesAffected += revRes.entities;
-    blocksModified += revRes.blocks;
-    if (revRes.note) notes.push(revRes.note);
-  } else {
-    const secRes = dispatchSpellOp(spec.secondaryOp, ctx);
-    entitiesAffected += secRes.entities;
-    blocksModified += secRes.blocks;
-    if (secRes.note) notes.push(secRes.note);
+  const book = options?.book ?? new WardBook();
+  book.emit(
+    port.getPlayerId(),
+    'cast',
+    {
+      n: evaluation.effectiveCost,
+      e: null,
+      by: null,
+      at: port.getPlayerLocation(),
+      type: spec.chamberCode,
+      kind: spec.figure,
+      stop: () => undefined,
+    },
+    nowTick,
+  );
+  const arcana = new ArcanaContext({
+    spec,
+    inverted: isInverted(spec),
+    mods,
+    port,
+    book,
+    config,
+    arcane: state,
+    maxMana: getMaxFocus(discoveredCount, config),
+    manaSpent: evaluation.effectiveCost,
+    grimoire,
+    store,
+  });
+  const origin = port.getPlayerLocation();
+  const direction = normalizeVector(port.getPlayerViewDirection());
+  const focalPoint =
+    spec.figure === 'A' ? up(origin, 0.5) : (arcana.aim?.location ?? up(arcana.top, 0.2));
+  try {
+    spec.body(arcana);
+  } catch (err) {
+    console.warn(`[ArsMagna:${spec.id}]`, err);
+    arcana.fail('A câmara não se abriu.');
   }
+  arcana.settle();
+
+  const particleVars = buildParticleVariables(
+    { ...spec, radius: spec.radius + mods.radiusBonus },
+    direction,
+  );
+  const { entities: entitiesAffected, blocks: blocksModified, notes } = arcana.tally;
 
   // GPU Molang particles: 1 primary call + max 1 extra burst on Synergy/Triplicatio
   let particlesSpawned = 0;
@@ -360,13 +212,12 @@ export function executeSpell(
 
   const tags: string[] = [];
   if (hourMatches) tags.push(`Hora ${activeHour.element}`);
-  if (elementalMult >= 1.3) tags.push('Contrariedade 1.35×');
   if (catalystUsed) tags.push(catalystUsed);
   if (epizeucticonTriggered) tags.push('Epizeucticon');
   if (newlyDiscovered) tags.push('NOVO!');
 
   const tagSuffix = tags.length > 0 ? ` §e[${tags.join(' | ')}]` : '';
-  const summary = `§b[${spec.chamberCode}] §f${spec.ptName}§7: ${notes.slice(0, 2).join(' • ')}${tagSuffix}`;
+  const summary = `§b[${spec.chamberCode}] §f${spec.ptName}§7: ${notes.length > 0 ? notes.slice(0, 2).join(' • ') : clip(spec.effectSummary, 110)}${tagSuffix}`;
   port.setActionBar(summary);
 
   return {
@@ -380,6 +231,7 @@ export function executeSpell(
     particlesSpawned,
     entitiesAffected,
     blocksModified,
+    fizzled: arcana.tally.failed,
     summary,
     evaluation,
   };
