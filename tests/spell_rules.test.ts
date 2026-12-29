@@ -1,65 +1,114 @@
 import { describe, expect, it } from 'vitest';
-import { getElementalHour } from '../src/domain/lavinhetaCycle.js';
-import { getAllSpells } from '../src/engine/combinatorialEngine.js';
-import { createPlayerArcaneState } from '../src/engine/focusSystem.js';
+import type { Being } from '../src/domain/arcana.js';
+import type { WorldConfig } from '../src/domain/types.js';
+import { getSpellById } from '../src/engine/combinatorialEngine.js';
+import { createPlayerArcaneState, MAX_FOCUS } from '../src/engine/focusSystem.js';
 import { DEFAULT_WORLD_CONFIG } from '../src/engine/worldConfig.js';
 import { loadGrimoireState } from '../src/persistence/grimoireStorage.js';
+import { WardBook } from '../src/runtime/arcana/wardBook.js';
 import { executeSpell } from '../src/runtime/spellExecutor.js';
-import type { EntitySnapshot } from '../src/runtime/worldTables.js';
 import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
 
-function castPrimary(variant: string, port: MockWorldPort, allowPvP = false) {
-  const spell = getAllSpells().find(
-    (s) => s.polarity === 'forward' && s.primaryOp.variant === variant,
-  );
-  if (!spell) throw new Error(`No spell with primaryOp ${variant}`);
+function caster(port: MockWorldPort, config: Partial<WorldConfig> = {}) {
   const store = new InMemoryPropertyStore();
-  return executeSpell(spell, createPlayerArcaneState(), loadGrimoireState(store), store, port, {
-    config: { ...DEFAULT_WORLD_CONFIG, allowPvP },
-  });
+  const state = createPlayerArcaneState();
+  const grimoire = loadGrimoireState(store);
+  const book = new WardBook();
+  port.openAir = true;
+  return {
+    state,
+    book,
+    cast(id: string) {
+      const spell = getSpellById(id);
+      if (!spell) throw new Error(`Missing ${id}`);
+      port.currentTick += 20;
+      return executeSpell(spell, state, grimoire, store, port, {
+        config: { ...DEFAULT_WORLD_CONFIG, ...config },
+        book,
+      });
+    },
+  };
 }
 
-function aimedAt(typeId: string): EntitySnapshot {
+function aimedAt(typeId: string, families: readonly string[]): Being {
   return {
     id: 'aimed',
     typeId,
     location: { x: 0, y: 64, z: 6 },
     isPlayer: typeId === 'minecraft:player',
-    isHostile: false,
+    isHostile: families.includes('monster'),
     isUndead: false,
     isItem: false,
-    typeFamilies: [],
+    health: { current: 20, max: 20 },
+    typeFamilies: families,
   };
 }
 
-describe('swap_position respects allowPvP', () => {
+describe('Spells obey the rules of the world', () => {
   it.each([
-    ['minecraft:player', false, false],
-    ['minecraft:player', true, true],
-    ['minecraft:cow', false, true],
-    ['minecraft:villager_v2', false, true],
-  ])('aiming at %s with allowPvP=%s swaps: %s', (typeId, allowPvP, swaps) => {
-    const port = new MockWorldPort();
-    port.entities = [aimedAt(typeId)];
-    castPrimary('swap_position', port, allowPvP);
-    expect(port.teleportedEntities.includes('aimed')).toBe(swaps);
-    expect(port.playerLocation.z === 6).toBe(swaps);
-  });
-});
-
-describe('hour spells go to the announced hour from any starting time', () => {
-  it.each([
-    ['time_dawn_aer', 0, 'Aer'],
-    ['time_noon_ignis', 6000, 'Ignis'],
-    ['time_dusk_terra', 12000, 'Terra'],
-    ['time_night_aqua', 18000, 'Aqua'],
-  ])('%s', (variant, expectedTicks, element) => {
-    for (const start of [0, 1234, 6000, 12_500, 23_999]) {
+    ['minecraft:player', ['player'], false, false],
+    ['minecraft:player', ['player'], true, true],
+    ['minecraft:cow', ['cow'], false, true],
+  ])(
+    'changing places with %s (%s) while allowPvP=%s works: %s',
+    (typeId, families, allowPvP, swaps) => {
       const port = new MockWorldPort();
-      port.timeOfDay = start;
-      expect(castPrimary(variant, port).castOk).toBe(true);
-      expect(port.timeOfDay).toBe(expectedTicks);
-      expect(getElementalHour(port.timeOfDay).element).toBe(element);
+      port.entities = [aimedAt(typeId, families)];
+      caster(port, { allowPvP }).cast('III:GI:F');
+      expect(port.teleportedEntities.includes('aimed')).toBe(swaps);
+    },
+  );
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('another player is wounded only when allowPvP=%s', (allowPvP, wounded) => {
+    const port = new MockWorldPort();
+    port.blocks.clear();
+    port.entities = [aimedAt('minecraft:player', ['player'])];
+    caster(port, { allowPvP }).cast('IV:EEE');
+    expect(port.damagedEntities.includes('aimed')).toBe(wounded);
+    expect(port.damagedEntities).not.toContain(port.getPlayerId());
+  });
+
+  it('never wounds villagers', () => {
+    const port = new MockWorldPort();
+    port.entities = [aimedAt('minecraft:villager_v2', ['villager'])];
+    caster(port, { allowPvP: true }).cast('IV:EEE');
+    expect(port.damagedEntities).toEqual([]);
+  });
+
+  it('changes no block when the world forbids it', () => {
+    for (const allowed of [false, true]) {
+      const port = new MockWorldPort();
+      port.setSeedBlock({ x: 0, y: 64, z: 4 }, 'minecraft:oak_sapling');
+      for (let y = 65; y < 72; y += 1) port.setSeedBlock({ x: 0, y, z: 4 }, 'minecraft:air');
+      port.raycastBlock = () => port.getBlock({ x: 0, y: 64, z: 4 });
+      port.entities = [];
+      caster(port, { allowTerrainModification: allowed }).cast('IV:GEH');
+      expect(port.getBlock({ x: 0, y: 64, z: 4 })?.typeId).toBe(
+        allowed ? 'minecraft:oak_log' : 'minecraft:oak_sapling',
+      );
     }
+  });
+
+  it('speeds up furnaces only when the world allows it', () => {
+    for (const allowed of [false, true]) {
+      const port = new MockWorldPort();
+      port.seedFurnace({ x: 0, y: 64, z: 4 }, { typeId: 'minecraft:raw_iron', amount: 8 });
+      caster(port, { allowFurnaceAcceleration: allowed }).cast('IV:EEF');
+      expect(port.furnaces.get('0,64,4')?.output?.amount ?? 0).toBe(allowed ? 8 : 0);
+    }
+  });
+
+  it('gives mana and waiting time back when there was nothing to act on', () => {
+    const port = new MockWorldPort();
+    port.entities = [];
+    port.raycastEntity = () => null;
+    const { cast, state } = caster(port);
+    const res = cast('III:CE:F');
+    expect(res.fizzled).toBe(true);
+    expect(state.focus).toBe(MAX_FOCUS);
+    expect(state.cooldowns.size).toBe(0);
   });
 });

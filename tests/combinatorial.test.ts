@@ -89,14 +89,16 @@ describe('Ars Magna v3.0 Combinatorial Engine (819 spells)', () => {
     const uniqueIds = new Set(spells.map((s) => s.id));
     const uniquePtNames = new Set(spells.map((s) => s.ptName));
     const uniqueLatinNames = new Set(spells.map((s) => s.latinName));
-    const uniqueSignatures = new Set(spells.map((s) => s.behavioralSignature));
+    const uniqueBodies = new Set(spells.map((s) => s.body));
+    const uniqueEffects = new Set(spells.map((s) => s.effectSummary));
     const uniqueArborsUsed = new Set(spells.map((s) => s.arborId));
     const uniqueEmittersUsed = new Set(spells.map((s) => s.particlePreset));
 
     expect(uniqueIds.size).toBe(819);
     expect(uniquePtNames.size).toBe(819);
     expect(uniqueLatinNames.size).toBe(819);
-    expect(uniqueSignatures.size).toBe(819);
+    expect(uniqueBodies.size).toBe(819);
+    expect(uniqueEffects.size).toBe(819);
     expect(uniqueArborsUsed.size).toBe(16);
     expect(uniqueEmittersUsed.size).toBe(36);
 

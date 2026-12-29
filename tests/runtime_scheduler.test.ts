@@ -44,6 +44,22 @@ describe('Temporary blocks — real restoreBlock path', () => {
   });
 });
 
+describe('Temporary blocks placed twice on the same spot', () => {
+  it('keeps the first original and the new time', () => {
+    resetFakeMinecraft();
+    const dim = world.getDimension(OVERWORLD);
+    const scheduler = new WorldRuntimeScheduler();
+    dim.blocks.set('0,66,0', 'minecraft:ice');
+    scheduler.trackBlock(OVERWORLD, LOC, 'minecraft:water', 'minecraft:ice', 100);
+    dim.blocks.set('0,66,0', 'minecraft:glass');
+    scheduler.trackBlock(OVERWORLD, LOC, 'minecraft:ice', 'minecraft:glass', 300);
+    scheduler.tick(100);
+    expect(dim.typeAt(LOC)).toBe('minecraft:glass');
+    scheduler.tick(300);
+    expect(dim.typeAt(LOC)).toBe('minecraft:water');
+  });
+});
+
 /** Tests drive the real scheduler with fake entities. */
 const asEntity = (e: FakeEntity): Entity => e as unknown as Entity;
 

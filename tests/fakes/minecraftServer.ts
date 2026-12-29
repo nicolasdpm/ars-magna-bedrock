@@ -71,6 +71,17 @@ export class FakeEntity {
   get isValid(): boolean {
     return this.loaded && !this.removed;
   }
+  /** Families decide who counts as hostile; other components are not simulated. */
+  families: readonly string[] = [];
+  readonly dimension = { id: 'minecraft:overworld' };
+  getComponent(name: string): unknown {
+    return name === EntityComponentTypes.TypeFamily
+      ? { getTypeFamilies: () => [...this.families] }
+      : undefined;
+  }
+  hasComponent(): boolean {
+    return false;
+  }
   addTag(tag: string): boolean {
     this.tags.add(tag);
     return true;
@@ -132,7 +143,36 @@ export class FakeDimension {
   }
 }
 
+/** `world.afterEvents.x.subscribe(f)` on one side, `fire('after.x', event)` on the other. */
+class FakeSignals {
+  private readonly listeners = new Map<string, ((event: never) => void)[]>();
+
+  side(prefix: string): Record<string, { subscribe(act: (event: never) => void): void }> {
+    return new Proxy(
+      {},
+      {
+        get: (_target, name) => ({
+          subscribe: (act: (event: never) => void) => {
+            const key = `${prefix}.${String(name)}`;
+            this.listeners.set(key, [...(this.listeners.get(key) ?? []), act]);
+          },
+        }),
+      },
+    );
+  }
+  fire<T>(name: string, event: T): T {
+    for (const act of this.listeners.get(name) ?? []) act(event as never);
+    return event;
+  }
+  clear(): void {
+    this.listeners.clear();
+  }
+}
+
 class FakeWorld {
+  readonly signals = new FakeSignals();
+  readonly afterEvents = this.signals.side('after');
+  readonly beforeEvents = this.signals.side('before');
   nextEntityId = 1;
   timeOfDay = 0;
   propertyWrites = 0;
@@ -143,6 +183,7 @@ class FakeWorld {
     this.reset();
   }
   reset(): void {
+    this.signals.clear();
     this.nextEntityId = 1;
     this.timeOfDay = 0;
     this.propertyWrites = 0;
