@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { TOTAL_SPELL_COUNT } from '../src/domain/types.js';
+import { getDefaultSpell } from '../src/engine/combinatorialEngine.js';
+import {
+  commitCast,
+  createPlayerArcaneState,
+  evaluateCast,
+  MAX_FOCUS,
+} from '../src/engine/focusSystem.js';
 import {
   assignQuickSlot,
   BITSET_BASE64_LENGTH,
@@ -7,8 +14,10 @@ import {
   BITSET_V2_BYTE_LENGTH,
   countDiscovered,
   decodeBitsetBase64,
+  encodeArcaneState,
   encodeBitsetBase64,
   isBitSet,
+  loadArcaneState,
   loadGrimoireState,
   MAX_ANCHORS,
   MAX_FAVORITES,
@@ -160,5 +169,40 @@ describe('Grimoire v3.0 DynamicProperties Persistence (819-bit Base64 + v2 Migra
     expect(reloaded.anchors).toHaveLength(MAX_ANCHORS);
     expect(reloaded.anchors[2]?.name).toBe('Athanor');
     expect(reloaded.unlockedParadoxa).toEqual([1, 8]);
+  });
+});
+
+describe('Mana and cooldowns survive leaving the world', () => {
+  it('restores spent mana and the remaining cooldown even when currentTick restarts', () => {
+    const store = new InMemoryPropertyStore();
+    const spell = getDefaultSpell();
+    const state = createPlayerArcaneState();
+    const evaluation = evaluateCast(state, spell, 0, 90_000);
+    commitCast(state, spell, evaluation, 90_000);
+    store.set(STORAGE_KEYS.arcaneState, encodeArcaneState(state, 90_005));
+
+    const back = loadArcaneState(store, 3);
+    expect(back.focus).toBe(MAX_FOCUS - evaluation.effectiveCost);
+    const again = evaluateCast(back, spell, 0, 3);
+    expect(again.reason).toBe('on_cooldown');
+    expect(again.remainingCooldownTicks).toBe(evaluation.effectiveCooldownTicks - 5);
+  });
+
+  it('gives new players the full reserve and ignores expired or corrupted data', () => {
+    const store = new InMemoryPropertyStore();
+    expect(loadArcaneState(store, 0).focus).toBe(MAX_FOCUS);
+
+    const state = createPlayerArcaneState();
+    state.cooldowns.set('IV:BBB', 50);
+    expect(encodeArcaneState(state, 50)).toBe('{"focus":100,"cooldowns":{}}');
+
+    for (const bad of ['{oops', '3', '{"focus":"x","cooldowns":{"IV:BBB":"y"}}']) {
+      store.set(STORAGE_KEYS.arcaneState, bad);
+      const loaded = loadArcaneState(store, 0);
+      expect(loaded.focus).toBe(MAX_FOCUS);
+      expect(loaded.cooldowns.size).toBe(0);
+    }
+    store.set(STORAGE_KEYS.arcaneState, '{"focus":-7}');
+    expect(loadArcaneState(store, 0).focus).toBe(0);
   });
 });

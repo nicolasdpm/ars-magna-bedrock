@@ -1,3407 +1,2539 @@
-import type { CanonicalSpellAuthorEntry } from '../domain/spellSchema.js';
+import {
+  type Being,
+  bare,
+  cell,
+  dist,
+  mid,
+  plus,
+  SIDES,
+  type SpellScript,
+  sameCell,
+  share,
+  square,
+  up,
+  type Vec,
+} from '../domain/arcana.js';
+
+const HARMFUL = /poison|wither|slowness|weakness|blind|dark|fatigue|hunger|nausea|levit/;
+const CROPS = /^minecraft:(wheat|carrots|potatoes|beetroot|nether_wart)$/;
 
 /**
- * Ábaco 7 de Kircher — Virtus (H··): 81 feitiços ternários (HBB..HKK).
- * Doutrina: Raimundo Lúlio (Ars Generalis Ultima, Arbor Scientiae — Vegetalis,
- * Elementalis, Sensualis, Moralis, Maternalis e demais 16 Árvores, Insertio #75),
- * Bernardus de Lavinheta (4 Potências Vegetativas: Appetitiva/Attractiva,
- * Retentiva, Digestiva, Expulsiva; 4 Graus Botânicos; Hortulus Medicus;
- * 21 Regras Farmacológicas) e Athanasius Kircher (Ars Magna Sciendi, Ábaco VII).
+ * Abacus 7, Virtus (H··): to strengthen, to train, to cultivate, to give oneself.
+ * Middle letter: by which logic. Last letter: whom or what.
  */
-export const ABACUS_7_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
-  // ── Linha HB (Virtus · Differentia) — Discernimento vegetal e poda seletiva ──
-  {
-    figure: 'IV',
-    code: 'HBB',
-    letters: ['H', 'B', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Poda Discriminativa da Seiva',
-    titleLatin: 'Putatio Discriminativa Suci',
-    propositionPt:
-      'A virtude vegetativa discerne pela potência expulsiva o ramo estéril da haste fértil.',
-    propositionLatin:
-      'Virtus vegetativa per potentiam expulsivam ramum sterilem a stirpe fertili discernit.',
-    effectSummaryPt:
-      'Limpa vegetação rasteira e cipós intrusivos, prepara a terra lavrada e libera ervas puras.',
-    offhandHintPt: 'Tesoura na secundária: amplia o raio de limpeza do sub-bosque.',
-    arborId: 'vegetalis',
-    arborPart: 'rami',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'prune_underbrush', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'till_soil', param: 4 },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 0,
-      glyphCol: 0,
-      arms: 3,
-      spinDeg: 28,
-      height: 1.8,
+export const ABACUS_7: readonly SpellScript[] = [
+  // ── HB·: virtue by Difference ─────────────────────────────────────────────
+  [
+    'HBB',
+    'Fé, Esperança, Caridade',
+    'Fides, Spes, Caritas',
+    'Por 90 s, cada virtude age na sua hora: no escuro, a fé dá Visão e Resistência; com menos da metade da vida, a esperança dá Regeneração; com alguém ferido a 8 blocos, a caridade o cura 1 a cada 2 s.',
+    'Três virtudes que vêm de Deus, distintas, e uma só vida nelas.',
+    'As quatro cardeais: fortaleza (Resistência com três ou mais inimigos perto), temperança (Velocidade com a fome entre 8 e 15), prudência (Invisibilidade ao agachar), justiça (3 a mais no golpe contra quem já o feriu).',
+    16,
+    75,
+    (c) => {
+      const debtors = new Set<string>();
+      if (c.inv) {
+        c.when('hurt', 90, (ev) => ev.e && debtors.add(ev.e.id));
+        c.when('strike', 90, (ev) => {
+          if (debtors.has(ev.e?.id ?? '')) ev.n += 3;
+        });
+      }
+      c.every(2, 45, () => {
+        if (c.inv) {
+          if (c.foes(8).length >= 3) c.fx(c.me, 'resistance', 3, 2);
+          if (c.food >= 8 && c.food <= 15) c.fx(c.me, 'speed', 3);
+          if (c.sneak) c.fx(c.me, 'invisibility', 2);
+          return;
+        }
+        if (c.light(c.at) < 6) {
+          c.fx(c.me, 'night_vision', 13);
+          c.fx(c.me, 'resistance', 3);
+        }
+        if (c.hp < c.maxHp / 2) c.fx(c.me, 'regeneration', 4);
+        c.heal(
+          c
+            .folk(8)
+            .slice(1)
+            .find((f) => share(f) < 0.99),
+          1,
+        );
+      });
     },
-    sound: {
-      primarySoundId: 'block.sweet_berry_bush.pick',
-      secondarySoundId: 'dig.grass',
-      pitchOffset: 0.05,
+  ],
+  [
+    'HBC',
+    'Machado das Florestas',
+    'Securis Sylvarum',
+    'Derruba de uma vez a árvore mirada, do pé à copa, e deixa os troncos no chão. Casa de madeira ele não toca: só árvore.',
+    'Força que sabe distinguir a árvore da casa, e alcança até o último galho.',
+    'A árvore tomba inteira para onde você olha: fica deitada no chão, tronco a tronco, e quem estiver no caminho sofre 2 por tronco, até 24.',
+    16,
+    8,
+    (c) => {
+      const base = c.is(c.spot, 'log') ? cell(c.spot) : c.find('log', 3, c.spot, 1)[0];
+      if (!base) return c.fail('Mire uma árvore.');
+      const wood = bare(c.type(base)).replace(/_log|_stem/, '');
+      const crushed = new Set<string>();
+      if (!c.inv) {
+        const n = c.fell(base);
+        if (n === 0) return c.fail('Isso não é uma árvore solta.');
+        c.wear(n);
+        return c.say(`${n} tronco(s).`);
+      }
+      let foot = cell(base);
+      while (c.is(up(foot, -1), 'log')) foot = up(foot, -1);
+      let h = 0;
+      while (c.is(up(foot, h), 'log') && h < 24) h += 1;
+      if (c.find('leaf', 4, up(foot, h), 1).length === 0) return c.fail('Isso não é uma árvore.');
+      const x = Math.abs(c.look.x) > Math.abs(c.look.z);
+      const step = x ? { x: Math.sign(c.look.x), z: 0 } : { x: 0, z: Math.sign(c.look.z) || 1 };
+      for (let i = 0; i < h; i += 1) c.wipe(up(foot, i));
+      for (let i = 0; i < h; i += 1) {
+        const p = c.ground(plus(foot, step.x * i, 0, step.z * i), 3);
+        for (const e of c.foes(1.8, plus(foot, step.x * i, 0, step.z * i))) {
+          if (crushed.has(e.id)) continue;
+          crushed.add(e.id);
+          c.hurt(e, Math.min(24, h * 2));
+        }
+        if (!p || !c.turn(p, `${wood}_log`)) c.item(`${wood}_log`, up(foot));
+        else c.after(0.5, () => c.setState(p, 'pillar_axis', x ? 'x' : 'z'));
+      }
+      c.sound('random.explode', 1.4);
+      return undefined;
     },
-    baseFocusCost: 11,
-    baseCooldownTicks: 26,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 100,
-    doctrineNotePt: 'Ábaco VII, Linha HB: Differentia aplicada à potência expulsiva.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBC',
-    letters: ['H', 'B', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Machado das Florestas',
-    titleLatin: 'Securis Sylvarum',
-    propositionPt:
-      'Virtude vegetativa aplicada com prudência: colhe troncos naturais sem ferir construções.',
-    propositionLatin: 'Vigor herbarum virtutem sanativam ab amarore silvestri concorditer separat.',
-    effectSummaryPt:
-      'Derruba árvores naturais completas com segurança (BFS) e poda o sub-bosque próximo.',
-    offhandHintPt: 'Ervas ou flores: favorecem extratos regenerativos mais potentes.',
-    arborId: 'maternalis',
-    arborPart: 'folia',
-    formaId: 92,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'fell_tree_bfs' },
-    secondaryOp: { kind: 'botany', variant: 'prune_underbrush' },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 4,
-      spinDeg: -36,
-      height: 2.2,
+  ],
+  [
+    'HBD',
+    'Aclimatação',
+    'Assuefactio Caelo',
+    'Por 5 min, 15 s seguidos num ambiente o acostumam a ele por 4 min: na água, respirar; junto da lava, não queimar; no alto (acima de 120), cair devagar; no escuro, enxergar.',
+    'O corpo aprende o céu sob o qual vive, e não outro.',
+    'Acostuma os aliados a até 6 blocos ao ambiente em que você já está, na hora, por 60 s.',
+    11,
+    150,
+    (c) => {
+      const climate = (): string =>
+        c.me.inWater
+          ? 'water_breathing'
+          : c.find('lava', 5, c.at, 1).length > 0
+            ? 'fire_resistance'
+            : c.at.y > 120
+              ? 'slow_falling'
+              : c.light(c.at) < 4
+                ? 'night_vision'
+                : '';
+      if (c.inv) {
+        const gift = climate();
+        if (!gift) return c.fail('O ambiente aqui é ameno.');
+        for (const f of c.folk(6)) c.fx(f, gift, 60);
+        return;
+      }
+      let last = '';
+      let stay = 0;
+      c.every(3, 100, () => {
+        const now = climate();
+        stay = now !== '' && now === last ? stay + 1 : 0;
+        last = now;
+        if (stay !== 5) return;
+        c.fx(c.me, now, 240);
+        c.say(`Acostumado: ${now}.`);
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.anvil_land',
-      pitchOffset: 0.14,
+  ],
+  [
+    'HBE',
+    'Exercício',
+    'Exercitatio',
+    'Por 3 min, treina a parte do corpo que você usar: a cada 8 pulos, Salto; a cada 8 golpes, Força; a cada 10 blocos quebrados, Pressa. Cada treino dura 40 s e sobe um grau por série, até três.',
+    'O homem se fortalece por partes, e cada parte pelo seu próprio esforço.',
+    'Descanso por partes: ficar sem pular, golpear e quebrar por 10 s cura 2, e assim por diante.',
+    12,
+    120,
+    (c) => {
+      if (c.inv) {
+        let rest = 0;
+        for (const deed of ['jump', 'strike', 'mine'] as const) {
+          c.when(deed, 180, () => {
+            rest = 0;
+          });
+        }
+        return c.every(1, 180, () => {
+          rest += 1;
+          if (rest % 10 === 0) c.heal(c.me, 2);
+        });
+      }
+      const drills = [
+        ['jump', 8, 'jump_boost'],
+        ['strike', 8, 'strength'],
+        ['mine', 10, 'haste'],
+      ] as const;
+      for (const [deed, series, gift] of drills) {
+        let n = 0;
+        c.when(deed, 180, () => {
+          n += 1;
+          if (n % series === 0) c.fx(c.me, gift, 40, Math.min(3, n / series));
+        });
+      }
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Hortulus Medicus de Lavinheta: extração seletiva do 2º grau botânico.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBD',
-    letters: ['H', 'B', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Degelo Seletivo das Lavouras',
-    titleLatin: 'Regelatio Selectiva Segetum',
-    propositionPt:
-      'A virtude calorífica afasta a geada contrária da semente sem ferir o broto tenro.',
-    propositionLatin:
-      'Virtus calorifica pruinam contrariam a semine depellit sine laesione germinis.',
-    effectSummaryPt:
-      'Remove neve acumulada sobre plantações, aquece gelo próximo e irriga o solo fértil.',
-    offhandHintPt: 'Balde de água ou tocha: prolonga a proteção térmica do canteiro.',
-    arborId: 'elementalis',
-    arborPart: 'folia',
-    formaId: 68,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'clear_crop_snow', param: 7 },
-    secondaryOp: { kind: 'alchemy', variant: 'melt_ice', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil', param: 4 },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 42,
-      height: 2.6,
+  ],
+  [
+    'HBF',
+    'Dar a Face ao Medo',
+    'Metui Obviam',
+    'Por 30 s, o que vem de frente mal o fere: golpe de quem você está olhando tira só um terço. Pelas costas, tira tudo.',
+    'A coragem distingue: do medo que se encara sobra pouco, do que se foge sobra inteiro.',
+    'Guarda das costas: o golpe que vem de trás é que tira só um terço.',
+    14,
+    28,
+    (c) =>
+      c.when('hurt', 30, (ev) => {
+        if (!ev.e) return;
+        const x = ev.e.location.x - c.at.x;
+        const z = ev.e.location.z - c.at.z;
+        const facing = (x * c.look.x + z * c.look.z) / Math.max(0.5, Math.hypot(x, z));
+        if (c.inv ? facing < -0.2 : facing > 0.5) {
+          ev.n /= 3;
+          c.sound('random.anvil_land', 1.7);
+        }
+      }),
+  ],
+  [
+    'HBG',
+    'Ofício do Cão',
+    'Canis Officium',
+    'Ensina um ofício ao animal domado mais próximo, por 3 min, conforme o que você segura: espada, ataque (Força 2); escudo ou lingote, guarda (Resistência 3 e chama os inimigos); comida, enfermeiro (cura você 1 a cada 3 s se estiver a 6 blocos); outra coisa, batedor (Velocidade 2).',
+    'Cada animal tem uma força, e o bom dono distingue para que serve.',
+    'Dá folga a todos: os animais domados a até 12 blocos curam 10 e não atraem mais ninguém por 30 s, invisíveis.',
+    11,
+    60,
+    (c) => {
+      const pets = c.folk(12).filter((f) => f.isTamed);
+      const pet = pets[0];
+      if (!pet) return c.fail('Falta um animal domado.');
+      if (c.inv) {
+        for (const p of pets) {
+          c.heal(p, 10);
+          c.fx(p, 'invisibility', 30);
+        }
+        return;
+      }
+      const held = c.hand?.typeId ?? '';
+      if (/sword|axe/.test(held)) {
+        c.title(pet, '§cAtaque', 180);
+        return c.fx(pet, 'strength', 180, 2);
+      }
+      if (/shield|ingot/.test(held)) {
+        c.title(pet, '§9Guarda', 180);
+        c.fx(pet, 'resistance', 180, 3);
+        return c.every(4, 45, () => {
+          const n = c.now(pet);
+          for (const e of c.foes(8, n?.location ?? c.at)) c.provoke(e, n);
+          return n !== null;
+        });
+      }
+      if (/bread|apple|beef|pork|chicken|mutton|cod|carrot|wheat/.test(held)) {
+        c.title(pet, '§aEnfermeiro', 180);
+        return c.every(3, 60, () => {
+          const n = c.now(pet);
+          if (n && dist(n.location, c.at) < 6) c.heal(c.me, 1);
+          return n !== null;
+        });
+      }
+      c.title(pet, '§eBatedor', 180);
+      c.fx(pet, 'speed', 180, 2);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.08,
+  ],
+  [
+    'HBH',
+    'Desbaste',
+    'Raritas Sationis',
+    'Na plantação a até 6 blocos, arranca uma planta verde sim, outra não, devolvendo a semente, e as que ficam amadurecem por inteiro.',
+    'Quem quer fruto forte escolhe o que deixar e o que tirar.',
+    'Preenche as falhas: nas fileiras a até 6 blocos, toda terra arada vazia entre duas plantas iguais recebe outra igual.',
+    13,
+    22,
+    (c) => {
+      const crops = c.find('crop', 6, c.at, 80).filter((p) => CROPS.test(c.type(p)));
+      const seeds: Record<string, string> = {
+        wheat: 'wheat_seeds',
+        carrots: 'carrot',
+        potatoes: 'potato',
+        beetroot: 'beetroot_seeds',
+      };
+      if (c.inv) {
+        let n = 0;
+        for (const f of c.find('farmland', 6, up(c.at, -1), 80)) {
+          const p = up(cell(f));
+          if (!c.free(p)) continue;
+          const twin = [
+            [plus(p, 1, 0, 0), plus(p, -1, 0, 0)],
+            [plus(p, 0, 0, 1), plus(p, 0, 0, -1)],
+          ].find(([a, b]) => CROPS.test(c.type(a)) && c.type(a) === c.type(b));
+          if (twin && c.turn(p, bare(c.type(twin[0])))) n += 1;
+        }
+        return n > 0
+          ? c.say(`${n} falha(s) preenchida(s).`)
+          : c.fail('Não há falhas entre iguais.');
+      }
+      const green = crops.filter((p) => !c.ripe(p));
+      if (green.length < 2) return c.fail('Não há o que desbastar.');
+      for (const p of green) {
+        const q = cell(p);
+        if (Math.abs(q.x + q.z) % 2 === 0) c.ripen(p, 7);
+        else {
+          const seed = seeds[bare(c.type(p))];
+          if (c.wipe(p) && seed) c.give(seed);
+        }
+      }
+      return undefined;
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 28,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Contrarietas (D) domada pela virtude digestiva solar.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBE',
-    letters: ['H', 'B', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Corte do Lenhador Metódico',
-    titleLatin: 'Caesura Lignatoris Methodica',
-    propositionPt:
-      'A força vegetativa identifica a árvore inteira pelo tronco e a abate com economia.',
-    propositionLatin: 'Vis vegetativa arborem totam per truncum cognoscit et ordinate caedit.',
-    effectSummaryPt:
-      'Derruba a árvore conectada por busca BFS, recolhe os itens ao inventário e planta nova muda.',
-    offhandHintPt: 'Machado: dobra a altura máxima da copa derrubada.',
-    arborId: 'humanalis',
-    arborPart: 'truncus',
-    formaId: 19,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'fell_tree_bfs', param: 48 },
-    secondaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling', param: 1 },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 3,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: -50,
-      height: 3.1,
+  ],
+  [
+    'HBI',
+    'Provado no Fogo',
+    'Igne Probatum',
+    'Junto do fogo ou da lava, a até 6 blocos, e com um carvão: quatro ferros brutos da mochila saem em cinco barras. O fogo separa a escória, e nada se perde.',
+    'O ouro se prova no fogo, e o homem no cadinho da tribulação.',
+    'Prova o ouro: três ouros brutos saem em quatro barras.',
+    13,
+    8,
+    (c) => {
+      const hearth = (['fire', 'lava', 'furnace'] as const).some(
+        (g) => c.find(g, 6, c.at, 1).length > 0,
+      );
+      const camp = c.find(['minecraft:campfire', 'minecraft:magma'], 6, c.at, 1).length > 0;
+      if (!hearth && !camp) return c.fail('Falta fogo por perto.');
+      const [raw, n, out] = c.inv
+        ? (['raw_gold', 3, 'gold_ingot'] as const)
+        : (['raw_iron', 4, 'iron_ingot'] as const);
+      const fuel = ['coal', 'charcoal'].find((f) => c.count(`minecraft:${f}`) > 0);
+      if (!fuel || c.count(`minecraft:${raw}`) < n)
+        return c.fail(`Falta carvão ou ${n} de ${raw}.`);
+      c.take(fuel);
+      c.take(raw, n);
+      c.give(out, n + 1);
+      c.circle('flame', c.at, 1);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'dig.wood',
-      secondarySoundId: 'random.pop',
-      pitchOffset: -0.06,
+  ],
+  [
+    'HBK',
+    'Pedra de Amolar',
+    'Cos',
+    'Por 60 s, bata com a arma na pedra para afiá-la: cada batida soma 2 de dano aos próximos golpes, até 10. O fio dura oito golpes e se refaz na pedra.',
+    'O instrumento se torna melhor pelo contato com o que é mais duro que ele.',
+    'Bater com a ferramenta na pedra a endireita: 4 pontos por batida, até quinze vezes.',
+    12,
+    45,
+    (c) => {
+      let edge = 0;
+      let left = 0;
+      let taps = 0;
+      c.when('tap', 60, (ev) => {
+        if (!c.is(ev.at, 'stone') || (c.hand?.maxDurability ?? 0) === 0) return;
+        c.spark('crit', up(ev.at));
+        if (c.inv) {
+          taps += 1;
+          if (taps <= 15) c.repair(4);
+          return;
+        }
+        edge = Math.min(10, edge + 2);
+        left = 8;
+        c.say(`Fio: +${edge}`);
+      });
+      if (!c.inv)
+        c.when('strike', 60, (ev) => {
+          if (left <= 0) return;
+          ev.n += edge;
+          left -= 1;
+          if (left === 0) edge = 0;
+        });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 4.0,
-    basePower: 9,
-    baseDurationTicks: 100,
-    doctrineNotePt: 'Ars Fabrilis & Silvicultura: derrubada racional sem destruição da mata.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBF',
-    letters: ['H', 'B', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Destilação da Digestão Pura',
-    titleLatin: 'Destillatio Digestionis Purae',
-    propositionPt:
-      'O intelecto separa no alimento o úmido nutrimental da escória indigesta como ouro da prata.',
-    propositionLatin:
-      'Intellectus in cibo humidum nutrimentale a faece velut aurum ab argento separat.',
-    effectSummaryPt:
-      'Purifica alimentos e remove toxicidade digestiva, extrai essência vital e eleva a saciedade.',
-    offhandHintPt: 'Comida crua ou suspeita: converte em nutrição segura e restauradora.',
-    arborId: 'quaestionalis',
-    arborPart: 'radices',
-    formaId: 34,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    secondaryOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 0,
-      glyphCol: 4,
-      arms: 7,
-      spinDeg: 64,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'random.burp',
-      secondarySoundId: 'block.brewing_stand.brew',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 6,
-    baseRadius: 3.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'As 4 Digestões de Lavinheta (fóls. 228–229): fígado e coração.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBG',
-    letters: ['H', 'B', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ruptura da Raiz Parasita',
-    titleLatin: 'Ruptura Radicis Parasiticae',
-    propositionPt:
-      'A virtude retentiva recusa o parasita e converte sua força usurpada em alento próprio.',
-    propositionLatin:
-      'Virtus retentiva parasitum respuit et vim eius usurpatam in proprium halitum vertit.',
-    effectSummaryPt:
-      'Drena vitalidade do alvo hostil, restaura a própria saúde e marca a fraqueza da criatura.',
-    offhandHintPt: 'Enxada ou espada de ouro: amplia o retorno vital absorvido.',
-    arborId: 'moralis',
-    arborPart: 'radices',
-    formaId: 35,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain', param: 6 },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst', param: 4 },
-    polarityOp: { kind: 'combat_moral', variant: 'weakness_mark', param: 1 },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 8,
-      spinDeg: -72,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'mob.warden.heartbeat',
-      secondarySoundId: 'random.orb',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 3.0,
-    basePower: 10,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Potência expulsiva unida ao fim (G) defensivo.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBH',
-    letters: ['H', 'B', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cobertura Protetora do Canteiro',
-    titleLatin: 'Tegmen Tutelare Areae',
-    propositionPt:
-      'Dupla virtude resguarda a leira enxuta da aridez e ordena os sulcos em firmeza.',
-    propositionLatin: 'Duplex virtus aream siccam ab ariditate tuetur et sulcos firmiter ordinat.',
-    effectSummaryPt:
-      'Cobre e protege solo arado ressecado, nivela a terra próxima e ilumina a borda da horta.',
-    offhandHintPt: 'Sementes: reforçam a cobertura vegetal contra pisoteio.',
-    arborId: 'imperialis',
-    arborPart: 'branchae',
-    formaId: 56,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'dry_farmland_cover', param: 6 },
-    secondaryOp: { kind: 'terrain', variant: 'flatten_ground', param: 3 },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon', param: 1 },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 9,
-      spinDeg: 85,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'dig.dirt',
-      secondarySoundId: 'use.bone_meal',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Duplicatio H·H: guarda agrária e estabilidade do solo.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBI',
-    letters: ['H', 'B', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Bálsamo da Verdade Botânica',
-    titleLatin: 'Balsamum Veritatis Botanicae',
-    propositionPt:
-      'A virtude verdadeira purifica os humores e iguala o pulso vital na medida certa.',
-    propositionLatin: 'Virtus vera humores mundificat et pulsum vitalem in recta mensura aequat.',
-    effectSummaryPt:
-      'Cura ferimentos em surto suave, remove veneno ou definhamento e pacifica animais agitados.',
-    offhandHintPt: 'Mel ou lírio: expande a cura aos aliados próximos.',
-    arborId: 'apostolicalis',
-    arborPart: 'flores',
-    formaId: 60,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'heal_burst', param: 6 },
-    secondaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 3,
-      glyphCol: 7,
-      arms: 4,
-      spinDeg: -92,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'random.levelup',
-      secondarySoundId: 'mob.bee.pollinate',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Igualdade (I) entre temperamento corporal e graça curativa.',
-  },
-  {
-    figure: 'IV',
-    code: 'HBK',
-    letters: ['H', 'B', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Fogueira de Carvão Depurado',
-    titleLatin: 'Pyra Carbonis Depurati',
-    propositionPt:
-      'O menor resíduo lenhoso, retido pelo fogo lento, transmuta-se em carvão de pura brasa.',
-    propositionLatin: 'Minimus residuus ligneus lento igne retentus in carbonem purum vertitur.',
-    effectSummaryPt:
-      'Converte madeira bruta em carvão vegetal, acelera fornalhas vizinhas e fornece faísca de ignição.',
-    offhandHintPt: 'Troncos na mão secundária: são carbonizados diretamente.',
-    arborId: 'exemplificalis',
-    arborPart: 'fructus',
-    formaId: 12,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'charcoal_burn', param: 8 },
-    secondaryOp: { kind: 'alchemy', variant: 'furnace_accelerate', param: 3 },
-    polarityOp: { kind: 'instrument_music', variant: 'furnace_fuel_spark' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 0,
-      glyphCol: 8,
-      arms: 5,
-      spinDeg: 108,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'fire.ignite',
-      secondarySoundId: 'block.furnace.fire_crackle',
-      pitchOffset: -0.04,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 6,
-    baseRadius: 3.5,
-    basePower: 8,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Minoritas (K): aproveitamento total da biomassa residual.',
-  },
+  ],
 
-  // ── Linha HC (Virtus · Concordantia) — Enxertia, simbiose e floração ─────────
-  {
-    figure: 'IV',
-    code: 'HCB',
-    letters: ['H', 'C', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Enxerto da Oliveira Fecunda',
-    titleLatin: 'Insertio Olivae Fecundae',
-    propositionPt:
-      'Pela forma da enxertia, o garfo nobre concorda com o tronco silvestre e gera fruto melhor.',
-    propositionLatin:
-      'Per formam insertionis surculus nobilis cum trunco silvestri concordat et melius fructificat.',
-    effectSummaryPt:
-      'Aplica enxertia botânica (Insertio #75) em plantas e mudas, acelerando a floração ao redor.',
-    offhandHintPt: 'Mudas ou farinha de osso: multiplicam os enxertos bem-sucedidos.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'graft_insertio', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers', param: 3 },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 6,
-      spinDeg: -115,
-      height: 3.8,
+  // ── HC·: virtue by Concordance ────────────────────────────────────────────
+  [
+    'HCB',
+    'Levai as Cargas uns dos Outros',
+    'Alter Alterius Onera',
+    'Por 60 s, todo mal que chegar a você é dividido com o aliado mais próximo, a até 10 blocos: cada um o sofre pela metade do tempo.',
+    'Levai as cargas uns dos outros, e assim cumprireis a lei de Cristo.',
+    'Você leva sozinho: tira os males do aliado mais próximo e os toma para si, pela metade do tempo, e cura 6 dele.',
+    12,
+    45,
+    (c) => {
+      if (c.inv) {
+        const f = c
+          .folk(10)
+          .slice(1)
+          .find((x) => c.effects(x).some((y) => HARMFUL.test(y.id)));
+        if (!f) return c.fail('Nenhum aliado carrega males.');
+        for (const x of c.cleanse(f)) c.fx(c.me, x.id, Math.max(1, x.seconds / 2), x.level);
+        return c.heal(f, 6);
+      }
+      let sharing = false;
+      c.when('effect', 60, (ev) => {
+        if (sharing || !HARMFUL.test(ev.type)) return;
+        const f = c.folk(10)[1];
+        if (!f) return;
+        ev.stop();
+        const { type } = ev;
+        const half = Math.max(1, ev.n / 2);
+        c.after(0, () => {
+          sharing = true;
+          c.fx(c.me, type, half);
+          c.fx(f, type, half);
+          sharing = false;
+        });
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'mob.bee.pollinate',
-      pitchOffset: 0.1,
+  ],
+  [
+    'HCC',
+    'Segundo Salto',
+    'Saltus Alter',
+    'Por 90 s, agachar no ar dá um segundo salto, tão alto quanto o primeiro. Um por queda.',
+    'A asa treinada concorda com o pé: onde um acaba, a outra começa.',
+    'Agachar no ar arranca para a frente, rente, 8 blocos. Um por queda.',
+    12,
+    50,
+    (c) => {
+      let ready = true;
+      c.every(0.5, 180, () => {
+        if (c.me.onGround !== false) ready = true;
+      });
+      c.when('sneak', 90, () => {
+        if (!ready || (c.me.onGround !== false && c.free(up(c.at, -1)) === false)) return;
+        ready = false;
+        if (c.inv) c.fling(c.me, { x: c.look.x, y: 0, z: c.look.z }, 1.7, 0.2);
+        else c.fling(c.me, c.look, 0.25, 0.75);
+        c.circle('snow', c.at, 0.8);
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Arbor Scientiae fóls. 49–56: enxerto de oliveira em zambujeiro (Forma #75).',
-  },
-  {
-    figure: 'IV',
-    code: 'HCC',
-    letters: ['H', 'C', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aliança Verde das Folhagens',
-    titleLatin: 'Foedus Viride Frondium',
-    propositionPt:
-      'Dupla concordância entrelaça sebes vivas em muralha vegetal respirante e serena.',
-    propositionLatin:
-      'Duplex concordantia sepes vivas in murum vegetabilem spirantem et placidum nectit.',
-    effectSummaryPt:
-      'Ergue cerca viva de folhas e brotos, espalha musgo fértil e acalma feras próximas.',
-    offhandHintPt: 'Folhas ou tesoura: definem o adensamento da sebe viva.',
-    arborId: 'sensualis',
-    arborPart: 'folia',
-    formaId: 76,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'living_hedge', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'sporulate_moss', param: 4 },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 7,
-      spinDeg: 122,
-      height: 2.7,
+  ],
+  [
+    'HCD',
+    'Banho de Sol',
+    'Solis Lavacrum',
+    'Fique 8 s parado ao sol, a céu aberto: a vida máxima cresce 8 por 5 min.',
+    'O corpo e o céu se põem de acordo, e um guarda o que o outro dá.',
+    'Banho de lua: 8 s parado ao luar dão Força 2 por 4 min.',
+    11,
+    150,
+    (c) => {
+      if (c.isDay === c.inv || c.skylight(up(c.at)) < 14 || c.sky !== 'Clear') {
+        return c.fail(c.inv ? 'Falta luar sobre você.' : 'Falta sol sobre você.');
+      }
+      const bed = c.at;
+      c.every(1, 9, (beat) => {
+        if (dist(c.at, bed) > 0.6) {
+          c.say('O banho foi interrompido.');
+          return false;
+        }
+        c.spark('star', up(c.at, 2));
+        if (beat < 8) return true;
+        if (c.inv) c.fx(c.me, 'strength', 240, 2);
+        else c.fx(c.me, 'health_boost', 300, 2);
+        return false;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'dig.azalea_leaves',
-      secondarySoundId: 'dig.moss',
-      pitchOffset: 0.02,
+  ],
+  [
+    'HCE',
+    'Costas com Costas',
+    'Tergo ad Tergum',
+    'Por 60 s, com um aliado a até 4 blocos às suas costas, nada do que vem de trás o fere, e o que você golpeia à frente sofre 4 a mais. Virar-se para ele desfaz a guarda, até você se virar de novo.',
+    'Dois homens de acordo não têm costas.',
+    'Lado a lado: com um aliado a até 4 blocos ao seu lado, à direita ou à esquerda, os dois se curam 1 a cada 2 s.',
+    14,
+    55,
+    (c) => {
+      const mateAt = (behind: boolean): Being | undefined =>
+        c
+          .folk(4)
+          .slice(1)
+          .find((f) => {
+            const x = f.location.x - c.at.x;
+            const z = f.location.z - c.at.z;
+            const far = Math.max(0.5, Math.hypot(x, z));
+            const front = (x * c.look.x + z * c.look.z) / far;
+            return far <= 4 && (behind ? front < -0.5 : Math.abs(front) <= 0.5);
+          });
+      if (c.inv) {
+        return c.every(2, 30, () => {
+          const mate = mateAt(false);
+          if (mate) for (const f of [c.me, mate]) c.heal(f, 1);
+        });
+      }
+      c.when('hurt', 60, (ev) => {
+        if (!ev.e || !mateAt(true)) return;
+        const x = ev.e.location.x - c.at.x;
+        const z = ev.e.location.z - c.at.z;
+        if (x * c.look.x + z * c.look.z < 0) ev.stop();
+      });
+      return c.when('strike', 60, (ev) => {
+        if (mateAt(true)) ev.n += 4;
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Duplicatio C·C: proteção orgânica e concórdia silvestre.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCD',
-    letters: ['H', 'C', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Conciliação de Mudas Antigas',
-    titleLatin: 'Conciliatio Surculorum Antiquorum',
-    propositionPt:
-      'A duração vegetativa une raízes jovens ao húmus antigo e sustenta o crescimento contínuo.',
-    propositionLatin:
-      'Duratio vegetativa radices iuvenes humo antiquo coniungit et incrementum sustinet.',
-    effectSummaryPt:
-      'Faz crescer mudas em árvores vigorosas, irriga a raiz e ergue um leve escudo regenerativo.',
-    offhandHintPt: 'Muda rara: recebe impulso prioritário de brotação.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 23,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'grow_sapling', param: 4 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 5 },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 3,
-      glyphCol: 11,
-      arms: 8,
-      spinDeg: -130,
-      height: 4.1,
+  ],
+  [
+    'HCF',
+    'Ladainha',
+    'Litaniae',
+    'Por 90 s, cada feitiço que você conjurar é uma invocação, e os aliados a até 12 blocos respondem: todos curam 1 na primeira, 2 na segunda, 3 na terceira, até 6.',
+    'A repetição comum grava na memória e fortalece a vontade.',
+    'Cada invocação dura: os efeitos benéficos dos aliados ganham 10 s por feitiço que você conjurar.',
+    13,
+    90,
+    (c) => {
+      let n = 0;
+      c.when('cast', 90, () => {
+        n = Math.min(6, n + 1);
+        for (const f of c.folk(12)) {
+          if (!c.inv) c.heal(f, n);
+          else
+            for (const x of c.effects(f))
+              if (!HARMFUL.test(x.id)) c.fx(f, x.id, x.seconds + 10, x.level);
+        }
+      });
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: -0.05,
+  ],
+  [
+    'HCG',
+    'Junta de Bois',
+    'Iugum Boum',
+    'Cada par de animais da mesma espécie a até 10 blocos puxa com você: um grau de Pressa por par, até três, por 60 s.',
+    'Dois bois sob o mesmo jugo puxam mais do que dois bois.',
+    'Os animais sem par é que puxam: cada um dá Velocidade, um grau, até três, por 40 s.',
+    11,
+    50,
+    (c) => {
+      const herds = new Map<string, number>();
+      for (const e of [...c.beasts(10), ...c.folk(10).filter((f) => f.isTamed)]) {
+        herds.set(e.typeId, (herds.get(e.typeId) ?? 0) + 1);
+      }
+      const all = [...herds.values()];
+      const n = all.reduce((sum, k) => sum + (c.inv ? k % 2 : Math.floor(k / 2)), 0);
+      if (n === 0) return c.fail(c.inv ? 'Todos têm par.' : 'Falta um par de animais iguais.');
+      c.fx(c.me, c.inv ? 'speed' : 'haste', c.inv ? 40 : 60, Math.min(3, n));
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Continuidade temporal entre semente e copa madura.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCE',
-    letters: ['H', 'C', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Canto das Abelhas Polinizadoras',
-    titleLatin: 'Cantus Apum Pollinantium',
-    propositionPt:
-      'O princípio vital concorda com a voz dos insetos e multiplica a fartura floral.',
-    propositionLatin: 'Principium vitale cum voce apum concordat et ubertatem florum multiplicat.',
-    effectSummaryPt:
-      'Convoca abelha aliada, propaga flores coloridas ao redor e acelera a maturação de lavouras.',
-    offhandHintPt: 'Flor ou favo de mel: intensifica a polinização em cadeia.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 29,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'summon_bee', param: 1 },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers', param: 5 },
-    polarityOp: { kind: 'botany', variant: 'ripen_crops', param: 3 },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 0,
-      glyphCol: 12,
-      arms: 9,
-      spinDeg: 138,
-      height: 3.0,
+  ],
+  [
+    'HCH',
+    'Canavial',
+    'Harundinetum',
+    'Com uma cana da mochila, planta até oito pés na beira da água, a até 6 blocos: cana e água se querem, e pegam todos.',
+    'A planta certa no lugar certo cresce por dez.',
+    'Corta o canavial: colhe toda cana a até 7 blocos acima do primeiro nó, e o pé fica.',
+    9,
+    12,
+    (c) => {
+      const cane = 'minecraft:reeds';
+      if (c.inv) {
+        const cut = c.find([cane], 7, c.at, 60).filter((p) => c.type(up(p, -1)) === cane);
+        if (cut.length === 0) return c.fail('Não há cana a cortar.');
+        cut.sort((a, b) => b.y - a.y);
+        for (const p of cut) if (c.wipe(p)) c.give('sugar_cane');
+        return;
+      }
+      if (c.count('minecraft:sugar_cane') < 1) return c.fail('Falta uma cana.');
+      const beds: Vec[] = [];
+      for (const g of ['soil', 'sand'] as const) {
+        for (const p of c.find(g, 6, up(c.at, -1), 80)) {
+          const wet = SIDES.some((s) => c.is(plus(p, s.x, 0, s.z), 'water'));
+          if (wet && c.free(up(p)) && beds.length < 8) beds.push(up(p));
+        }
+      }
+      if (beds.length === 0) return c.fail('Falta beira de água livre.');
+      c.take('sugar_cane');
+      for (const p of beds) c.turn(p, 'reeds');
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'mob.bee.pollinate',
-      secondarySoundId: 'mob.bee.loop',
-      pitchOffset: 0.16,
+  ],
+  [
+    'HCI',
+    'Couraça de Rocha',
+    'Lorica Saxea',
+    'Veste-se com os seus pedregulhos: gasta até 32 e cada oito viram dois corações de Absorção por 2 min. A cada golpe sofrido, uma pedra cai no chão.',
+    'O corpo e a pedra concordam no peso.',
+    'Couraça de gelo: gasta até quatro blocos de neve ou gelo da mochila, e quem o golpear por 60 s fica lento.',
+    13,
+    60,
+    (c) => {
+      if (c.inv) {
+        const cold = ['snow', 'ice', 'packed_ice'].find((k) => c.count(`minecraft:${k}`) > 0);
+        if (!cold) return c.fail('Falta neve ou gelo na mochila.');
+        const n = Math.min(4, c.count(`minecraft:${cold}`));
+        c.take(cold, n);
+        return c.when('hurt', 60, (ev) => c.fx(ev.e, 'slowness', 3 + n, n + 1));
+      }
+      const n = Math.min(4, Math.floor(c.count('minecraft:cobblestone') / 8));
+      if (n === 0 || !c.take('cobblestone', n * 8))
+        return c.fail('São precisos ao menos 8 pedregulhos.');
+      c.fx(c.me, 'absorption', 120, n);
+      c.when('hurt', 120, () => c.item('cobblestone', c.at), n * 4);
+      return undefined;
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Potência appetitiva (Ar / Júpiter) em harmonia com as flores.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCF',
-    letters: ['H', 'C', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Prado de Flores Concordantes',
-    titleLatin: 'Pratum Florum Concordantium',
-    propositionPt:
-      'A sabedoria botânica mede a distância entre cálices e desperta um jardim equilibrado.',
-    propositionLatin:
-      'Sapientia botanica distantiam calycum metitur et hortum aequilibratum excitat.',
-    effectSummaryPt:
-      'Propaga flores variadas em clareira gramada, purga maldições e atrai experiência próxima.',
-    offhandHintPt: 'Corante ou flor: harmoniza o terreno ao redor com luz suave.',
-    arborId: 'imaginalis',
-    arborPart: 'flores',
-    formaId: 37,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'propagate_flowers', param: 7 },
-    secondaryOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only', param: 8 },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 3,
-      spinDeg: -145,
-      height: 2.3,
+  ],
+  [
+    'HCK',
+    'Martelar no Compasso',
+    'Malleus ad Numerum',
+    'Junto de uma bigorna, a até 5 blocos, cada gesto é uma martelada por 25 s. Mantendo o compasso (perto de um segundo entre uma e outra), cada uma conserta 14 pontos do que você segura; fora dele, 2.',
+    'O ferreiro bom não bate forte: bate igual.',
+    'Junto de uma mesa de trabalho, o compasso é outro: cada gesto certo dá 1 de experiência.',
+    12,
+    30,
+    (c) => {
+      const post = c.inv ? ['minecraft:crafting_table'] : ['minecraft:anvil'];
+      if (c.find(post, 5, c.at, 1).length === 0) {
+        return c.fail(c.inv ? 'Falta uma bancada por perto.' : 'Falta uma bigorna por perto.');
+      }
+      let last = -1000;
+      c.when('swing', 25, () => {
+        const gap = Math.abs(c.clock - last);
+        last = c.clock;
+        const good = gap >= 14 && gap <= 28;
+        c.sound('random.anvil_land', good ? 1.6 : 0.8);
+        if (c.inv) {
+          if (good) c.xp(1);
+        } else c.repair(good ? 14 : 2);
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 32,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Medium (F) medindo beleza (Pulchritudo #37) e cor (#54).',
-  },
-  {
-    figure: 'IV',
-    code: 'HCG',
-    letters: ['H', 'C', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Pomar de Bagas Rubras',
-    titleLatin: 'Pomarium Baccarum Rubrarum',
-    propositionPt:
-      'A vontade benigna conduz a seiva ao fruto doce e sacia quem busca refúgio na floresta.',
-    propositionLatin:
-      'Voluntas benigna sucum ad fructum dulcem ducit et refugium in silva reficit.',
-    effectSummaryPt:
-      'Faz brotar e amadurecer arbustos de bagas, colhe e replanta a safra e nutre o conjurador.',
-    offhandHintPt: 'Baga doce: amplia o rendimento de frutos colhidos.',
-    arborId: 'maternalis',
-    arborPart: 'fructus',
-    formaId: 32,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'berry_bloom', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'harvest_replant', param: 4 },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 4,
-      spinDeg: 150,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'block.sweet_berry_bush.pick',
-      secondarySoundId: 'random.eat',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Plenitudo (#32) aplicada ao sustento pastoral.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCH',
-    letters: ['H', 'C', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Surto do Bambuzal Harmônico',
-    titleLatin: 'Impetus Arundineti Harmonici',
-    propositionPt:
-      'A virtude em dobro eleva colmos retos em ritmo concorde e fortalece a beira dos rios.',
-    propositionLatin: 'Virtus geminata calamos rectos concorditer tollit et ripas fluminum firmat.',
-    effectSummaryPt:
-      'Acelera o crescimento de bambu e cana-de-açúcar, irriga a margem e acelera o ritmo de trabalho.',
-    offhandHintPt: 'Bambu ou cana: estende a fileira cultivada ao longo do rio.',
-    arborId: 'elementalis',
-    arborPart: 'rami',
-    formaId: 43,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge', param: 7 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 4 },
-    polarityOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 3,
-      glyphCol: 15,
-      arms: 5,
-      spinDeg: -156,
-      height: 4.3,
-    },
-    sound: {
-      primarySoundId: 'dig.bamboo',
-      secondarySoundId: 'note.flute',
-      pitchOffset: 0.15,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 32,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Linea (#43) e velocidade ascendente da seiva.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCI',
-    letters: ['H', 'C', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cura Pastoral do Rebanho',
-    titleLatin: 'Cura Pastoralis Gregis',
-    propositionPt:
-      'A igualdade compassiva assiste as criaturas mansas e recolhe suas dádivas sem crueldade.',
-    propositionLatin:
-      'Aequalitas compassiva mansueta animalia adiuvat et dona eorum sine saevitia colligit.',
-    effectSummaryPt:
-      'Executa cuidado e tosquia pastoral segura, acalma abelhas e lobos e recolhe drops ao redor.',
-    offhandHintPt: 'Trigo ou tesoura: aumenta o alcance da assistência ao rebanho.',
-    arborId: 'sensualis',
-    arborPart: 'fructus',
-    formaId: 59,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'pastoral_care_shear', param: 6 },
-    secondaryOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops', param: 7 },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 0,
-      glyphCol: 1,
-      arms: 6,
-      spinDeg: 34,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'mob.sheep.shear',
-      secondarySoundId: 'mob.sheep.say',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 8,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Arbor Sensualis: respeito e concórdia pelo Affatus.',
-  },
-  {
-    figure: 'IV',
-    code: 'HCK',
-    letters: ['H', 'C', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Jardim de Kelp Submerso',
-    titleLatin: 'Hortus Algarum Submersus',
-    propositionPt:
-      'O menor broto aquático concorda com a corrente fria e enriquece o leito do mar.',
-    propositionLatin:
-      'Minimus surculus aquaticus cum flumine frigido concordat et fundum maris ditat.',
-    effectSummaryPt:
-      'Cultiva algas kelp submersas, concede proteção térmica aquática e clarifica a visão sob a água.',
-    offhandHintPt: 'Alga seca ou prisma: intensifica o crescimento vertical do kelp.',
-    arborId: 'angelicalis',
-    arborPart: 'folia',
-    formaId: 24,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'aquatic_kelp', param: 6 },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 1,
-      glyphCol: 2,
-      arms: 7,
-      spinDeg: -44,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'dig.wet_grass',
-      secondarySoundId: 'ambient.underwater.enter',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Potência Retentiva (Água / Lua) nos jardins submersos.',
-  },
+  ],
 
-  // ── Linha HD (Virtus · Contrarietas) — Defesa vital e transmutação adversa ───
-  {
-    figure: 'IV',
-    code: 'HDB',
-    letters: ['H', 'D', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sorvo do Vigor Adverso',
-    titleLatin: 'Haustus Vigoris Adversarii',
-    propositionPt:
-      'Na contrariedade justa, a virtude absorve a força hostil e a restitui em bondade defensiva.',
-    propositionLatin:
-      'In iusta contrarietate virtus vim hostilem haurit et in bonitatem defensivam reddit.',
-    effectSummaryPt:
-      'Drena vitalidade do inimigo próximo, converte efeitos negativos em Absorção e recua o agressor.',
-    offhandHintPt: 'Ametista: fortalece o escudo de Absorção gerado.',
-    arborId: 'moralis',
-    arborPart: 'truncus',
-    formaId: 20,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain', param: 7 },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'combat_moral', variant: 'centrifugal_push', param: 2 },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 8,
-      spinDeg: 58,
-      height: 2.9,
+  // ── HD·: virtue against the grain ─────────────────────────────────────────
+  [
+    'HDB',
+    'Subir com a Cruz',
+    'Crucem Tollere',
+    'Você carrega um peso: por até 3 min anda devagar. Se percorrer 50 blocos assim, ele cai, e você recebe 12 de vida, Resistência e Regeneração por 60 s.',
+    'Quem quiser vir após mim tome a sua cruz: o contrário do alívio é o caminho para ele.',
+    'O Cireneu: com um aliado a até 4 blocos, o peso não atrasa, bastam 25 blocos, e o dom é dos dois.',
+    8,
+    150,
+    (c) => {
+      let last = c.at;
+      let way = 0;
+      c.every(1, 180, () => {
+        const mate = c.inv ? c.folk(4)[1] : undefined;
+        if (c.inv && !mate) c.fx(c.me, 'slowness', 2, 2);
+        if (!c.inv) c.fx(c.me, 'slowness', 2, 2);
+        way += Math.min(8, dist(c.at, last)) * (mate ? 2 : 1);
+        last = c.at;
+        if (way < 50) return true;
+        for (const f of mate ? [c.me, mate] : [c.me]) {
+          c.heal(f, 12);
+          c.fx(f, 'resistance', 60);
+          c.fx(f, 'regeneration', 60);
+        }
+        c.unfx(c.me, 'slowness');
+        c.say('Está cumprido o caminho.');
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'mob.wither.shoot',
-      secondarySoundId: 'random.orb',
-      pitchOffset: -0.14,
+  ],
+  [
+    'HDC',
+    'A Humildade Desarma',
+    'Humilitas Exarmat',
+    'Por 40 s, inclinar-se (agachar) diante de um inimigo a até 6 blocos tira a força dele por 6 s; dois seguidos, também o passo.',
+    'O anjo soberbo caiu por não se inclinar; o contrário da soberba vence o soberbo.',
+    'Erguer-se depois de inclinado (levantar) empurra os inimigos a até 4 blocos com 4 de dano.',
+    12,
+    32,
+    (c) => {
+      let bows = 0;
+      if (c.inv) {
+        return c.when('stand', 40, () => {
+          for (const e of c.foes(4)) {
+            c.hurt(e, 4);
+            c.push(e, c.at, 1.1);
+          }
+        });
+      }
+      c.when('sneak', 40, () => {
+        const near = c.foes(6);
+        if (near.length === 0) return;
+        bows += 1;
+        for (const e of near) {
+          c.fx(e, 'weakness', 6, 4);
+          if (bows % 2 === 0) c.fx(e, 'slowness', 6, 4);
+        }
+      });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 3.5,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Contrarietas (D): conversão ativa de malícia em vigor.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDC',
-    letters: ['H', 'D', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Horta de Fungos do Abismo',
-    titleLatin: 'Hortus Fungorum Abyssi',
-    propositionPt:
-      'Onde o fogo contraria o verde comum, a virtude germina fungos rubros e azulados.',
-    propositionLatin:
-      'Ubi ignis viriditati vulgari contrariatur, virtus fungos rubros et caeruleos germinat.',
-    effectSummaryPt:
-      'Cultiva jardim de fungos do Nether, limpa teias e magma solto e protege contra veneno.',
-    offhandHintPt: 'Fungo carmesim ou distorcido: define a espécie predominante.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 79,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'nether_fungus_garden', param: 6 },
-    secondaryOp: { kind: 'terrain', variant: 'clean_webs_magma', param: 4 },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 3,
-      glyphCol: 4,
-      arms: 9,
-      spinDeg: -66,
-      height: 3.5,
+  ],
+  [
+    'HDD',
+    'O Céu Contra Você',
+    'Caelum Adversum',
+    'Por 40 s, a cada 4 s o céu marca o chão onde você está, e 1,5 s depois um raio de luz cai ali. Saia a tempo: cada um evitado dá 2 de experiência, e os dez, mais 20. Ficar custa 4 de vida; e ao inimigo que estiver na marca, 10.',
+    'A virtude se prova quando até o céu parece contrário.',
+    'O céu mira nos outros: a cada 4 s, dez vezes, a marca aparece sob o inimigo mais próximo, a até 16 blocos. Quem ficar nela sofre 10; segure-o ali.',
+    12,
+    60,
+    (c) => {
+      let dodged = 0;
+      c.every(4, 10, (beat) => {
+        const prey = c.inv ? c.foes(16)[0]?.location : c.at;
+        const at = prey && (c.ground(prey, 4) ?? prey);
+        if (!at) return;
+        c.circle('flame', at, 2);
+        c.sound('note.bell', 0.6 + beat * 0.08);
+        c.after(1.5, () => {
+          c.beam('star', up(at, 14), at);
+          for (const e of c.foes(2.2, at)) c.hurt(e, 10);
+          if (c.inv) return;
+          if (dist(c.at, at) <= 2.2) {
+            c.bleed(4);
+            return;
+          }
+          dodged += 1;
+          c.xp(2);
+          if (dodged === 10) c.xp(20);
+        });
+      });
     },
-    sound: {
-      primarySoundId: 'dig.stem',
-      secondarySoundId: 'block.nylium.break',
-      pitchOffset: -0.08,
+  ],
+  [
+    'HDE',
+    'Punho Limpo',
+    'Pugnis',
+    'Por 40 s, de mão vazia, seu punho vale uma espada: 8 a mais, e cada terceiro golpe seguido derruba.',
+    'O homem sem instrumento descobre que o corpo já era um.',
+    'De mão vazia, você apara: cada golpe de perto fere 4 a menos.',
+    12,
+    34,
+    (c) => {
+      if (c.inv) {
+        return c.when('hurt', 40, (ev) => {
+          if (c.hand === null && ev.kind === 'entityAttack') ev.n = Math.max(0, ev.n - 4);
+        });
+      }
+      let n = 0;
+      c.when('strike', 40, (ev) => {
+        if (c.hand !== null) return;
+        ev.n += 8;
+        n += 1;
+        if (n % 3 === 0) {
+          c.push(ev.e, c.at, 1.2, 0.5);
+          c.fx(ev.e, 'slowness', 2, 8);
+        }
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Geração no meio do fogo (Infernus na Arbor Aeviternalis).',
-  },
-  {
-    figure: 'IV',
-    code: 'HDD',
-    letters: ['H', 'D', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Eradicação da Mata Cerrada',
-    titleLatin: 'Eradicatio Dumi Densi',
-    propositionPt:
-      'A contrariedade dupla abate o obstáculo lenhoso e transforma a escória em brasa útil.',
-    propositionLatin:
-      'Duplex contrarietas impedimentum ligneum sternit et scoriam in prunam utilem vertit.',
-    effectSummaryPt:
-      'Derruba troncos em massa por BFS, queima sobras em carvão e apaga incêndios vizinhos.',
-    offhandHintPt: 'Machado de ferro ou diamante: acelera a coleta do volume lenhoso.',
-    arborId: 'elementalis',
-    arborPart: 'truncus',
-    formaId: 79,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'fell_tree_bfs', param: 64 },
-    secondaryOp: { kind: 'botany', variant: 'charcoal_burn', param: 6 },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards', param: 5 },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 0,
-      glyphCol: 5,
-      arms: 4,
-      spinDeg: 74,
-      height: 4.0,
+  ],
+  [
+    'HDF',
+    'Sete Vitórias',
+    'Septem Victoriae',
+    'Por 5 min, cada espécie diferente de inimigo que você vencer é um vício a menos: soma 1 aos seus golpes, até 7. Na sétima, 60 de experiência e vida cheia.',
+    'A cada vício, a virtude contrária; e não se vence dois com o mesmo golpe.',
+    'Cada espécie vencida o fere 1 a menos enquanto durar.',
+    16,
+    240,
+    (c) => {
+      const beaten = new Set<string>();
+      c.when('kill', 300, (ev) => {
+        const kind = bare(ev.e?.typeId ?? '');
+        if (!kind || beaten.has(kind) || beaten.size >= 7) return;
+        beaten.add(kind);
+        c.say(`${beaten.size} de 7: ${kind}.`);
+        if (beaten.size < 7) return;
+        c.xp(60);
+        c.heal(c.me, 40);
+      });
+      if (c.inv)
+        c.when('hurt', 300, (ev) => {
+          if (beaten.has(bare(ev.e?.typeId ?? ''))) ev.n = Math.max(0.5, ev.n - beaten.size);
+        });
+      else
+        c.when('strike', 300, (ev) => {
+          ev.n += beaten.size;
+        });
     },
-    sound: {
-      primarySoundId: 'dig.wood',
-      secondarySoundId: 'random.fizz',
-      pitchOffset: -0.1,
+  ],
+  [
+    'HDG',
+    'Domar pela Paciência',
+    'Patientia Domare',
+    'Escolha um inimigo e sofra dele três golpes sem revidar, em até 40 s: no terceiro ele desiste, e por 2 min anda ao seu lado e ataca os seus inimigos.',
+    'A fera espera medo ou raiva; o contrário dos dois a desarma.',
+    'Doma pela força: leve o inimigo mirado abaixo de um quarto da vida, em até 40 s, e ele se rende por 2 min.',
+    17,
+    60,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Escolha a fera.');
+      let blows = 0;
+      let won = false;
+      const win = (): void => {
+        if (won) return;
+        won = true;
+        c.say('Manso.');
+        c.circle('heart', up(c.now(e)?.location ?? c.at), 0.8);
+        c.heal(c.now(e), 10);
+        c.when('hurt', 120, (ev) => ev.e?.id === e.id && ev.stop());
+        c.when('strike', 120, (ev) => ev.e?.id === e.id && ev.stop());
+        c.every(3, 40, () => {
+          const n = c.now(e);
+          if (!n) return false;
+          const foe = c.foes(12).find((f) => f.id !== e.id);
+          if (foe) {
+            c.provoke(n, foe);
+            if (dist(n.location, foe.location) < 4) c.hurt(foe, 4);
+          } else if (dist(n.location, c.at) > 5) c.pull(n, c.at, 0.7);
+          return true;
+        });
+      };
+      c.when('strike', 40, (ev) => {
+        if (won || ev.e?.id !== e.id) return;
+        if (c.inv && share(ev.e) < 0.25) {
+          ev.stop();
+          win();
+        } else if (!c.inv) {
+          blows = 0;
+          c.say('Você perdeu a paciência.');
+        }
+      });
+      if (!c.inv)
+        c.when('hurt', 40, (ev) => {
+          if (won || ev.e?.id !== e.id) return;
+          blows += 1;
+          if (blows >= 3) win();
+        });
+      return undefined;
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Duplicatio D·D: contrariedade controlada entre madeira e fogo.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDE',
-    letters: ['H', 'D', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sifão de Raízes Famintas',
-    titleLatin: 'Siphon Radicum Esurientium',
-    propositionPt: 'O princípio da defesa extrai vigor do opressor e o prende na trama das raízes.',
-    propositionLatin:
-      'Principium defensionis vigorem ab oppressore extrahit et eum in radicibus retinet.',
-    effectSummaryPt:
-      'Drena vitalidade do alvo, aprisiona em gaiola gélida ou imobiliza e marca sua fraqueza.',
-    offhandHintPt: 'Enxada ou bola de neve: prolonga a contenção do inimigo.',
-    arborId: 'moralis',
-    arborPart: 'radices',
-    formaId: 28,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain', param: 8 },
-    secondaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap', param: 3 },
-    polarityOp: { kind: 'combat_moral', variant: 'weakness_mark', param: 2 },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 5,
-      spinDeg: -82,
-      height: 3.1,
+  ],
+  [
+    'HDH',
+    'O Deserto Florescerá',
+    'Florebit Solitudo',
+    'A areia e a terra seca a até 5 blocos do ponto mirado viram relva, e nela brotam mato e flores.',
+    'O deserto e a terra árida se alegrarão: a vida posta contra a secura.',
+    'A relva a até 4 blocos seca: vira terra dura e mato morto, e quem andar ali não terá onde se esconder.',
+    16,
+    18,
+    (c) => {
+      const dry = c.inv
+        ? c.find(['minecraft:grass_block'], 4, c.spot, 40)
+        : c.find(
+            [
+              'minecraft:sand',
+              'minecraft:red_sand',
+              'minecraft:coarse_dirt',
+              'minecraft:dirt',
+              'minecraft:deadbush',
+            ],
+            5,
+            c.spot,
+            48,
+          );
+      let n = 0;
+      dry.forEach((p, i) => {
+        if (c.type(p).endsWith('deadbush')) {
+          c.wipe(p);
+          return;
+        }
+        if (!c.free(up(p)) || !c.turn(p, c.inv ? 'coarse_dirt' : 'grass_block')) return;
+        n += 1;
+        if (c.inv) {
+          if (i % 6 === 0) c.turn(up(p), 'deadbush');
+        } else if (i % 3 === 0)
+          c.turn(up(p), i % 9 === 0 ? 'poppy' : i % 9 === 3 ? 'dandelion' : 'short_grass');
+      });
+      return n > 0 ? undefined : c.fail(c.inv ? 'Não há relva ali.' : 'Não há deserto ali.');
     },
-    sound: {
-      primarySoundId: 'block.amethyst_cluster.break',
-      secondarySoundId: 'mob.stray.ambient',
-      pitchOffset: -0.05,
+  ],
+  [
+    'HDI',
+    'Aço Temperado',
+    'Chalybs Temperatus',
+    'Em 60 s, passe pelo fogo (estar em chamas ou a 3 blocos da lava) e depois entre na água em até 12 s: a arma sai temperada e fere 7 a mais por 2 min.',
+    'Do quente para o frio, sem meio termo: assim o ferro vira aço.',
+    'Da água para o fogo: a ferramenta sai flexível, com Pressa 2 por 2 min.',
+    12,
+    90,
+    (c) => {
+      let step = -1000;
+      c.say(c.inv ? 'Primeiro a água.' : 'Primeiro o fogo.');
+      c.every(0.5, 120, () => {
+        const hot = c.me.onFire === true || c.find('lava', 3, c.at, 1).length > 0;
+        const wet = c.me.inWater === true;
+        const [first, second] = c.inv ? [wet, hot] : [hot, wet];
+        if (first) {
+          step = c.clock;
+          if (!second) return true;
+        }
+        if (!second || Math.abs(c.clock - step) > 240) return true;
+        c.sound('random.fizz');
+        c.say('Temperado.');
+        if (c.inv) c.fx(c.me, 'haste', 120, 2);
+        else {
+          c.when('strike', 120, (ev) => {
+            ev.n += 7;
+          });
+        }
+        return false;
+      });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 4.0,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Appetitus (#28) defensivo em polaridade reversa.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDF',
-    letters: ['H', 'D', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Reversão da Rocha em Húmus',
-    titleLatin: 'Reversio Petrae in Humum',
-    propositionPt:
-      'A virtude média amolece a dureza estéril da pedra e prepara o leito da germinação.',
-    propositionLatin: 'Virtus media duritiem sterilem petrae mollit et lectum germinationis parat.',
-    effectSummaryPt:
-      'Reverte rocha endurecida para estágio mais tenro, lavra a terra e espalha musgo fértil.',
-    offhandHintPt: 'Pá ou enxada: amplia o canteiro amolecido.',
-    arborId: 'elementalis',
-    arborPart: 'radices',
-    formaId: 67,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'transmute_rock_reverse', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'till_soil', param: 5 },
-    polarityOp: { kind: 'botany', variant: 'sporulate_moss', param: 4 },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 6,
-      spinDeg: 90,
-      height: 2.7,
+  ],
+  [
+    'HDK',
+    'Golpe de Escudo',
+    'Scuti Ictus',
+    'Por 45 s, com o escudo na mão secundária, cada gesto é uma pancada com ele: 5 de dano e tontura de 3 s em quem estiver a até 3 blocos à frente.',
+    'O instrumento de defender, virado ao contrário, também ataca.',
+    'Com o escudo na mão secundária, agachar devolve o próximo projétil, a cada vez.',
+    12,
+    38,
+    (c) => {
+      const shielded = (): boolean => c.off?.typeId === 'minecraft:shield';
+      if (!shielded()) return c.fail('Falta o escudo na outra mão.');
+      if (c.inv) {
+        return c.when('hurt', 45, (ev) => {
+          if (ev.kind !== 'projectile' || !c.sneak || !shielded()) return;
+          ev.stop();
+          c.hurt(ev.e, ev.n * 1.5);
+          c.sound('random.anvil_land', 2);
+        });
+      }
+      c.when('swing', 45, () => {
+        if (!shielded()) return;
+        for (const e of c.foes(2.4, c.ahead(2))) {
+          c.hurt(e, 5);
+          c.fx(e, 'slowness', 3, 5);
+          c.fx(e, 'nausea', 3);
+        }
+        c.wear(1, 'off');
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'dig.stone',
-      secondarySoundId: 'dig.moss',
-      pitchOffset: -0.02,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Pedras como "terrae congelatae et desiccatae" revertidas ao húmus.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDG',
-    letters: ['H', 'D', 'G'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Esporos do Micélio Errante',
-    titleLatin: 'Sporae Mycelii Errantis',
-    propositionPt: 'O fim da decomposição fecunda o solo sombrio com tramas sutis de micélio vivo.',
-    propositionLatin: 'Finis decompositionis solum umbrosum subtili textura mycelii vivi fecundat.',
-    effectSummaryPt:
-      'Propaga micélio no chão escuro, drena umidade excessiva e recolhe drops orgânicos próximos.',
-    offhandHintPt: 'Cogumelo marrom ou vermelho: acelera a esporulação.',
-    arborId: 'vegetalis',
-    arborPart: 'radices',
-    formaId: 79,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'sporulate_mycelium', param: 6 },
-    secondaryOp: { kind: 'terrain', variant: 'drain_water', param: 3 },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops', param: 6 },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 7,
-      spinDeg: -98,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'dig.mycelium',
-      secondarySoundId: 'block.composter.fill_success',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Corruptio ad generationem: fungos reciclando a matéria.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDH',
-    letters: ['H', 'D', 'H'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Desbravamento da Sarça Espinhosa',
-    titleLatin: 'Exstirpatio Veprium Spinosorum',
-    propositionPt:
-      'Dupla virtude corta o mato agressivo, afasta a geada e devolve passagem segura ao campo.',
-    propositionLatin:
-      'Duplex virtus vepres infestos caedit, pruinam depellit et transitum tutum reddit.',
-    effectSummaryPt:
-      'Poda sub-bosque denso em grande raio, limpa neve sobre plantas e empurra ameaças leves.',
-    offhandHintPt: 'Tesoura: aumenta o raio da clareira desbravada.',
-    arborId: 'imperialis',
-    arborPart: 'rami',
-    formaId: 25,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'prune_underbrush', param: 8 },
-    secondaryOp: { kind: 'botany', variant: 'clear_crop_snow', param: 5 },
-    polarityOp: { kind: 'combat_moral', variant: 'centrifugal_push', param: 2 },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 0,
-      glyphCol: 9,
-      arms: 8,
-      spinDeg: 104,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'dig.grass',
-      secondarySoundId: 'mob.sheep.shear',
-      pitchOffset: -0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Expulsiva (Terra / Mercúrio) limpando obstruções do campo.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDI',
-    letters: ['H', 'D', 'I'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Antídoto da Cinza Verdejante',
-    titleLatin: 'Antidotum Cineris Viridis',
-    propositionPt:
-      'A virtude verdadeira equilibra o amargo e o doce para expulsar todo veneno do sangue.',
-    propositionLatin: 'Virtus vera amarum et dulce aequat ut omne venenum e sanguine expellat.',
-    effectSummaryPt:
-      'Cura veneno e definhamento, extrai ervas medicinais do entorno e cria aura de santuário.',
-    offhandHintPt: 'Balde de leite ou mel: estende o alívio aos companheiros.',
-    arborId: 'christianalis',
-    arborPart: 'folia',
-    formaId: 92,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    secondaryOp: { kind: 'botany', variant: 'herbal_extract', param: 2 },
-    polarityOp: { kind: 'life_social', variant: 'sanctuary_aura', param: 1 },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 9,
-      spinDeg: -112,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 7,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Regra 19 de Rupescissa: Expellentia venenum.',
-  },
-  {
-    figure: 'IV',
-    code: 'HDK',
-    letters: ['H', 'D', 'K'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Semente de Defesa Silvestre',
-    titleLatin: 'Semen Defensionis Silvestris',
-    propositionPt:
-      'O menor obstáculo vivo, disposto em sebe, detém a violência do invasor sem ferro.',
-    propositionLatin:
-      'Minimum obstaculum vivum in sepe dispositum impetum hostis sine ferro sistit.',
-    effectSummaryPt:
-      'Ergue sebe viva defensiva, cobre lavoura ressecada e atordoa hostis com breve pulso sonoro.',
-    offhandHintPt: 'Gravetos ou folhas: reforçam o traçado da barreira viva.',
-    arborId: 'humanalis',
-    arborPart: 'branchae',
-    formaId: 44,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'living_hedge', param: 4 },
-    secondaryOp: { kind: 'botany', variant: 'dry_farmland_cover', param: 4 },
-    polarityOp: { kind: 'combat_moral', variant: 'sonic_daze', param: 1 },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 3,
-      spinDeg: 118,
-      height: 2.2,
-    },
-    sound: {
-      primarySoundId: 'dig.azalea_leaves',
-      secondarySoundId: 'note.bass',
-      pitchOffset: 0.02,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Minoritas (K): defesa ecológica de baixo custo.',
-  },
+  ],
 
-  // ── Linha HE (Virtus · Principium) — Aração, irrigação e germinação ─────────
-  {
-    figure: 'IV',
-    code: 'HEB',
-    letters: ['H', 'E', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sulco Inaugural da Terra',
-    titleLatin: 'Sulcus Inauguralis Terrae',
-    propositionPt:
-      'A virtude principiativa abre a crosta do solo e dispõe a matéria para receber a semente.',
-    propositionLatin:
-      'Virtus principiativa corticem soli aperit et materiam ad semen recipiendum disponit.',
-    effectSummaryPt:
-      'Lavra o solo em grade regular, irriga os sulcos abertos e remove neve ou gelo superficial.',
-    offhandHintPt: 'Enxada: amplia a área arada na direção do olhar.',
-    arborId: 'humanalis',
-    arborPart: 'radices',
-    formaId: 13,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'till_soil', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 5 },
-    polarityOp: { kind: 'botany', variant: 'clear_crop_snow', param: 4 },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 3,
-      glyphCol: 12,
-      arms: 4,
-      spinDeg: -126,
-      height: 2.3,
+  // ── HE·: virtue at its Beginning ──────────────────────────────────────────
+  [
+    'HEB',
+    'Três Boas Obras',
+    'Tria Bona Opera',
+    'Um propósito para os próximos 5 min: tocar um animal ou aldeão, plantar alguma coisa e pôr uma tocha. Cumpridas as três, 40 de experiência, vida cheia e 40 de mana.',
+    'A virtude começa por um propósito pequeno e cumprido hoje.',
+    'Três renúncias por 2 min: não golpear, não pular, não comer. Cada uma guardada até o fim dá 12 de experiência.',
+    7,
+    300,
+    (c) => {
+      const left = c.inv
+        ? new Set(['golpear', 'pular', 'comer'])
+        : new Set(['tocar', 'plantar', 'iluminar']);
+      const mark = (deed: string): void => {
+        if (!left.delete(deed)) return;
+        c.say(c.inv ? `Perdida: ${deed}.` : `Feito: ${deed}. Falta(m) ${left.size}.`);
+        if (c.inv || left.size > 0) return;
+        c.xp(40);
+        c.heal(c.me, 40);
+        c.addMana(40);
+      };
+      if (c.inv) {
+        c.when('strike', 120, () => mark('golpear'));
+        c.when('jump', 120, () => mark('pular'));
+        c.when('eat', 120, () => mark('comer'));
+        return c.after(119, () => {
+          c.xp(left.size * 12);
+          c.say(`${left.size} guardada(s).`);
+        });
+      }
+      c.when('meet', 300, () => mark('tocar'));
+      c.when('place', 300, (ev) => {
+        if (/sapling|wheat|carrots|potatoes|beetroot|flower|poppy|dandelion/.test(ev.type))
+          mark('plantar');
+        if (/torch|lantern/.test(ev.type)) mark('iluminar');
+      });
     },
-    sound: {
-      primarySoundId: 'item.hoe.till',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.04,
+  ],
+  [
+    'HEC',
+    'Cada Vez Mais Alto',
+    'Excelsior',
+    'Por 4 min, cada bloco que você subir acima do ponto mais alto já alcançado dá 1 de experiência e cura meio ponto. Descer não tira nada; repetir não dá nada.',
+    'A escada dos anjos tem um primeiro degrau, e todos os outros são ele de novo.',
+    'Cada vez mais fundo: conta os blocos descidos abaixo do ponto mais baixo.',
+    10,
+    150,
+    (c) => {
+      let best = c.at.y;
+      let sum = 0;
+      c.every(1, 240, () => {
+        const gain = Math.floor(c.inv ? best - c.at.y : c.at.y - best);
+        if (gain < 1 || c.me.onGround === false) return;
+        best = c.at.y;
+        sum += gain;
+        c.xp(Math.min(20, gain));
+        c.heal(c.me, gain / 2);
+        c.say(`${sum} bloco(s).`);
+      });
     },
-    baseFocusCost: 13,
-    baseCooldownTicks: 28,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Principium (E) na Agricultura das 7 Artes Mecânicas.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEC',
-    letters: ['H', 'E', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Manancial das Raízes Novas',
-    titleLatin: 'Fons Radicum Novarum',
-    propositionPt:
-      'A água retentiva concorda com o princípio da germinação e umedece cada leira ressecada.',
-    propositionLatin:
-      'Aqua retentiva cum principio germinationis concordat et quamlibet aream siccam irrigat.',
-    effectSummaryPt:
-      'Irriga solo seco em amplo raio, cobre a superfície da horta e faz crescer mudas vizinhas.',
-    offhandHintPt: 'Balde de água: estende o raio de irrigação do canteiro.',
-    arborId: 'elementalis',
-    arborPart: 'branchae',
-    formaId: 30,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 7 },
-    secondaryOp: { kind: 'botany', variant: 'dry_farmland_cover', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling', param: 2 },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 5,
-      spinDeg: 134,
-      height: 2.8,
+  ],
+  [
+    'HED',
+    'Chuva Criadeira',
+    'Pluvia Fecunda',
+    'Por 90 s, enquanto chover, toda planta sob o céu aberto a até 8 blocos avança um estágio a cada 15 s. Com o céu limpo, espera a chuva por até 90 s.',
+    'O céu dá a primeira água, e a força da planta começa ali.',
+    'Vale o sol: de dia e sem nuvens, um estágio a cada 20 s às que estão a céu aberto.',
+    13,
+    80,
+    (c) => {
+      const field = c.at;
+      c.every(c.inv ? 20 : 15, c.inv ? 5 : 6, () => {
+        const good = c.inv ? c.isDay && c.sky === 'Clear' : c.sky !== 'Clear';
+        if (!good) return;
+        for (const p of c.find('crop', 8, field, 60)) if (c.skylight(up(p)) > 13) c.ripen(p, 1);
+      });
+      if (c.find('crop', 8, field, 1).length === 0) return c.fail('Não há plantas aqui.');
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'use.bone_meal',
-      pitchOffset: 0.08,
+  ],
+  [
+    'HEE',
+    'Boneco de Treino',
+    'Palus Exercitatorius',
+    'Ergue à sua frente um boneco por 45 s. Cada golpe nele ensina 1 de experiência, e a cada dez seguidos você ganha 60 s de Força, um grau por série, até três.',
+    'Antes da guerra, a estaca: o soldado começa batendo na madeira.',
+    'O boneco bate de volta: por 45 s, estar a 3 blocos dele e agachar 1 s antes de cada batida (a cada 4 s) dá Resistência; errar custa 1 de vida.',
+    12,
+    60,
+    (c) => {
+      const post = c.ally('armor_stand', c.ground(c.ahead(2), 2), 45);
+      if (!post) return c.fail('Não há onde fincar o boneco.');
+      if (c.inv) {
+        let good = 0;
+        return c.every(4, 11, (beat) => {
+          if (beat === 0 || dist(c.at, post.location) > 3.5) return;
+          c.sound('random.anvil_land', 1.2);
+          if (c.sneak) {
+            good = Math.min(3, good + 1);
+            c.fx(c.me, 'resistance', 30, good);
+          } else c.bleed(1);
+        });
+      }
+      let n = 0;
+      c.when('strike', 45, (ev) => {
+        if (ev.e?.id !== post.id) return;
+        ev.stop();
+        n += 1;
+        c.xp(1);
+        c.spark('crit', up(post.location));
+        if (n % 10 === 0) c.fx(c.me, 'strength', 60, Math.min(3, n / 10));
+      });
+      return undefined;
     },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Potência Retentiva (Água / Escorpião, Câncer, Peixes).',
-  },
-  {
-    figure: 'IV',
-    code: 'HED',
-    letters: ['H', 'E', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Despertar do Bosque Primordial',
-    titleLatin: 'Excitatio Nemori Primordialis',
-    propositionPt:
-      'O vigor do começo vence a aridez do terreno e ergue copas duradouras sobre a clareira.',
-    propositionLatin: 'Vigor initii ariditatem soli vincit et comas diuturnas super saltum erigit.',
-    effectSummaryPt:
-      'Força a brotação de mudas próximas em árvores, espalha musgo ao pé e afasta a neblina.',
-    offhandHintPt: 'Farinha de osso: acelera a maturação de várias mudas.',
-    arborId: 'vegetalis',
-    arborPart: 'truncus',
-    formaId: 25,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'grow_sapling', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'sporulate_moss', param: 5 },
-    polarityOp: { kind: 'space_time', variant: 'weather_clear' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 6,
-      spinDeg: -140,
-      height: 4.4,
+  ],
+  [
+    'HEF',
+    'História ao Pé do Fogo',
+    'Fabula ad Focum',
+    'Junto de uma fogueira, a até 5 blocos, fique 10 s parado contando uma história: você e todos os que estiverem em volta dela levam Força, Velocidade e Resistência por 2 min.',
+    'A primeira escola da coragem foi uma história ouvida no escuro.',
+    'História de assombração: ao fim dos 10 s, todo inimigo a até 16 blocos fica com medo: fraco e lento por 15 s.',
+    11,
+    100,
+    (c) => {
+      const fires = ['minecraft:campfire', 'minecraft:soul_campfire'];
+      const hearth = c.find(fires, 5, c.at, 1)[0];
+      if (!hearth) return c.fail('Falta uma fogueira por perto.');
+      const seat = c.at;
+      c.every(1, 11, (beat) => {
+        if (dist(c.at, seat) > 1) {
+          c.say('A história ficou pela metade.');
+          return false;
+        }
+        if (beat % 2 === 0) c.spark('note', up(c.at, 2));
+        if (beat < 10) return true;
+        if (c.inv) {
+          for (const e of c.foes(16)) {
+            c.fx(e, 'weakness', 15, 3);
+            c.fx(e, 'slowness', 15, 3);
+          }
+        } else {
+          for (const f of c.folk(7, hearth)) {
+            for (const g of ['strength', 'speed', 'resistance']) c.fx(f, g, 120);
+          }
+        }
+        return false;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'dig.moss',
-      pitchOffset: -0.04,
+  ],
+  [
+    'HEG',
+    'Colheita Perene',
+    'Messis Perennis',
+    'Colhe tudo o que está maduro a até 7 blocos, e a planta não volta à semente: recua só até a metade, e a próxima colheita vem em metade do tempo.',
+    'O que nasce de boa raiz recomeça sempre do meio, nunca do nada.',
+    'Colheita de uma vez: tira o dobro de cada planta madura, mas arranca a raiz.',
+    15,
+    16,
+    (c) => {
+      const fruit: Record<string, readonly [string, number]> = {
+        wheat: ['wheat', 1],
+        carrots: ['carrot', 2],
+        potatoes: ['potato', 2],
+        beetroot: ['beetroot', 1],
+        nether_wart: ['nether_wart', 3],
+        sweet_berry_bush: ['sweet_berries', 3],
+      };
+      let n = 0;
+      for (const p of c.find('crop', 7, c.at, 60)) {
+        const kind = bare(c.type(p));
+        const yields = fruit[kind];
+        if (!yields || !c.ripe(p)) continue;
+        if (c.inv) {
+          if (!c.wipe(p)) continue;
+        } else if (!c.ripen(p, kind === 'nether_wart' || kind.includes('berry') ? -1 : -3))
+          continue;
+        c.item(yields[0], p, yields[1] * (c.inv ? 2 : 1));
+        n += 1;
+      }
+      return n > 0 ? c.say(`${n} colhida(s).`) : c.fail('Nada maduro por perto.');
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Arbor Vegetalis: tronco elemental + seiva invisível.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEE',
-    letters: ['H', 'E', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Impulso do Canavial Nascente',
-    titleLatin: 'Impulsus Canneti Nascentis',
-    propositionPt:
-      'Duplo princípio impele a seiva ascendente pelos nós do bambu e da cana ribeirinha.',
-    propositionLatin: 'Duplex principium sucum ascendentem per nodos arundinis et cannae impellit.',
-    effectSummaryPt:
-      'Eleva bambus e canas-de-açúcar rapidamente, cultiva kelp na água próxima e acelera o passo.',
-    offhandHintPt: 'Cana ou bambu: direciona o crescimento ao longo da margem.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 43,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge', param: 8 },
-    secondaryOp: { kind: 'botany', variant: 'aquatic_kelp', param: 4 },
-    polarityOp: { kind: 'space_time', variant: 'dash_front', param: 1 },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 7,
-      spinDeg: 146,
-      height: 3.9,
+  ],
+  [
+    'HEH',
+    'Bom Começo',
+    'Bonum Principium',
+    'Por 3 min, as próximas doze sementes que você plantar já nascem crescidas pela metade.',
+    'Metade da obra é começar bem.',
+    'Cada uma das próximas doze que você plantar cura 1 de você e dá 1 de experiência.',
+    10,
+    60,
+    (c) => {
+      let left = 12;
+      c.when('place', 180, (ev) => {
+        if (left <= 0 || !CROPS.test(ev.type)) return;
+        left -= 1;
+        if (c.inv) {
+          c.heal(c.me, 1);
+          c.xp(1);
+        } else c.after(0.5, () => c.ripen(ev.at, 3));
+      });
     },
-    sound: {
-      primarySoundId: 'dig.bamboo',
-      secondarySoundId: 'random.splash',
-      pitchOffset: 0.14,
+  ],
+  [
+    'HEI',
+    'Alicerce',
+    'Fundamentum',
+    'Risca com seus pedregulhos o alicerce de uma casa: um retângulo no chão, com você num canto e o ponto mirado no outro.',
+    'A casa sobre a rocha começa pela primeira fiada.',
+    'Preenche o piso do mesmo retângulo, com as tábuas ou pedras que você segura, até 60 blocos.',
+    9,
+    5,
+    (c) => {
+      const a = cell(c.at);
+      const b = cell(c.spot);
+      const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+      const [z0, z1] = [Math.min(a.z, b.z), Math.max(a.z, b.z)];
+      if (x1 - x0 < 2 || z1 - z0 < 2) return c.fail('Mire o canto oposto, em diagonal.');
+      const stuff = c.inv ? bare(c.hand?.typeId ?? '') : 'cobblestone';
+      if (
+        !/planks|stone|brick|slate|andesite|diorite|granite/.test(stuff) ||
+        /slab|stairs|wall|pickaxe|sword|axe|hoe|shovel/.test(stuff)
+      ) {
+        return c.fail('Segure tábuas ou pedras.');
+      }
+      let n = 0;
+      for (let x = x0; x <= x1; x += 1) {
+        for (let z = z0; z <= z1; z += 1) {
+          const edge = x === x0 || x === x1 || z === z0 || z === z1;
+          if (n >= 60 || (!edge && !c.inv)) continue;
+          const g = c.ground({ x, y: a.y, z }, 3);
+          const p = g && (c.inv ? up(cell(g), -1) : cell(g));
+          if (!p || sameCell(p, a) || c.type(p).endsWith(stuff)) continue;
+          if (c.inv && !(c.is(p, 'soil') || c.is(p, 'stone') || c.is(p, 'sand'))) continue;
+          if (!c.take(stuff))
+            return n > 0 ? c.say('Acabou o material.') : c.fail('Falta material.');
+          if (c.turn(p, stuff)) n += 1;
+          else c.give(stuff);
+        }
+      }
+      return n > 0 ? c.say(`${n} bloco(s) assentado(s).`) : c.fail('Não há onde assentar.');
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 34,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Duplicatio E·E: impulso primordial de crescimento vertical.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEF',
-    letters: ['H', 'E', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Primeira Semeadura Medida',
-    titleLatin: 'Prima Sementis Mensurata',
-    propositionPt:
-      'O princípio unido ao meio regula a semeadura e assegura colheita contínua sem exaurir a terra.',
-    propositionLatin:
-      'Principium medio iunctum sationem temperat et messem continuam sine soli detrimento praestat.',
-    effectSummaryPt:
-      'Lavra o solo em perímetro ordenado, propaga arbustos de bagas e marca o ponto no compasso.',
-    offhandHintPt: 'Baga doce ou sementes: definem o padrão de plantio.',
-    arborId: 'quaestionalis',
-    arborPart: 'branchae',
-    formaId: 82,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'till_soil', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom', param: 4 },
-    polarityOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 3,
-      glyphCol: 0,
-      arms: 8,
-      spinDeg: -48,
-      height: 2.5,
+  ],
+  [
+    'HEK',
+    'Saque Rápido',
+    'Ensis Celeriter Stringere',
+    'Por 60 s, o golpe dado até 1 s depois de trocar de item na barra soma 7: é a lâmina que sai da bainha já cortando.',
+    'A força do instrumento está toda no primeiro instante de uso.',
+    'Guardar com cuidado: cada vez que você troca de item, o que passa para a mão recupera 2 pontos.',
+    11,
+    50,
+    (c) => {
+      let drawn = -1000;
+      let n = 0;
+      c.when('slot', 60, () => {
+        drawn = c.clock;
+        n += 1;
+        if (c.inv && n <= 25) c.after(0.5, () => c.repair(2));
+      });
+      if (!c.inv)
+        c.when('strike', 60, (ev) => {
+          if (Math.abs(c.clock - drawn) > 20) return;
+          ev.n += 7;
+          drawn = -1000;
+          c.spark('crit', up(ev.at));
+        });
     },
-    sound: {
-      primarySoundId: 'item.hoe.till',
-      secondarySoundId: 'block.sweet_berry_bush.pick',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 32,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Geometria (#82) aplicada à partilha regular das leiras.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEG',
-    letters: ['H', 'E', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Colheita Perene',
-    titleLatin: 'Messis Perennis',
-    propositionPt: 'Ciclo virtuoso da geração e permanência na agricultura.',
-    propositionLatin:
-      'In aurora sub dominio Aeris principium vegetativum germen ad solem orientem excitat.',
-    effectSummaryPt:
-      'Colhe culturas maduras replantando automaticamente e amadurece brotos vizinhos.',
-    offhandHintPt: 'Semente de trigo ou girassol: amplifica a floração matinal.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 83,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'harvest_replant' },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops' },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 0,
-      glyphCol: 2,
-      arms: 9,
-      spinDeg: 62,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Ciclo de 24h de Lavinheta: Ar/Sangue das 3h às 9h (Hortulus Medicus).',
-  },
-  {
-    figure: 'IV',
-    code: 'HEH',
-    letters: ['H', 'E', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Alquimia da Primeira Seiva',
-    titleLatin: 'Alchymia Primi Suci',
-    propositionPt:
-      'A virtude em dobro destila a primeira essência verde e a consagra como remédio inaugural.',
-    propositionLatin:
-      'Virtus geminata primam essentiam viridem destillat et in remedium inaugurale consecrat.',
-    effectSummaryPt:
-      'Destila o item na mão secundária, extrai ervas medicinais do chão e restaura saúde moderada.',
-    offhandHintPt: 'Ervas ou ingredientes botânicos: refinados em extrato superior.',
-    arborId: 'exemplificalis',
-    arborPart: 'flores',
-    formaId: 66,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    secondaryOp: { kind: 'botany', variant: 'herbal_extract', param: 3 },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst', param: 4 },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 3,
-      spinDeg: -70,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 6,
-    baseRadius: 4.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Aqua Vitae simplex (Lavinheta): primeira destilação vegetal.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEI',
-    letters: ['H', 'E', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Abertura da Clareira Fértil',
-    titleLatin: 'Apertura Saltus Fertilis',
-    propositionPt:
-      'A igualdade entre poda e cultivo nivela o campo para o nascimento de nova horta.',
-    propositionLatin: 'Aequalitas inter putationem et culturam campum ad horti novi ortum aequat.',
-    effectSummaryPt:
-      'Poda vegetação rasteira, nivela o solo ao redor e pavimenta trilha leve para acesso.',
-    offhandHintPt: 'Pá ou enxada: melhora a regularidade do terreno aberto.',
-    arborId: 'imperialis',
-    arborPart: 'radices',
-    formaId: 56,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'prune_underbrush', param: 6 },
-    secondaryOp: { kind: 'terrain', variant: 'flatten_ground', param: 4 },
-    polarityOp: { kind: 'terrain', variant: 'pave_road', param: 3 },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 4,
-      spinDeg: 78,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'dig.grass',
-      secondarySoundId: 'dig.gravel',
-      pitchOffset: 0.0,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Dispositio (#56) do campo antes da semeadura.',
-  },
-  {
-    figure: 'IV',
-    code: 'HEK',
-    letters: ['H', 'E', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Tapete de Musgo Inaugural',
-    titleLatin: 'Tapetum Musci Inaugurale',
-    propositionPt:
-      'A menor raiz do musgo inicia a vida sobre a pedra nua e retém o orvalho da manhã.',
-    propositionLatin:
-      'Minima radix musci vitam super petram nudam inchoat et rorem matutinum retinet.',
-    effectSummaryPt:
-      'Espalha musgo vivo sobre pedra e terra, invoca breve chuva nutridora e aquece brotos.',
-    offhandHintPt: 'Bloco de musgo: amplia a cobertura verde sobre a rocha.',
-    arborId: 'vegetalis',
-    arborPart: 'folia',
-    formaId: 42,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'sporulate_moss', param: 7 },
-    secondaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    polarityOp: { kind: 'botany', variant: 'clear_crop_snow', param: 3 },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 3,
-      glyphCol: 5,
-      arms: 5,
-      spinDeg: -86,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'dig.moss',
-      secondarySoundId: 'ambient.weather.rain',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Punctualitas (#42): a vida nasce do mínimo ponto verde.',
-  },
+  ],
 
-  // ── Linha HF (Virtus · Medium) — Digestão, maturação e enxertia média ────────
-  {
-    figure: 'IV',
-    code: 'HFB',
-    letters: ['H', 'F', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maturação pelo Fogo Digestivo',
-    titleLatin: 'Maturatio per Ignem Digestivum',
-    propositionPt:
-      'A potência digestiva do Sol atua como meio entre a semente verde e o grão dourado.',
-    propositionLatin: 'Potentia digestiva Solis medium agit inter semen viride et granum aureum.',
-    effectSummaryPt:
-      'Amadurece safras em grande área e irriga o solo próximo (inverso: acelera fornalhas vizinhas).',
-    offhandHintPt: 'Farinha de osso: garante maturação imediata em mais canteiros.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 34,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'ripen_crops', param: 7 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    polarityOp: { kind: 'alchemy', variant: 'furnace_accelerate', param: 2 },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 6,
-      spinDeg: -94,
-      height: 2.9,
+  // ── HF·: virtue in the Mean ───────────────────────────────────────────────
+  [
+    'HFB',
+    'Contas do Terço',
+    'Grana Rosarii',
+    'Por 5 min, cada vez que você se inclina (agachar) passa uma conta. A cada dez contas, você e os aliados a até 10 blocos curam 6; ao fim de cinco dezenas, Regeneração 2 e Resistência por 2 min.',
+    'Entre o pedido e a graça, a Mãe; entre uma conta e outra, a constância.',
+    'Reza por quem não reza: cada dezena tira um mal de cada aliado e dá 8 de experiência a você.',
+    10,
+    240,
+    (c) => {
+      let beads = 0;
+      c.when('sneak', 300, () => {
+        beads += 1;
+        if (beads % 10 !== 0) return c.say(`${beads % 10} · ${Math.floor(beads / 10) + 1}ª dezena`);
+        c.sound('block.bell.hit', 1.5);
+        for (const f of c.folk(10)) {
+          if (!c.inv) c.heal(f, 6);
+          else if (f.id !== c.me.id) {
+            const ill = c.effects(f).find((x) => HARMFUL.test(x.id));
+            if (ill) c.unfx(f, ill.id);
+          }
+        }
+        if (c.inv) c.xp(8);
+        if (beads < 50) return;
+        for (const f of c.folk(10)) {
+          c.fx(f, 'regeneration', 120, 2);
+          c.fx(f, 'resistance', 120);
+        }
+        c.end();
+      });
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'block.furnace.fire_crackle',
-      pitchOffset: 0.14,
+  ],
+  [
+    'HFC',
+    'Último Chão Firme',
+    'Ultimum Solum Firmum',
+    'Por 3 min, um anjo guarda na memória o último chão em que você pisou: se você cair mais de 6 blocos, ele o devolve lá, ileso. Três vezes.',
+    'Entre o pé que escorrega e o fundo há um meio, e é nele que o anjo trabalha.',
+    'Prudência na beira: diante de uma queda de 4 blocos ou mais, você é puxado um passo para trás. Pular desliga por 3 s.',
+    15,
+    90,
+    (c) => {
+      let safe = c.at;
+      if (c.inv) {
+        let bold = 0;
+        c.when('jump', 180, () => {
+          bold = 6;
+        });
+        return c.every(0.5, 360, () => {
+          bold -= 1;
+          const edge = c.ahead(0.8);
+          const deep = [-1, -2, -3, -4].every((h) => c.free(up(edge, h)));
+          if (bold > 0 || !deep || c.me.onGround === false) return;
+          c.fling(c.me, { x: c.look.x, y: 0, z: c.look.z }, -0.5, 0.05);
+        });
+      }
+      let left = 3;
+      c.every(0.5, 360, () => {
+        const under = up(c.at, -0.6);
+        if (c.me.onGround !== false && !c.free(under)) {
+          safe = c.at;
+          return true;
+        }
+        if (safe.y - c.at.y < 6 || !c.move(c.me, safe)) return true;
+        c.fx(c.me, 'slow_falling', 2);
+        left -= 1;
+        c.say(`Restam ${left}.`);
+        return left > 0;
+      });
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Potência Digestiva (Fogo / Áries, Leão, Sagitário / Sol).',
-  },
-  {
-    figure: 'IV',
-    code: 'HFC',
-    letters: ['H', 'F', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ponte de Enxertos Mediana',
-    titleLatin: 'Pons Insertionum Medianus',
-    propositionPt:
-      'O meio de conjunção entretece o ramo enxertado à árvore-mãe com vigor simbiótico.',
-    propositionLatin:
-      'Medium coniunctionis surculum insertum arbori matri vigore symbiotico nectit.',
-    effectSummaryPt:
-      'Executa enxertia Insertio (#75), faz crescer mudas próximas e espalha pétalas florais.',
-    offhandHintPt: 'Mudas variadas: favorecem enxertos mistos na área.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'graft_insertio', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'grow_sapling', param: 3 },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers', param: 4 },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: 102,
-      height: 3.3,
+  ],
+  [
+    'HFD',
+    'Sesta',
+    'Meridiatio',
+    'No meio do dia (das 10 às 15), à sombra de uma árvore, fique 10 s quieto: Regeneração por 20 s, Pressa 2 por 4 min e fome cheia pela metade.',
+    'O dia tem um meio, e a virtude sabe parar nele.',
+    'Sesta do rebanho: os animais a até 12 blocos dormem 15 s à sombra e acordam curados por inteiro.',
+    9,
+    300,
+    (c) => {
+      const shade = c.find('leaf', 6, up(c.at, 4), 1).length > 0;
+      if (c.time < 4000 || c.time > 9000 || !shade)
+        return c.fail('Falta o meio do dia ou a sombra de uma árvore.');
+      if (c.inv) {
+        const herd = c.beasts(12);
+        if (herd.length === 0) return c.fail('Não há rebanho.');
+        for (const e of herd) c.fx(e, 'slowness', 15, 9);
+        return c.after(15, () => {
+          for (const e of herd) c.heal(e, 40);
+        });
+      }
+      const bed = c.at;
+      c.every(1, 10, (beat) => {
+        if (dist(c.at, bed) > 0.6) return false;
+        if (beat < 9) return true;
+        c.fx(c.me, 'regeneration', 20);
+        c.fx(c.me, 'haste', 240, 2);
+        c.feed(Math.max(0, 10 - c.food));
+        return false;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'dig.azalea_leaves',
-      pitchOffset: 0.1,
+  ],
+  [
+    'HFE',
+    'Dar o Exemplo',
+    'Exemplo Docere',
+    'Por 60 s, os aliados a até 12 blocos aprendem com o que você faz: seu golpe lhes dá Força; seu pulo, Salto; agachar, Resistência; quebrar um bloco, Pressa. Dura 8 s cada vez.',
+    'Entre o mestre e o aprendiz não há palavra que valha um gesto.',
+    'Você aprende com eles: cada vez que um aliado ferir ou for ferido, você ganha Força ou Resistência por 8 s.',
+    13,
+    45,
+    (c) => {
+      if (c.inv) {
+        return c.when('wound', 60, (ev) => {
+          if (ev.e?.isHostile) c.fx(c.me, 'strength', 8, 2);
+          else c.fx(c.me, 'resistance', 8, 2);
+        });
+      }
+      if (c.folk(12).length < 2) return c.fail('Falta quem aprenda.');
+      const lessons = [
+        ['strike', 'strength'],
+        ['jump', 'jump_boost'],
+        ['sneak', 'resistance'],
+        ['mine', 'haste'],
+      ] as const;
+      for (const [deed, gift] of lessons) {
+        c.when(deed, 60, () => {
+          for (const f of c.folk(12).slice(1)) c.fx(f, gift, 8, 2);
+        });
+      }
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Medium coniunctionis aplicado à enxertia luliana.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFD',
-    letters: ['H', 'F', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cobertura Retentiva do Húmus',
-    titleLatin: 'Tegmen Retentivum Humi',
-    propositionPt:
-      'A virtude média retém a umidade na terra lavrada e impede a contrariedade da seca.',
-    propositionLatin:
-      'Virtus media humorem in terra arata retinet et contrarietatem siccitatis arcet.',
-    effectSummaryPt:
-      'Protege lavoura ressecada, irriga as bordas e estende a duração dos efeitos benéficos.',
-    offhandHintPt: 'Balde de água: amplia a reserva hídrica do canteiro.',
-    arborId: 'imaginalis',
-    arborPart: 'radices',
-    formaId: 30,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'dry_farmland_cover', param: 7 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 4 },
-    polarityOp: { kind: 'space_time', variant: 'extend_buffs', param: 1 },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 8,
-      spinDeg: -110,
-      height: 2.7,
+  ],
+  [
+    'HFF',
+    'A Coragem é um Meio',
+    'Fortitudo in Medio',
+    'Por 60 s, com um a três inimigos a até 8 blocos, Força 2 e Resistência 2. Nenhum, é covardia; mais de três, é temeridade: nada.',
+    'Aristóteles: a coragem está entre o medo e a audácia, e a imaginação erra para os dois lados.',
+    'Só nos extremos: sem nenhum inimigo, Velocidade 2; com cinco ou mais, Resistência 3.',
+    14,
+    50,
+    (c) =>
+      c.every(1, 60, () => {
+        const n = c.foes(8).length;
+        if (c.inv) {
+          if (n === 0) c.fx(c.me, 'speed', 2, 2);
+          else if (n >= 5) c.fx(c.me, 'resistance', 2, 3);
+          return;
+        }
+        if (n < 1 || n > 3) return;
+        c.fx(c.me, 'strength', 2, 2);
+        c.fx(c.me, 'resistance', 2, 2);
+      }),
+  ],
+  [
+    'HFG',
+    'Tosquia',
+    'Tonsura Ovium',
+    'Tosquia de uma vez todas as ovelhas a até 10 blocos, e a lã vem para as suas mãos.',
+    'Entre o frio do homem e o calor da ovelha há a lã, que não fere ninguém.',
+    'Ordenha: cada vaca ou cabra a até 8 blocos dá leite, que limpa você e os aliados a 6 blocos de todo mal e sacia 2 por animal.',
+    9,
+    40,
+    (c) => {
+      if (c.inv) {
+        const cows = c.beasts(8).filter((e) => /cow|goat|mooshroom/.test(e.typeId) && !e.isBaby);
+        if (cows.length === 0) return c.fail('Falta vaca ou cabra por perto.');
+        for (const f of c.folk(6)) c.cleanse(f);
+        return c.feed(Math.min(10, cows.length * 2));
+      }
+      const flock = c.beasts(10).filter((e) => e.typeId.endsWith('sheep') && !e.isBaby);
+      const n = flock.filter((e) => c.shear(e)).length;
+      return n > 0 ? c.say(`${n} ovelha(s).`) : c.fail('Nenhuma ovelha com lã por perto.');
     },
-    sound: {
-      primarySoundId: 'dig.dirt',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.02,
+  ],
+  [
+    'HFH',
+    'Cogumelos da Sombra',
+    'Fungi Umbrae',
+    'Na penumbra (luz até 12) junto de troncos, nascem até seis cogumelos na terra livre a até 6 blocos.',
+    'Entre a árvore morta e a nova vive o cogumelo, que faz de uma a outra.',
+    'Uma sopa: gasta dois cogumelos, da mochila ou do chão a até 6 blocos, e sacia 8 e cura 4.',
+    10,
+    22,
+    (c) => {
+      const kinds = ['brown_mushroom', 'red_mushroom'];
+      if (c.inv) {
+        const wild = c.find(
+          kinds.map((k) => `minecraft:${k}`),
+          6,
+          c.at,
+          2,
+        );
+        let n = 0;
+        for (const k of kinds) if (n < 2 && c.count(`minecraft:${k}`) > 0 && c.take(k)) n += 1;
+        for (const p of wild) if (n < 2 && c.wipe(p)) n += 1;
+        if (n < 2) return c.fail('São precisos dois cogumelos.');
+        c.feed(8);
+        return c.heal(c.me, 4);
+      }
+      const log = c.find('log', 6, c.at, 1)[0];
+      if (!log || c.light(up(c.at)) > 12) return c.fail('Falta sombra ou falta um tronco.');
+      const beds = c
+        .find('soil', 5, log, 60)
+        .map((p) => up(p))
+        .filter((p) => c.free(p) && c.light(p) <= 12);
+      let n = 0;
+      for (let i = 0; i < beds.length && n < 6; i += 4) {
+        if (c.turn(beds[i], kinds[n % 2] ?? 'brown_mushroom')) n += 1;
+      }
+      return n > 0 ? undefined : c.fail('Falta terra livre à sombra.');
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 8,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 190,
-    doctrineNotePt: 'Receptio (#30) impedindo a evaporação da umidade agrária.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFE',
-    letters: ['H', 'F', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Correntes de Kelp e Maré',
-    titleLatin: 'Fluctus Algarum et Aestus',
-    propositionPt:
-      'Entre a água profunda e a superfície luminosa, a alga media a respiração do oceano.',
-    propositionLatin:
-      'Inter aquam profundam et superficiem lucidam alga respirationem oceani mediat.',
-    effectSummaryPt:
-      'Faz brotar algas kelp em coluna, impulsa o nado subaquático e concede visão clara na água.',
-    offhandHintPt: 'Alga seca: aumenta o alcance vertical da floresta marinha.',
-    arborId: 'angelicalis',
-    arborPart: 'rami',
-    formaId: 96,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'aquatic_kelp', param: 7 },
-    secondaryOp: { kind: 'space_time', variant: 'aquatic_surge', param: 2 },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 0,
-      glyphCol: 9,
-      arms: 9,
-      spinDeg: 116,
-      height: 3.5,
+  ],
+  [
+    'HFI',
+    'Olaria',
+    'Ars Figlina',
+    'Junto do fogo, a até 6 blocos, coze até 16 bolas de argila da mochila em tijolos.',
+    'O barro está entre a terra e a água, e o fogo o faz passar a pedra.',
+    'Taipa: quatro terras e um trigo da mochila viram quatro barros compactados, até 16.',
+    9,
+    10,
+    (c) => {
+      if (c.inv) {
+        const n = Math.min(
+          4,
+          Math.floor(c.count('minecraft:dirt') / 4),
+          c.count('minecraft:wheat'),
+        );
+        if (n === 0) return c.fail('Faltam terra e trigo.');
+        c.take('dirt', n * 4);
+        c.take('wheat', n);
+        return c.give('packed_mud', n * 4);
+      }
+      const hot = (['fire', 'lava', 'furnace'] as const).some(
+        (g) => c.find(g, 6, c.at, 1).length > 0,
+      );
+      if (!hot && c.find(['minecraft:campfire'], 6, c.at, 1).length === 0)
+        return c.fail('Falta fogo por perto.');
+      const n = Math.min(16, c.count('minecraft:clay_ball'));
+      if (n === 0 || !c.take('clay_ball', n)) return c.fail('Falta argila.');
+      return c.give('brick', n);
     },
-    sound: {
-      primarySoundId: 'dig.wet_grass',
-      secondarySoundId: 'ambient.underwater.loop',
-      pitchOffset: 0.1,
+  ],
+  [
+    'HFK',
+    'Duas Mãos no Cabo',
+    'Utraque Manu',
+    'Por 40 s, com a mão secundária vazia, você segura a arma com as duas: 5 de dano a mais e o golpe empurra.',
+    'O cabo é o meio entre a força e a lâmina; quanto mais mão nele, mais força passa.',
+    'Mão e meia: com a secundária ocupada, a cada três golpes seus um atinge também quem estiver a 3 blocos do alvo.',
+    11,
+    34,
+    (c) => {
+      let n = 0;
+      c.when('strike', 40, (ev) => {
+        const free = c.off === null;
+        if (!c.inv) {
+          if (!free || c.hand === null) return;
+          ev.n += 5;
+          return c.push(ev.e, c.at, 0.7);
+        }
+        if (free) return;
+        n += 1;
+        if (n % 3 === 0) for (const e of c.foes(3, ev.at)) if (e.id !== ev.e?.id) c.hurt(e, ev.n);
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Navigatio (#96) e jardins submarinos de Kircher.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFF',
-    letters: ['H', 'F', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Extração da Quinta Essência Verde',
-    titleLatin: 'Extractio Quintae Essentiae Viridis',
-    propositionPt:
-      'O duplo meio alquímico purifica a seiva em quinta essência isenta de corrupção.',
-    propositionLatin:
-      'Duplex medium alchymicum sucum in quintam essentiam corruptionis expertem purificat.',
-    effectSummaryPt:
-      'Extrai Quinta Essência alquímica, colhe essências herbárias e restaura saúde em surto.',
-    offhandHintPt: 'Frasco de vidro ou erva rara: eleva a pureza destilada.',
-    arborId: 'divinalis',
-    arborPart: 'flores',
-    formaId: 10,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    secondaryOp: { kind: 'botany', variant: 'herbal_extract', param: 3 },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst', param: 5 },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 4,
-      spinDeg: -124,
-      height: 3.8,
-    },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 44,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 10,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Duplicatio F·F: Quinta Essentia de Rupescissa e Pseudo-Lúlio.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFG',
-    letters: ['H', 'F', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Malha Subterrânea do Micélio',
-    titleLatin: 'Rete Subterraneum Mycelii',
-    propositionPt:
-      'O micélio serve de meio silencioso que liga os detritos da floresta ao nascimento de novos frutos.',
-    propositionLatin:
-      'Mycelium medium tacitum praebet quod quisquilias silvae ad fructus novos nectit.',
-    effectSummaryPt:
-      'Esporula micélio em camada larga, detecta cavidades ocultas e coleta itens ao inventário.',
-    offhandHintPt: 'Cogumelo: estende a rede subterrânea de esporos.',
-    arborId: 'quaestionalis',
-    arborPart: 'radices',
-    formaId: 18,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'sporulate_mycelium', param: 7 },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_cavities', param: 6 },
-    polarityOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 5,
-      spinDeg: 132,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'dig.mycelium',
-      secondarySoundId: 'block.sculk_sensor.clicking',
-      pitchOffset: 0.0,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Relatio (#18): rede invisível unindo vida subterrânea.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFH',
-    letters: ['H', 'F', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Infusão dos Quatro Graus Botânicos',
-    titleLatin: 'Infusio Quattuor Graduum Botanicorum',
-    propositionPt:
-      'Dupla virtude mede os graus do quente ao úmido para compor o remédio temperado do horto.',
-    propositionLatin:
-      'Duplex virtus gradus a calido ad humidum metitur ut remedium temperatum componat.',
-    effectSummaryPt:
-      'Extrai essências herbárias dos 4 graus, purifica o alimento digerido e estende efeitos benéficos.',
-    offhandHintPt: 'Mel ou maçã: equilibra a fórmula do Hortulus Medicus.',
-    arborId: 'maternalis',
-    arborPart: 'folia',
-    formaId: 92,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'herbal_extract', param: 4 },
-    secondaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    polarityOp: { kind: 'space_time', variant: 'extend_buffs', param: 2 },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 3,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: -138,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'block.composter.fill_success',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Arbor Vegetalis: 4 graus botânicos (pimenta 4° até anis 1°).',
-  },
-  {
-    figure: 'IV',
-    code: 'HFI',
-    letters: ['H', 'F', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cura do Fungo Rubro e Distorcido',
-    titleLatin: 'Cultura Fungi Rubri et Distorti',
-    propositionPt:
-      'A igualdade da arte adapta a virtude fúngica até nos solos abrasadores do submundo.',
-    propositionLatin:
-      'Aequalitas artis virtutem fungicam etiam in solis flagrantibus inferni accommodat.',
-    effectSummaryPt:
-      'Germina fungos do Nether em segurança, acende farol luminoso e purifica malefícios.',
-    offhandHintPt: 'Fungo do Nether: multiplica os brotos no canteiro.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 68,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'nether_fungus_garden', param: 7 },
-    secondaryOp: { kind: 'terrain', variant: 'light_beacon', param: 1 },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: 44,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'dig.stem',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: -0.06,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Alteratio (#68): adaptação da seiva ao fogo.',
-  },
-  {
-    figure: 'IV',
-    code: 'HFK',
-    letters: ['H', 'F', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equilíbrio do Bambu e do Vento',
-    titleLatin: 'Aequilibrium Arundinis et Venti',
-    propositionPt: 'O colmo oco e flexível media o sopro do vento sem quebrar diante da rajada.',
-    propositionLatin: 'Calamus cavus et flexibilis flatum venti mediat nec sub turbine frangitur.',
-    effectSummaryPt:
-      'Faz crescer bambus e canas, toca acorde de aceleração e recolhe drops de experiência.',
-    offhandHintPt: 'Bambu: estende o ritmo musical do crescimento.',
-    arborId: 'imaginalis',
-    arborPart: 'folia',
-    formaId: 85,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge', param: 6 },
-    secondaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only', param: 8 },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 8,
-      spinDeg: -52,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'dig.bamboo',
-      secondarySoundId: 'note.flute',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Musica (#85): o bambu oco como flauta da natureza.',
-  },
+  ],
 
-  // ── Linha HG (Virtus · Finis) — Colheita, banquete e fruto perfeito ──────────
-  {
-    figure: 'IV',
-    code: 'HGB',
-    letters: ['H', 'G', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ceifa e Replantio do Bem',
-    titleLatin: 'Messis et Resatio Boni',
-    propositionPt:
-      'A boa vontade colhe o fruto maduro e logo restitui à terra a semente do próximo ciclo.',
-    propositionLatin:
-      'Bona voluntas fructum maturum metit et mox semen sequentis cycli terrae reddit.',
-    effectSummaryPt:
-      'Colhe e replanta lavouras maduras automaticamente, recolhe os itens e nutre o trabalhador.',
-    offhandHintPt: 'Enxada ou sementes: amplia a fileira colhida e replantada.',
-    arborId: 'humanalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'harvest_replant', param: 7 },
-    secondaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 9,
-      spinDeg: 66,
-      height: 2.9,
+  // ── HG·: virtue unto the End ──────────────────────────────────────────────
+  [
+    'HGB',
+    'Dar a Vida pelos Amigos',
+    'Animam Suam Ponere',
+    'Você dá a vida toda, menos um coração: cada aliado a até 20 blocos se cura por inteiro e fica livre de todo mal. Não vale com menos de 8 de vida.',
+    'Ninguém tem maior amor do que aquele que dá a vida pelos seus amigos.',
+    'Dá o sustento: sua fome vai a 2, e cada aliado cura metade do que você tinha.',
+    16,
+    90,
+    (c) => {
+      const others = c.folk(20).slice(1);
+      if (others.length === 0) return c.fail('Não há por quem.');
+      if (c.inv) {
+        if (c.food < 6) return c.fail('Você já não tem o que dar.');
+        const had = c.food;
+        c.feed(2 - had);
+        for (const f of others) c.heal(f, had / 2);
+        return;
+      }
+      if (c.hp < 8) return c.fail('Falta vida para dar.');
+      c.bleed(c.hp - 2);
+      for (const f of others) {
+        c.heal(f, 200);
+        c.cleanse(f);
+        c.beam('heart', c.at, f.location);
+      }
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'dig.wheat',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.08,
+  ],
+  [
+    'HGC',
+    'Nos Ombros',
+    'In Humeris',
+    'Carrega nos ombros o aliado ou animal mirado, a até 4 blocos, por até 60 s: vai aonde você for, sem que ninguém o fira. Agachar o põe no chão, curado em 8.',
+    'Cristóvão carregou até a outra margem quem pesava mais do que o mundo.',
+    'Carrega o inimigo mirado por até 10 s, sem que ele bata, e agachar o larga à sua frente com força.',
+    14,
+    20,
+    (c) => {
+      const kind = c.aim && !c.aim.isHostile ? c.aim : (c.folk(4)[1] ?? c.beasts(4)[0]);
+      const load = c.inv ? c.foe(5) : kind;
+      if (!load) return c.fail('Falta a quem carregar.');
+      const secs = c.inv ? 10 : 60;
+      let down = false;
+      c.after(1, () =>
+        c.when('sneak', secs, () => {
+          if (down) return;
+          down = true;
+          const n = c.now(load);
+          c.move(n, c.ground(c.ahead(1.5), 2) ?? c.at);
+          if (c.inv) c.fling(n, c.look, 1.6, 0.4);
+          else c.heal(n, 8);
+          c.end();
+        }),
+      );
+      c.every(0.5, secs * 2, () => {
+        const n = c.now(load);
+        if (!n || down) return false;
+        c.move(n, up(c.at, 2.1));
+        c.fx(n, 'slow_falling', 2);
+        c.fx(n, c.inv ? 'weakness' : 'resistance', 2, 5);
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Perfectio (#65): colheita sem deixar a terra nua.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGC',
-    letters: ['H', 'G', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Banquete da Seiva Plena',
-    titleLatin: 'Convivium Suci Pleni',
-    propositionPt:
-      'A vontade concorda com o fim da nutrição e reparte a fartura dos campos entre os viajantes.',
-    propositionLatin:
-      'Voluntas cum fine nutritionis concordat et ubertatem agrorum viatoribus distribuit.',
-    effectSummaryPt:
-      'Restaura fome e saturação como banquete farto, condensa alimentos e abençoa aldeões.',
-    offhandHintPt: 'Pão ou maçã: melhora a densidade nutritiva concedida.',
-    arborId: 'maternalis',
-    arborPart: 'fructus',
-    formaId: 32,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    secondaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    polarityOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 3,
-      spinDeg: -74,
-      height: 2.8,
+  ],
+  [
+    'HGD',
+    'Até o Sol se Pôr',
+    'Usque ad Occasum',
+    'Força e Pressa que duram exatamente até o pôr do sol. Conjurado de manhã, dura quase o dia; à tarde, custa o mesmo e dura pouco.',
+    'Trabalhai enquanto é dia: a virtude mede o seu fim pelo sol.',
+    'Resistência e Visão Noturna que duram exatamente até o nascer do sol.',
+    20,
+    300,
+    (c) => {
+      const end = c.inv ? 23500 : 12000;
+      const now = c.time;
+      if (c.dim !== 'overworld' || (c.inv ? now < 12000 : now >= 12000)) {
+        return c.fail(c.inv ? 'Só de noite.' : 'Só de dia.');
+      }
+      const secs = Math.round((end - now) / 20);
+      if (secs < 5) return c.fail('Já é tarde.');
+      c.fx(c.me, c.inv ? 'resistance' : 'strength', secs);
+      c.fx(c.me, c.inv ? 'night_vision' : 'haste', secs);
+      return c.say(`${Math.floor(secs / 60)} min ${secs % 60} s.`);
     },
-    sound: {
-      primarySoundId: 'random.eat',
-      secondarySoundId: 'mob.villager.yes',
-      pitchOffset: 0.12,
+  ],
+  [
+    'HGE',
+    'Terminar o que Começou',
+    'Coeptum Perficere',
+    'Por 60 s, uma luta por vez: derrotar um inimigo sem ter tocado em outro desde o primeiro golpe nele cura 5 e dá 6 de experiência. Trocar de alvo no meio custa 1 de vida.',
+    'Combati o bom combate, terminei a carreira: a virtude do homem se vê no fim.',
+    'Saber largar: o inimigo que você feriu e deixou em paz por 8 s desiste, vai embora e não volta por 30 s; cada um dá 3 de experiência.',
+    12,
+    50,
+    (c) => {
+      if (c.inv) {
+        const truce = new Map<string, number>();
+        c.when('strike', 60, (ev) => {
+          if (ev.e?.isHostile) truce.set(ev.e.id, c.clock);
+        });
+        return c.every(1, 90, () => {
+          for (const e of c.foes(24)) {
+            const since = c.clock - (truce.get(e.id) ?? Number.NaN);
+            if (Number.isNaN(since) || since < 160 || since > 760) continue;
+            if (since < 180) {
+              c.xp(3);
+              c.fx(e, 'weakness', 30, 9);
+            }
+            c.push(e, c.at, 0.8, 0.15);
+          }
+        });
+      }
+      let task = '';
+      c.when('strike', 60, (ev) => {
+        const id = ev.e?.isHostile ? ev.e.id : '';
+        if (!id) return;
+        if (task && task !== id) c.bleed(1);
+        task = id;
+      });
+      return c.when('kill', 60, (ev) => {
+        if (ev.e?.id !== task) return;
+        task = '';
+        c.heal(c.me, 5);
+        c.xp(6);
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Finis perfectionis aplicado à hospitalidade cívica.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGD',
-    letters: ['H', 'G', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Fornalha do Carvão Duradouro',
-    titleLatin: 'Fornax Carbonis Diuturni',
-    propositionPt:
-      'A virtude conduz a madeira morta ao fim da brasa firme que aquece o inverno inteiro.',
-    propositionLatin:
-      'Virtus lignum mortuum ad finem prunae firmae ducit quae hiemem totam calefacit.',
-    effectSummaryPt:
-      'Carboniza madeira em carvão duradouro, acelera a queima em fornalhas e aquece o solo gelado.',
-    offhandHintPt: 'Troncos: convertidos diretamente em combustível eficiente.',
-    arborId: 'elementalis',
-    arborPart: 'truncus',
-    formaId: 33,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'charcoal_burn', param: 9 },
-    secondaryOp: { kind: 'alchemy', variant: 'furnace_accelerate', param: 3 },
-    polarityOp: { kind: 'alchemy', variant: 'melt_ice', param: 4 },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 0,
-      glyphCol: 3,
-      arms: 4,
-      spinDeg: 82,
-      height: 2.6,
+  ],
+  [
+    'HGF',
+    'O Último de Pé',
+    'Postremus Stans',
+    'Por 60 s, quando só restar um inimigo a até 14 blocos, seus golpes contra ele somam 9.',
+    'Quem imagina o fim do combate guarda força para ele.',
+    'Quando houver cinco ou mais, seus golpes somam 4.',
+    12,
+    48,
+    (c) =>
+      c.when('strike', 60, (ev) => {
+        const n = c.foes(14).length;
+        if (c.inv ? n >= 5 : n <= 1) ev.n += c.inv ? 4 : 9;
+      }),
+  ],
+  [
+    'HGG',
+    'Cão Veterano',
+    'Canis Veteranus',
+    'Por 5 min, cada ferida que um animal domado seu causar o torna veterano: na 3ª, Resistência; na 6ª, Força; na 10ª, Regeneração, até o fim do feitiço.',
+    'O instinto bem levado até o fim vira ofício.',
+    'Cada ferida que ele sofrer é que ensina: na 3ª, Velocidade; na 6ª, Resistência 2; na 10ª, cura inteira.',
+    12,
+    200,
+    (c) => {
+      const years = new Map<string, number>();
+      c.when('wound', 300, (ev) => {
+        const pet = c.inv ? ev.e : ev.by;
+        if (!pet?.isTamed) return;
+        const n = (years.get(pet.id) ?? 0) + 1;
+        years.set(pet.id, n);
+        if (n === 3) c.fx(pet, c.inv ? 'speed' : 'resistance', 240);
+        else if (n === 6) c.fx(pet, c.inv ? 'resistance' : 'strength', 240, 2);
+        else if (n === 10) {
+          if (c.inv) c.heal(pet, 100);
+          else c.fx(pet, 'regeneration', 200);
+        }
+        if ([3, 6, 10].includes(n))
+          c.title(pet, `§6${'★'.repeat(n === 3 ? 1 : n === 6 ? 2 : 3)}`, 240);
+      });
     },
-    sound: {
-      primarySoundId: 'block.furnace.fire_crackle',
-      secondarySoundId: 'fire.ignite',
-      pitchOffset: -0.06,
+  ],
+  [
+    'HGH',
+    'Descascar o Tronco',
+    'Truncum Delibrare',
+    'Tira a casca de todos os troncos iguais ao mirado, a até 5 blocos: fica a madeira lisa.',
+    'O fim da árvore é a viga, e a viga começa pela casca que cai.',
+    'Devolve a casca aos troncos lisos.',
+    7,
+    5,
+    (c) => {
+      const kind = bare(c.type(c.spot));
+      const ok = c.inv
+        ? kind.startsWith('stripped_') && kind.endsWith('_log')
+        : /^[a-z_]+_log$/.test(kind) && !kind.startsWith('stripped_');
+      if (!ok) return c.fail(c.inv ? 'Mire um tronco liso.' : 'Mire um tronco com casca.');
+      const to = c.inv ? kind.replace('stripped_', '') : `stripped_${kind}`;
+      for (const p of c.find([`minecraft:${kind}`], 5, c.spot, 60)) {
+        const axis = c.state(p, 'pillar_axis');
+        if (c.turn(p, to) && axis !== undefined && axis !== 'y')
+          c.after(0.5, () => c.setState(p, 'pillar_axis', axis));
+      }
+      return undefined;
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Diffusio (#33) do calor armazenado na madeira.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGE',
-    letters: ['H', 'G', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Colheita dos Arbustos de Baga',
-    titleLatin: 'Collectio Dumorum Bacciferorum',
-    propositionPt:
-      'O fim do arbusto espinhoso entrega frutos vermelhos doces quando tocado com virtude.',
-    propositionLatin: 'Finis dumi spinosi fructus rubros dulces tradit cum virtute tangitur.',
-    effectSummaryPt:
-      'Faz frutificar bagas doces em profusão, purifica alimentos e atrai itens caídos próximos.',
-    offhandHintPt: 'Baga doce: expande os arbustos maduros no perímetro.',
-    arborId: 'sensualis',
-    arborPart: 'fructus',
-    formaId: 27,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'berry_bloom', param: 7 },
-    secondaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops', param: 7 },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 1,
-      glyphCol: 4,
-      arms: 5,
-      spinDeg: -90,
-      height: 2.4,
+  ],
+  [
+    'HGI',
+    'Carvão que Persevera',
+    'Carbo Perseverans',
+    'No fundo da terra (abaixo da altitude 0), agache-se e fique 20 s quieto com 32 carvões na mochila: a pressão faz deles um diamante.',
+    'O diamante é carvão que aguentou até o fim.',
+    'Comprime o gelo: num raio de 1 bloco do ponto mirado, gelo vira gelo compactado, e este, gelo azul.',
+    18,
+    60,
+    (c) => {
+      if (c.inv) {
+        const next: Record<string, string> = { ice: 'packed_ice', packed_ice: 'blue_ice' };
+        const cold = c.find(['minecraft:ice', 'minecraft:packed_ice'], 1, c.spot, 27);
+        if (cold.length === 0) return c.fail('Mire o gelo.');
+        for (const p of cold) c.turn(p, next[bare(c.type(p))] ?? 'packed_ice');
+        return;
+      }
+      if (c.at.y >= 0 || c.dim !== 'overworld') return c.fail('Desça abaixo da altitude 0.');
+      if (c.count('minecraft:coal') < 32) return c.fail('São precisos 32 carvões.');
+      const post = c.at;
+      c.every(1, 20, (beat) => {
+        if (!c.sneak || dist(c.at, post) > 0.5) {
+          c.say('A pressão se perdeu.');
+          return false;
+        }
+        if (beat % 5 === 0) c.circle('dust', c.at, 1);
+        if (beat < 19) return true;
+        if (c.take('coal', 32)) c.give('diamond');
+        return false;
+      });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.sweet_berry_bush.pick',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.14,
+  ],
+  [
+    'HGK',
+    'A Couraça Paga',
+    'Lorica Solvit',
+    'Por 40 s, a armadura toma todo o dano por você: nada o fere, mas cada ponto de dano gasta 3 de durabilidade de cada peça. Sem armadura, não vale.',
+    'O instrumento fiel cumpre o seu fim: gastar-se no lugar de quem o usa.',
+    'A arma é que paga: metade do dano vai para ela.',
+    16,
+    45,
+    (c) => {
+      if (c.inv ? (c.hand?.maxDurability ?? 0) === 0 : c.armor.length === 0) {
+        return c.fail(c.inv ? 'Falta uma arma na mão.' : 'Vista ao menos uma peça.');
+      }
+      c.when('hurt', 40, (ev) => {
+        if (c.inv) {
+          if ((c.hand?.maxDurability ?? 0) === 0) return;
+          ev.n /= 2;
+          c.wear(Math.ceil(ev.n * 3));
+        } else if (c.armor.some((a) => a.wear < 0.97)) {
+          c.wear(Math.ceil(ev.n * 3), 'armor');
+          ev.stop();
+        }
+      });
+      return undefined;
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 32,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Gustus na Arbor Sensualis: doçura do fruto silvestre.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGF',
-    letters: ['H', 'G', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Safra de Ouro ao Entardecer',
-    titleLatin: 'Messis Aurea sub Vesperum',
-    propositionPt:
-      'No domínio da Terra ao pôr-do-sol, a virtude encerra o dia colhendo e replantando em paz.',
-    propositionLatin:
-      'In dominio Terrae sub vesperum virtus diem metendo et in pace reserendo claudit.',
-    effectSummaryPt:
-      'Amadurece e recolhe lavouras maduras, sintoniza o entardecer da Terra e ilumina o celeiro.',
-    offhandHintPt: 'Trigo ou batata: aumenta o bônus da ceifa vespertina.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 83,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'ripen_crops', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'harvest_replant', param: 6 },
-    polarityOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 6,
-      spinDeg: 98,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'dig.wheat',
-      secondarySoundId: 'block.bell.resonate',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Ciclo de 24h de Lavinheta: Terra/Melancolia das 15h às 21h.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGG',
-    letters: ['H', 'G', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sacrifício do Escudo Regenerativo',
-    titleLatin: 'Sacrificium Scuti Regenerativi',
-    propositionPt:
-      'A dupla vontade de cuidar envolve o corpo em vigor constante até que toda ferida se feche.',
-    propositionLatin:
-      'Duplex voluntas curandi corpus vigore constanti ambit donec omne vulnus claudatur.',
-    effectSummaryPt:
-      'Ergue escudo regenerativo contínuo, purga efeitos hostis em Absorção e cura venenos.',
-    offhandHintPt: 'Maçã dourada ou mel: prolonga a regeneração do escudo.',
-    arborId: 'christianalis',
-    arborPart: 'flores',
-    formaId: 64,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 3,
-      glyphCol: 6,
-      arms: 7,
-      spinDeg: -106,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 48,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 11,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Duplicatio G·G: Gratia (#64) como fim restaurador.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGH',
-    letters: ['H', 'G', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Voto da Colmeia Sagrada',
-    titleLatin: 'Votum Alvearii Sacri',
-    propositionPt:
-      'A virtude em dobro consagra o trabalho das abelhas como imagem viva da caridade ordenada.',
-    propositionLatin:
-      'Virtus geminata opus apum velut imaginem vivam caritatis ordinatae consecrat.',
-    effectSummaryPt:
-      'Convoca abelhas aliadas em defesa do horto, acalma enxames agitados e propaga flores.',
-    offhandHintPt: 'Favo de mel: amplia a serenidade e o vigor das abelhas.',
-    arborId: 'apostolicalis',
-    arborPart: 'flores',
-    formaId: 90,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'summon_bee', param: 2 },
-    secondaryOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers', param: 5 },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 0,
-      glyphCol: 7,
-      arms: 8,
-      spinDeg: 114,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'mob.bee.pollinate',
-      secondarySoundId: 'mob.bee.loop_aggressive',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Politica (#90): comunidade das abelhas como ordem exemplar.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGI',
-    letters: ['H', 'G', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sebe do Pomar Murado',
-    titleLatin: 'Sepes Pomarii Munita',
-    propositionPt:
-      'A igualdade do perímetro fecha o jardim sagrado com folhas vivas e frutos ao alcance.',
-    propositionLatin:
-      'Aequalitas ambitus hortum sacrum frondibus vivis et fructibus proximis claudit.',
-    effectSummaryPt:
-      'Ergue sebe viva contínua ao redor do pomar, faz brotar bagas doces e acende faróis.',
-    offhandHintPt: 'Folhas de carvalho ou baga: definem a espessura do cercado.',
-    arborId: 'imperialis',
-    arborPart: 'branchae',
-    formaId: 45,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'living_hedge', param: 6 },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom', param: 4 },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon', param: 1 },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 1,
-      glyphCol: 8,
-      arms: 9,
-      spinDeg: -120,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'dig.azalea_leaves',
-      secondarySoundId: 'block.sweet_berry_bush.pick',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Quadrangulus (#45): hortus conclusus medieval.',
-  },
-  {
-    figure: 'IV',
-    code: 'HGK',
-    letters: ['H', 'G', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Colheita Sutil de Sementes',
-    titleLatin: 'Collectio Subtilis Seminum',
-    propositionPt:
-      'O menor grão guardado com prudência assegura a continuidade de toda a estação vindoura.',
-    propositionLatin:
-      'Minimum granum prudenter servatum continuationem totius temporis futuri praestat.',
-    effectSummaryPt:
-      'Colhe e replanta canteiros pequenos com precisão, compacta colheita excedente e limpa ervas.',
-    offhandHintPt: 'Sementes: guiam o tipo priorizado no replantio.',
-    arborId: 'exemplificalis',
-    arborPart: 'radices',
-    formaId: 100,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'harvest_replant', param: 5 },
-    secondaryOp: { kind: 'instrument_music', variant: 'compact_items' },
-    polarityOp: { kind: 'botany', variant: 'prune_underbrush', param: 4 },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 2,
-      glyphCol: 9,
-      arms: 3,
-      spinDeg: 128,
-      height: 2.2,
-    },
-    sound: {
-      primarySoundId: 'dig.wheat',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Memoria (#100): preservação da linhagem seminal.',
-  },
+  ],
 
-  // ── Linha HH (Virtus · Maioritas) — Triplicatio HHH e vigor florestal pleno ─
-  {
-    figure: 'IV',
-    code: 'HHB',
-    letters: ['H', 'H', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Grande Enxertia Real',
-    titleLatin: 'Magna Insertio Regalis',
-    propositionPt:
-      'A virtude maior une o vigor de duas raízes em um único tronco de fruto mais excelente.',
-    propositionLatin:
-      'Virtus maior vigorem duarum radicum in uno trunco praestantioris fructus coniungit.',
-    effectSummaryPt:
-      'Executa enxertia Insertio (#75) em amplo alcance, acelera árvores vizinhas e amadurece safras.',
-    offhandHintPt: 'Mudas nobres ou farinha de osso: multiplicam os enxertos.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'graft_insertio', param: 8 },
-    secondaryOp: { kind: 'botany', variant: 'grow_sapling', param: 5 },
-    polarityOp: { kind: 'botany', variant: 'ripen_crops', param: 5 },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 0,
-      glyphCol: 10,
-      arms: 4,
-      spinDeg: -136,
-      height: 3.9,
+  // ── HH·: virtue ever greater ──────────────────────────────────────────────
+  [
+    'HHB',
+    'Graça sobre Graça',
+    'Gratia pro Gratia',
+    'Cada conjuração, antes de acabar a anterior (2 min), aumenta sua vida máxima em mais 4, até 24, e a cura no mesmo tanto.',
+    'De sua plenitude recebemos graça sobre graça.',
+    'O aumento é para o aliado mais próximo, até 16.',
+    15,
+    10,
+    (c) => {
+      const f = c.inv ? c.folk(10)[1] : c.me;
+      if (!f) return c.fail('Falta a quem dar.');
+      const n = Math.min(c.inv ? 4 : 6, Number(c.prior?.grace ?? 0) + 1);
+      c.bag.grace = n;
+      c.after(120, () => undefined);
+      c.fx(f, 'health_boost', 120, n);
+      c.after(0.5, () => c.heal(f, n * 4));
+      return c.say(`${n}ª graça.`);
     },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.14,
+  ],
+  [
+    'HHC',
+    'Caracol',
+    'Cochlea',
+    'Uma escada em caracol de folhas se enrola no ponto mirado e sobe 14 blocos, por 60 s: boa para torres, copas e paredões.',
+    'A concha cresce rodando sobre si mesma, sempre maior e sempre a mesma.',
+    'O caracol desce: enrola-se para baixo num poço ou precipício, a partir do ponto mirado.',
+    13,
+    20,
+    (c) => {
+      const heart = cell(c.top);
+      const steps = [
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [-1, 1],
+        [-1, 0],
+        [-1, -1],
+        [0, -1],
+        [1, -1],
+      ] as const;
+      let n = 0;
+      for (let h = 0; h < 28; h += 1) {
+        const [x, z] = steps[h % 8] ?? [1, 0];
+        const y = Math.floor(h / 2) * (c.inv ? -1 : 1);
+        if (c.temp(plus(heart, x * 2, y, z * 2), 'oak_leaves', 60)) n += 1;
+        c.temp(plus(heart, x, y, z), 'oak_leaves', 60);
+      }
+      return n > 8 ? undefined : c.fail('Falta espaço para a escada.');
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 6.5,
-    basePower: 10,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Maioritas (H): superioridade do fruto enxertado sobre o silvestre.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHC',
-    letters: ['H', 'H', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Santuário da Copa Eterna',
-    titleLatin: 'Sanctuarium Coronae Aeternae',
-    propositionPt:
-      'A grande virtude concorda com a caridade e abriga o cansado sob o dossel da cura.',
-    propositionLatin:
-      'Magna virtus cum caritate concordat et lassum sub umbraculo sanationis fovet.',
-    effectSummaryPt:
-      'Invoca aura de santuário, cura ferimentos em surto amplo e regenera o escudo vital.',
-    offhandHintPt: 'Flor dourada ou maçã: estende a cura aos aliados no raio.',
-    arborId: 'maternalis',
-    arborPart: 'folia',
-    formaId: 59,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'sanctuary_aura', param: 2 },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst', param: 7 },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 5,
-      spinDeg: 142,
-      height: 4.2,
+  ],
+  [
+    'HHD',
+    'Plantar pela Lua',
+    'Luna Crescente Serere',
+    'As plantas de grão (trigo e beterraba) a até 9 blocos crescem com a lua: três estágios na cheia, dois na crescente, um na minguante, nada na nova.',
+    'O que cresce para cima acompanha o que cresce no céu.',
+    'As de raiz (cenoura e batata) seguem ao contrário: três estágios na nova, nada na cheia.',
+    12,
+    60,
+    (c) => {
+      // moon: 0 full, 4 new; 5 to 7 waxing, 1 to 3 waning.
+      const m = c.moon;
+      const tide = m === 0 ? 3 : m > 4 ? 2 : m === 4 ? 0 : 1;
+      const stages = c.inv ? 3 - tide : tide;
+      const want = c.inv ? /carrots|potatoes/ : /wheat|beetroot/;
+      const crops = c.find('crop', 9, c.at, 80).filter((p) => want.test(c.type(p)));
+      if (crops.length === 0)
+        return c.fail(c.inv ? 'Falta cenoura ou batata.' : 'Falta trigo ou beterraba.');
+      if (stages === 0) return c.fail('A lua hoje não ajuda.');
+      for (const p of crops) c.ripen(p, stages);
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.22,
+  ],
+  [
+    'HHE',
+    'Com o Suor do Rosto',
+    'In Sudore Vultus',
+    'Por 5 min, o suor se junta: cada bloco quebrado conta. Quando você comer um pão, a conta vira 1 de vida e 1 de experiência a cada 5 blocos, até 20 de cada, e recomeça.',
+    'Com o suor do teu rosto comerás o teu pão: quanto mais obra, mais mesa.',
+    'Come para trabalhar: cada pão, batata ou carne que você comer dá Pressa 2 por 30 s.',
+    10,
+    200,
+    (c) => {
+      let n = 0;
+      if (c.inv) return c.when('eat', 300, () => c.fx(c.me, 'haste', 30, 2));
+      c.when('mine', 300, () => {
+        n += 1;
+      });
+      return c.when('eat', 300, (ev) => {
+        const pay = Math.min(20, Math.floor(n / 5));
+        if (pay === 0 || !ev.type.endsWith('bread')) return;
+        n = 0;
+        c.heal(c.me, pay);
+        c.xp(pay);
+        c.say(`O pão valeu ${pay}.`);
+      });
     },
-    baseFocusCost: 20,
-    baseCooldownTicks: 50,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 11,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Misericordia (#59) elevada pela Maioritas.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHD',
-    letters: ['H', 'H', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Derrubada da Floresta Ancestral',
-    titleLatin: 'Deiectio Silvae Ancestralis',
-    propositionPt:
-      'A força vegetativa máxima reconhece cada galho conectado e abate o gigante sem desperdício.',
-    propositionLatin:
-      'Maxima vis vegetativa quemlibet ramum conexum agnoscit et gigantem sine iactura caedit.',
-    effectSummaryPt:
-      'Derruba árvores enormes por busca BFS, atrai toda a madeira caída e replanta novas mudas.',
-    offhandHintPt: 'Machado encantado: expande o limite de blocos do tronco.',
-    arborId: 'humanalis',
-    arborPart: 'truncus',
-    formaId: 6,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'fell_tree_bfs', param: 96 },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops', param: 9 },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling', param: 2 },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: -148,
-      height: 4.6,
+  ],
+  [
+    'HHF',
+    'Sonhar Grande',
+    'Magna Somniare',
+    'Por 60 s, todo bem que chegar a você (poção, farol, feitiço) chega um grau maior.',
+    'A imaginação aumenta o que recebe, e às vezes acerta.',
+    'Todo mal que chegar a você chega um grau maior, mas dura um terço do tempo.',
+    14,
+    60,
+    (c) => {
+      let own = false;
+      c.when('effect', 60, (ev) => {
+        if (own || HARMFUL.test(ev.type) !== c.inv) return;
+        const { type } = ev;
+        c.after(0.5, () => {
+          const x = c.effects(c.me).find((y) => y.id === type);
+          if (!x) return;
+          own = true;
+          if (c.inv) c.unfx(c.me, type);
+          c.fx(c.me, type, c.inv ? Math.max(1, x.seconds / 3) : x.seconds, x.level + 1);
+          own = false;
+        });
+      });
     },
-    sound: {
-      primarySoundId: 'dig.wood',
-      secondarySoundId: 'random.pop',
-      pitchOffset: -0.1,
+  ],
+  [
+    'HHG',
+    'Matilha que Cresce',
+    'Grex Luporum Crescens',
+    'Por 90 s, a cada inimigo que você derrota um lobo sai do mato e se junta a você por 40 s. Até três.',
+    'A força dos sentidos atrai a dos outros: uma matilha começa com um que caça bem.',
+    'Já vem a matilha inteira, três lobos por 20 s, mas cada um custa 2 de vida.',
+    18,
+    70,
+    (c) => {
+      const join = (secs: number): void => {
+        const wolf = c.ally('wolf', c.ground(c.ahead(-3), 3), secs);
+        if (!wolf) return;
+        c.fx(wolf, 'strength', secs);
+        const prey = c.foes(16)[0];
+        if (prey) c.provoke(wolf, prey);
+      };
+      if (!c.inv) return c.when('kill', 90, () => join(40), 3);
+      for (let i = 0; i < 3; i += 1) if (c.bleed(2) > 0) join(20);
     },
-    baseFocusCost: 20,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 6.0,
-    basePower: 11,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Silvicultura magna: colheita racional e reflorestamento imediato.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHE',
-    letters: ['H', 'H', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sifão Vital Soberano',
-    titleLatin: 'Siphon Vitalis Supremus',
-    propositionPt:
-      'Quando o poder se curva à virtude maior, o vigor hostil reverte em cura própria e paz.',
-    propositionLatin:
-      'Cum potestas maiori virtuti cedit, vigor hostilis in propriam sanationem et pacem vertitur.',
-    effectSummaryPt:
-      'Executa dreno vital intenso em inimigos, purga efeitos negativos em Absorção e restaura saúde.',
-    offhandHintPt: 'Enxada ou cálice: intensifica o retorno vital da absorção.',
-    arborId: 'moralis',
-    arborPart: 'radices',
-    formaId: 19,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain', param: 10 },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst', param: 6 },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 3,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: 152,
-      height: 3.5,
+  ],
+  [
+    'HHH',
+    'Grande Viriditas',
+    'Viriditas Magna',
+    'A força verde de Hildegarda se derrama a até 8 blocos: toda plantação amadurece, a terra vira relva, o mato e as flores brotam, e você cura 1 a cada seis plantas tocadas.',
+    'Três vezes virtude, três vezes maior, três vezes viva: o verde que há em tudo.',
+    'O verde se recolhe em você: as plantações maduras voltam ao broto, e cada uma dá 1 de vida e 2 de mana, até 20.',
+    30,
+    45,
+    (c) => {
+      const crops = c.find('crop', 8, c.at, 80);
+      if (c.inv) {
+        const ripe = crops.filter((p) => c.ripe(p)).slice(0, 20);
+        if (ripe.length === 0) return c.fail('Não há verde maduro por perto.');
+        for (const p of ripe) c.ripen(p, -7);
+        c.heal(c.me, ripe.length);
+        return c.addMana(ripe.length * 2);
+      }
+      let touched = 0;
+      for (const p of crops) if (c.ripen(p, 7)) touched += 1;
+      const soil = c.find(
+        ['minecraft:dirt', 'minecraft:coarse_dirt', 'minecraft:grass_block'],
+        8,
+        up(c.at, -1),
+        90,
+      );
+      soil.forEach((p, i) => {
+        if (!c.free(up(p))) return;
+        if (!c.type(p).endsWith('grass_block') && c.turn(p, 'grass_block')) touched += 1;
+        if (i % 5 !== 0 || touched > 60) return;
+        const plant = i % 15 === 0 ? 'cornflower' : i % 10 === 0 ? 'oxeye_daisy' : 'short_grass';
+        if (c.type(up(p)) === 'minecraft:air' && c.turn(up(p), plant)) touched += 1;
+      });
+      c.circle('leaf', c.at, 6);
+      if (touched === 0) return c.fail('Não há terra viva aqui.');
+      return c.heal(c.me, Math.floor(touched / 6));
     },
-    sound: {
-      primarySoundId: 'mob.warden.heartbeat',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: -0.06,
+  ],
+  [
+    'HHI',
+    'Fortalecer a Muralha',
+    'Murum Corroborare',
+    'A obra a até 4 blocos do ponto mirado sobe um grau de firmeza: terra vira pedregulho, pedregulho vira tijolo de pedra, tijolo de pedra vira tijolo de ardósia.',
+    'A muralha cresce em força como a virtude: por camadas.',
+    'Desce um grau e devolve um pedregulho a cada dois blocos.',
+    17,
+    12,
+    (c) => {
+      const grades = ['dirt', 'cobblestone', 'stone_bricks', 'deepslate_bricks'];
+      const works = c.find(
+        grades.map((g) => `minecraft:${g}`),
+        4,
+        c.spot,
+        48,
+      );
+      let n = 0;
+      for (const p of works) {
+        const next = grades[grades.indexOf(bare(c.type(p))) + (c.inv ? -1 : 1)];
+        if (next && c.turn(p, next)) n += 1;
+      }
+      if (n === 0) return c.fail('Nada ali muda de grau.');
+      if (c.inv && n > 1) c.give('cobblestone', Math.floor(n / 2));
+      return c.say(`${n} bloco(s).`);
     },
-    baseFocusCost: 21,
-    baseCooldownTicks: 52,
-    baseRange: 11,
-    baseRadius: 4.5,
-    basePower: 12,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Virtus > Potestas: defesa vital sem violência gratuita.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHF',
-    letters: ['H', 'H', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aração Magna das Colinas',
-    titleLatin: 'Aratio Magna Collium',
-    propositionPt:
-      'A sabedoria agrária ordena a encosta em terraços largos prontos para farta semeadura.',
-    propositionLatin:
-      'Sapientia agraria clivum in gradus latos ad uberem sationem paratos ordinat.',
-    effectSummaryPt:
-      'Lavra grandes extensões de solo, cria terraços escalonados e irriga toda a faixa cultivada.',
-    offhandHintPt: 'Enxada de ferro ou superior: alarga o terraço esculpido.',
-    arborId: 'imperialis',
-    arborPart: 'truncus',
-    formaId: 82,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'till_soil', param: 8 },
-    secondaryOp: { kind: 'terrain', variant: 'step_terrace', param: 3 },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil', param: 6 },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 0,
-      glyphCol: 14,
-      arms: 8,
-      spinDeg: -158,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'item.hoe.till',
-      secondarySoundId: 'dig.stone',
-      pitchOffset: -0.02,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 10,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Agricultura em terraços (Ars Fabrilis de Lavinheta).',
-  },
-  {
-    figure: 'IV',
-    code: 'HHG',
-    letters: ['H', 'H', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Plenitude do Grande Celeiro',
-    titleLatin: 'Plenitudo Magni Horrei',
-    propositionPt:
-      'A vontade caritativa coroa a maioridade da colheita recolhendo e conservando cada espiga.',
-    propositionLatin:
-      'Voluntas caritativa maioritatem messis coronat quamlibet spicam colligens et servans.',
-    effectSummaryPt:
-      'Amadurece e colhe vastos campos com replantio imediato e condensa víveres no inventário.',
-    offhandHintPt: 'Sementes ou trigo: ampliam o rendimento total da ceifa.',
-    arborId: 'humanalis',
-    arborPart: 'fructus',
-    formaId: 32,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'harvest_replant', param: 9 },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops', param: 8 },
-    polarityOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 9,
-      spinDeg: 38,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'dig.wheat',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 7.5,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Plenitudo (#32) aplicada à segurança alimentar da aldeia.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHH',
-    letters: ['H', 'H', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Grande Viriditas',
-    titleLatin: 'Viriditas Magna',
-    propositionPt: 'Triplicatio de H: vis generativa plena sobre todo o reino vegetativo.',
-    propositionLatin:
-      'Virtus triplicata totam Arborem Vegetalem florere facit silvam corpus et solum renovans.',
-    effectSummaryPt:
-      'Amadurece e replanta lavouras em área ampla (inverso: escudo vital regenerativo).',
-    offhandHintPt: 'Maçã Dourada ou Muda: amplifica a Triplicatio vegetal e vital.',
-    arborId: 'divinalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Caelum',
-    primaryOp: { kind: 'botany', variant: 'ripen_crops' },
-    secondaryOp: { kind: 'botany', variant: 'harvest_replant' },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 9,
-      spinDeg: 48,
-      height: 4.9,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.25,
-    },
-    baseFocusCost: 24,
-    baseCooldownTicks: 60,
-    baseRange: 12,
-    baseRadius: 8.0,
-    basePower: 14,
-    baseDurationTicks: 300,
-    doctrineNotePt: 'Triplicatio HHH: Ábaco VII de Kircher, ápice da Arbor Vegetalis.',
-  },
-  {
-    figure: 'IV',
-    code: 'HHI',
-    letters: ['H', 'H', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Floresta de Musgo Sagrado',
-    titleLatin: 'Silva Musci Sacri',
-    propositionPt:
-      'A verdade da vida cobre toda cicatriz mineral com manto verdejante e iguala o frescor do ar.',
-    propositionLatin:
-      'Veritas vitae omnem cicatricem mineralem pallio viridi tegit et aeris frigus aequat.',
-    effectSummaryPt:
-      'Espalha musgo vivo em raio amplo, propaga flores raras e purifica malefícios do ambiente.',
-    offhandHintPt: 'Musgo ou flor: estende o manto botânico restaurador.',
-    arborId: 'vegetalis',
-    arborPart: 'folia',
-    formaId: 37,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'sporulate_moss', param: 9 },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers', param: 7 },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 3,
-      spinDeg: -60,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'dig.moss',
-      secondarySoundId: 'use.bone_meal',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 10,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Renovação ecológica e Pulchritudo (#37).',
-  },
-  {
-    figure: 'IV',
-    code: 'HHK',
-    letters: ['H', 'H', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Guardia do Rebanho Fiel',
-    titleLatin: 'Custodia Gregis Fidelis',
-    propositionPt:
-      'O vigor maior protege os menores seres do campo e recolhe suas ofertas com gratidão.',
-    propositionLatin:
-      'Maior vigor minima camporum animalia tuetur et dona eorum gratanter colligit.',
-    effectSummaryPt:
-      'Reúne e assiste o rebanho próximo, executa tosquia segura e abençoa os aldeões da vizinhança.',
-    offhandHintPt: 'Trigo ou feno: amplia a atração pastoral e a paz do rebanho.',
-    arborId: 'sensualis',
-    arborPart: 'fructus',
-    formaId: 90,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'herd_gather', param: 8 },
-    secondaryOp: { kind: 'life_social', variant: 'pastoral_care_shear', param: 7 },
-    polarityOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 0,
-      glyphCol: 2,
-      arms: 4,
-      spinDeg: 72,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'mob.sheep.shear',
-      secondarySoundId: 'mob.villager.yes',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 7.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Minoritas (K) assistida pela caridade da Maioritas.',
-  },
+  ],
+  [
+    'HHK',
+    'Quanto Mais Fundo',
+    'Quo Profundius',
+    'Por 3 min, a Pressa cresce com a profundidade: um grau abaixo de 50, dois abaixo de 10, três abaixo de -30.',
+    'O instrumento do mineiro se prova onde a pedra é mais dura.',
+    'Quanto mais alto: Força, um grau acima de 90, dois acima de 130, três acima de 180.',
+    12,
+    120,
+    (c) =>
+      c.every(3, 60, () => {
+        const y = c.at.y;
+        const grade = c.inv
+          ? [90, 130, 180].filter((h) => y > h).length
+          : [50, 10, -30].filter((h) => y < h).length;
+        if (grade > 0) c.fx(c.me, c.inv ? 'strength' : 'haste', 4, grade);
+      }),
+  ],
 
-  // ── Linha HI (Virtus · Aequalitas) — Equilíbrio humoral e alquimia médica ────
-  {
-    figure: 'IV',
-    code: 'HIB',
-    letters: ['H', 'I', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Balança dos Quatro Humores',
-    titleLatin: 'Bilanx Quattuor Humorum',
-    propositionPt:
-      'A igualdade virtuosa pondera calor, frio, úmido e seco no equilíbrio da saúde corporal.',
-    propositionLatin:
-      'Aequalitas virtuosa calorem frigus humidum et siccum in sanitatis libra ponderat.',
-    effectSummaryPt:
-      'Purga efeitos adversos em Absorção dourada, cura venenos e purifica a digestão alimentar.',
-    offhandHintPt: 'Mel ou maçã: equilibra a absorção restauradora.',
-    arborId: 'quaestionalis',
-    arborPart: 'flores',
-    formaId: 55,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    secondaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    polarityOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 5,
-      spinDeg: -80,
-      height: 3.3,
+  // ── HI·: virtue as Equality: justice, rule, measure ───────────────────────
+  [
+    'HIB',
+    'A Cada Um o que é Seu',
+    'Suum Cuique',
+    'Num raio de 12 blocos, cada um recebe só o que lhe falta: o ferido, cura 7; o que carrega um mal, fica livre dele; o são e sem mal, Velocidade por 20 s.',
+    'A justiça não dá o mesmo a todos: dá a cada um o seu.',
+    'Tira de cada inimigo o que tem a mais: do inteiro, 7 de vida; do reforçado, os reforços; dos outros, o passo por 6 s.',
+    15,
+    18,
+    (c) => {
+      if (c.inv) {
+        const all = c.foes(12);
+        if (all.length === 0) return c.fail('Não há de quem tirar.');
+        for (const e of all) {
+          const boons = c.effects(e).filter((x) => !HARMFUL.test(x.id));
+          if (boons.length > 0) for (const x of boons) c.unfx(e, x.id);
+          else if (share(e) > 0.99) c.hurt(e, 7);
+          else c.fx(e, 'slowness', 6, 4);
+        }
+        return;
+      }
+      for (const f of c.folk(12)) {
+        if (c.effects(f).some((x) => HARMFUL.test(x.id))) c.cleanse(f);
+        else if (share(f) < 0.9) c.heal(f, 7);
+        else c.fx(f, 'speed', 20);
+      }
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.bell.resonate',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.16,
+  ],
+  [
+    'HIC',
+    'Ora et Labora',
+    'Ora et Labora',
+    'Por 5 min, a regra: 3 s ajoelhado, depois ao menos cinco blocos de trabalho, e de novo. Cada volta completa dá 4 de mana e 2 de vida, e uma a mais de cada por volta, até 12.',
+    'São Bento dividiu o dia em partes iguais, e os anjos subiam e desciam por elas.',
+    'Só o trabalho: a cada dez blocos sem parar 6 s, 1 de vida.',
+    11,
+    200,
+    (c) => {
+      let prayed = 0;
+      let worked = 0;
+      let rounds = 0;
+      let idle = 0;
+      c.when('mine', 300, () => {
+        idle = 0;
+        if (c.inv) {
+          worked += 1;
+          if (worked % 10 === 0) c.heal(c.me, 1);
+          return;
+        }
+        if (prayed >= 3) worked += 1;
+        if (worked < 5) return;
+        rounds = Math.min(9, rounds + 1);
+        prayed = 0;
+        worked = 0;
+        c.addMana(3 + rounds);
+        c.heal(c.me, 1 + rounds);
+        c.say(`${rounds}ª volta.`);
+      });
+      c.every(1, 300, () => {
+        idle += 1;
+        if (c.inv) {
+          if (idle > 6) worked = 0;
+        } else if (c.sneak && worked === 0) prayed += 1;
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 42,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Hieróglifo da Balança (Ábaco VII de Kircher) + Proportio (#55).',
-  },
-  {
-    figure: 'IV',
-    code: 'HIC',
-    letters: ['H', 'I', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Água Potável do Horto Médico',
-    titleLatin: 'Aqua Potabilis Hortuli Medici',
-    propositionPt:
-      'Entre as oito águas alquímicas, a potável concorda com a natureza humana e renova o sangue.',
-    propositionLatin:
-      'Inter octo aquas alchymicas potabilis cum natura humana concordat et sanguinem renovat.',
-    effectSummaryPt:
-      'Destila o item na secundária, extrai ervas medicinais e concede proteção térmica aquática.',
-    offhandHintPt: 'Frasco ou erva: melhora a qualidade da água alquímica.',
-    arborId: 'maternalis',
-    arborPart: 'branchae',
-    formaId: 92,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    secondaryOp: { kind: 'botany', variant: 'herbal_extract', param: 4 },
-    polarityOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 6,
-      spinDeg: 88,
-      height: 2.9,
+  ],
+  [
+    'HID',
+    'Firme como a Polar',
+    'Firmus ut Polus',
+    'Por 90 s, nada muda em você: nenhum efeito entra, bom ou mau.',
+    'Todas as estrelas giram; uma fica igual, e por ela se navega.',
+    'Por 10 s, sua vida é que não muda: nenhum golpe a tira, nenhuma cura a dá.',
+    14,
+    70,
+    (c) => {
+      if (!c.inv) return c.when('effect', 90, (ev) => ev.stop());
+      c.when('hurt', 10, (ev) => ev.stop());
+      c.when('mend', 10, (ev) => ev.stop());
     },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.1,
+  ],
+  [
+    'HIE',
+    'Palavra Cumprida',
+    'Promissum Servatum',
+    'Você dá a palavra: o inimigo mirado cai em exatamente cinco golpes seus. Cumprida, 20 de experiência e 12 de vida. Nem quatro, nem seis.',
+    'O homem justo faz a sua obra igual à sua palavra.',
+    'Dá a palavra de não o ferir por 30 s: cumprida, ele perde 14 de uma vez.',
+    8,
+    30,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('A quem se refere a palavra?');
+      let blows = 0;
+      if (c.inv) {
+        c.when('strike', 30, (ev) => {
+          if (ev.e?.id !== e.id) return;
+          c.say('Palavra quebrada.');
+          c.end();
+        });
+        return c.after(29.5, () => c.hurt(c.now(e), 14));
+      }
+      c.when('strike', 60, (ev) => {
+        if (ev.e?.id !== e.id) return;
+        blows += 1;
+        c.say(`${blows} de 5`);
+        if (blows > 5) c.end();
+      });
+      c.when('kill', 60, (ev) => {
+        if (ev.e?.id !== e.id) return;
+        if (blows === 5) {
+          c.xp(20);
+          c.heal(c.me, 12);
+          c.say('Cumprida.');
+        }
+        c.after(0.5, () => c.end());
+      });
+      return undefined;
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 190,
-    doctrineNotePt: 'As 8 Águas Alquímicas de Lavinheta: Aqua Potabilis.',
-  },
-  {
-    figure: 'IV',
-    code: 'HID',
-    letters: ['H', 'I', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equilíbrio entre Gelo e Seiva',
-    titleLatin: 'Aequilibrium inter Glaciem et Sucum',
-    propositionPt:
-      'A virtude iguala o frio excessivo ao calor brando, libertando o solo sem inundar a horta.',
-    propositionLatin:
-      'Virtus frigus nimium calori leni aequat solum liberans sine horti inundatione.',
-    effectSummaryPt:
-      'Derrete gelo próximo, drena água excedente e remove a neve que cobre as plantações.',
-    offhandHintPt: 'Tocha ou enxada: equilibra a temperatura da lavoura.',
-    arborId: 'elementalis',
-    arborPart: 'folia',
-    formaId: 68,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice', param: 6 },
-    secondaryOp: { kind: 'terrain', variant: 'drain_water', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'clear_crop_snow', param: 6 },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 3,
-      glyphCol: 5,
-      arms: 7,
-      spinDeg: -96,
-      height: 2.8,
+  ],
+  [
+    'HIF',
+    'Contar até Dez',
+    'Usque ad Decem',
+    'Por 2 min: ao ser ferido, conte até dez antes de responder. Se passar 10 s sem golpear, o próximo golpe vale o triplo; se golpear antes, a conta se perde.',
+    'A ira é uma imagem rápida; dez segundos bastam para que a razão a alcance.',
+    'Resposta no ato: o golpe dado até 1 s depois da ferida vale o dobro.',
+    12,
+    80,
+    (c) => {
+      let hit = -1;
+      c.when('hurt', 120, () => {
+        if (c.inv || hit < 0) hit = c.clock;
+      });
+      c.when('strike', 120, (ev) => {
+        if (hit < 0) return;
+        const wait = Math.abs(c.clock - hit);
+        hit = -1;
+        if (c.inv ? wait <= 20 : wait >= 200) ev.n *= c.inv ? 2 : 3;
+      });
+      if (!c.inv)
+        c.every(1, 120, () => {
+          if (hit < 0) return;
+          const n = Math.min(10, Math.floor(Math.abs(c.clock - hit) / 20));
+          c.say(n >= 10 ? '§aDez.' : `${n}...`);
+        });
     },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'bucket.fill_water',
-      pitchOffset: 0.04,
+  ],
+  [
+    'HIG',
+    'Cão-Guia',
+    'Canis Dux',
+    'Por 2 min, no escuro ou cego, o animal domado mais próximo vai 4 blocos à sua frente, na direção em que você olha, com uma luz sobre ele; diante de um buraco, para.',
+    'O homem empresta ao cão a razão, e o cão ao homem os olhos: ficam quites.',
+    'O animal vai atrás, de olho: se um inimigo chegar a 5 blocos dele, você é virado de aviso e ele ganha Força.',
+    10,
+    70,
+    (c) => {
+      const pet = c.folk(12).find((f) => f.isTamed);
+      if (!pet) return c.fail('Falta um animal domado.');
+      c.every(1, 120, () => {
+        const n = c.now(pet);
+        if (!n) return false;
+        if (c.inv) {
+          if (dist(n.location, c.ahead(-3)) > 3) c.pull(n, c.ahead(-3), 0.6);
+          const e = c.foes(5, n.location)[0];
+          if (!e) return true;
+          c.fx(n, 'strength', 5, 2);
+          c.say(`Rosnou: ${bare(e.typeId)} atrás.`);
+          c.beam('note', c.at, e.location);
+          return true;
+        }
+        const dark = c.light(c.at) < 7 || c.effects(c.me).some((x) => x.id === 'blindness');
+        if (!dark) return true;
+        const goal = c.ground(c.ahead(4), 2);
+        if (goal && dist(n.location, goal) > 1.5) c.pull(n, goal, 0.6, 0.15);
+        else if (!goal) c.say('Ele parou: há um buraco.');
+        c.temp(up(n.location, 1), 'light_block_15', 2);
+        return true;
+      });
+      return undefined;
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 130,
-    doctrineNotePt: 'Regra 1 de Rupescissa: Temperatissima.',
-  },
-  {
-    figure: 'IV',
-    code: 'HIE',
-    letters: ['H', 'I', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Transmutação da Pedra em Seiva',
-    titleLatin: 'Transmutatio Petrae in Sucum',
-    propositionPt:
-      'A virtude iguala mineral e vegetal ao preparar a rocha endurecida para o cultivo vivo.',
-    propositionLatin: 'Virtus minerale et vegetabile aequat petram duram ad culturam vivam parans.',
-    effectSummaryPt:
-      'Transmuta rochas para estágio fértil adjacente, lavra o chão e faz brotar musgo suave.',
-    offhandHintPt: 'Picareta ou enxada: orienta a sequência mineral trabalhada.',
-    arborId: 'elementalis',
-    arborPart: 'rami',
-    formaId: 67,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'transmute_rock_forward', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'till_soil', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'sporulate_moss', param: 5 },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 0,
-      glyphCol: 6,
-      arms: 8,
-      spinDeg: 106,
-      height: 3.1,
+  ],
+  [
+    'HIH',
+    'Canteiro Simétrico',
+    'Area Symmetrica',
+    'Na relva em volta do ponto mirado nasce um canteiro de 5 por 5 em perfeita simetria: quatro cores, uma em cada anel, e o centro branco.',
+    'O jardim mostra que a ordem também é viva.',
+    'Uma sebe de folhas de 7 por 7, com uma entrada em cada lado, para sempre.',
+    10,
+    15,
+    (c) => {
+      const heart = cell(c.top);
+      const half = c.inv ? 3 : 2;
+      let n = 0;
+      for (const s of square(heart, half)) {
+        const dx = Math.abs(s.x - heart.x);
+        const dz = Math.abs(s.z - heart.z);
+        const g = c.ground(s, 1);
+        if (!g || !c.is(up(g, -1), 'soil') || !c.free(g)) continue;
+        if (c.inv) {
+          if (Math.max(dx, dz) === 3 && dx !== 0 && dz !== 0 && c.turn(g, 'oak_leaves')) n += 1;
+          continue;
+        }
+        const kind =
+          dx + dz === 0
+            ? 'oxeye_daisy'
+            : dx === dz
+              ? 'poppy'
+              : dx === 0 || dz === 0
+                ? 'dandelion'
+                : 'cornflower';
+        if (c.turn(g, kind)) n += 1;
+      }
+      return n > 0 ? undefined : c.fail('Falta relva livre ali.');
     },
-    sound: {
-      primarySoundId: 'dig.stone',
-      secondarySoundId: 'dig.moss',
-      pitchOffset: 0.06,
+  ],
+  [
+    'HII',
+    'Temperamento Perfeito',
+    'Temperamentum Iustum',
+    'Em 2 min, passe pelos quatro elementos, em qualquer ordem: quebre terra ou pedra, entre na água, chegue a 3 blocos do fogo ou da lava, e fique 1 s no ar. Com os quatro em partes iguais: Força, Resistência, Velocidade e Regeneração por 90 s.',
+    'Saúde, para os antigos, é ter os quatro elementos na mesma medida, sem que nenhum mande.',
+    'Um humor só: por 40 s, o primeiro elemento que você tocar transborda (terra, Resistência 3; água, Regeneração 2; fogo, Força 3; ar, Velocidade 3). Tocar o contrário dele tira 4 de vida e encerra.',
+    10,
+    120,
+    (c) => {
+      const met = new Set<string>();
+      let lone = '';
+      let aloft = 0;
+      const gift: Readonly<Record<string, readonly [string, number]>> = {
+        terra: ['resistance', 3],
+        água: ['regeneration', 2],
+        fogo: ['strength', 3],
+        ar: ['speed', 3],
+      };
+      const against: Readonly<Record<string, string>> = {
+        terra: 'ar',
+        ar: 'terra',
+        água: 'fogo',
+        fogo: 'água',
+      };
+      const touch = (element: string): void => {
+        if (c.inv) {
+          if (!lone) {
+            lone = element;
+            const [id, level] = gift[element] ?? ['speed', 1];
+            c.fx(c.me, id, 40, level);
+            c.say(`Só ${element}.`);
+          } else if (against[lone] === element) {
+            c.bleed(4);
+            c.unfx(c.me, gift[lone]?.[0] ?? '');
+            c.end();
+          }
+          return;
+        }
+        if (met.has(element)) return;
+        met.add(element);
+        c.say(`${element}: ${met.size} de 4.`);
+        if (met.size < 4) return;
+        for (const id of ['strength', 'resistance', 'speed', 'regeneration']) c.fx(c.me, id, 90);
+        c.end();
+      };
+      const seconds = c.inv ? 40 : 120;
+      c.when('mine', seconds, (ev) => {
+        if (/stone|dirt|grass_block|sand|gravel|deepslate|andesite|granite|diorite/.test(ev.type))
+          touch('terra');
+      });
+      c.every(0.5, seconds * 2, () => {
+        aloft = c.free(up(c.at, -1)) && !c.me.inWater ? aloft + 1 : 0;
+        if (c.me.inWater) touch('água');
+        else if (aloft >= 2) touch('ar');
+        else if (c.find('fire', 3, c.at, 1).length + c.find('lava', 3, c.at, 1).length > 0)
+          touch('fogo');
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Transubstantiatio (#67) entre reinos mineral e vegetal.',
-  },
-  {
-    figure: 'IV',
-    code: 'HIF',
-    letters: ['H', 'I', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vinha da Quinta Essência Salutar',
-    titleLatin: 'Vinea Quintae Essentiae Salutaris',
-    propositionPt:
-      'O meio iguala a maturação do fruto e a pureza da essência para o vigor prolongado.',
-    propositionLatin:
-      'Medium maturationem fructus et puritatem essentiae ad vigorem diuturnum aequat.',
-    effectSummaryPt:
-      'Extrai Quinta Essência vegetal, estende efeitos benéficos ativos e acelera safras.',
-    offhandHintPt: 'Frasco ou uva/baga: aprofunda a concentração do elixir.',
-    arborId: 'christianalis',
-    arborPart: 'fructus',
-    formaId: 10,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    secondaryOp: { kind: 'space_time', variant: 'extend_buffs', param: 2 },
-    polarityOp: { kind: 'botany', variant: 'ripen_crops', param: 5 },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 9,
-      spinDeg: -116,
-      height: 3.6,
+  ],
+  [
+    'HIK',
+    'Triângulo da Medida (HIK)',
+    'Triangulum Mensurae',
+    'Trena de três pontos: conjure mirando o primeiro e o segundo para saber a distância, os lados e quantos blocos leva um muro ou um piso entre eles; o terceiro dá a área do triângulo.',
+    'Maior, igual e menor: toda medida se faz com os três.',
+    'Entre os dois primeiros pontos, marca por 60 s o meio e os terços.',
+    4,
+    1,
+    (c) => {
+      const old = (c.prior?.points as readonly string[] | undefined) ?? [];
+      const here = cell(c.spot);
+      const all = [...(old.length >= 3 ? [] : old), `${here.x} ${here.y} ${here.z}`];
+      c.bag.points = all;
+      c.after(60, () => undefined);
+      const [a, b, d] = all.map((s) => {
+        const [x = 0, y = 0, z = 0] = s.split(' ').map(Number);
+        return { x, y, z };
+      });
+      if (!a || !b) return c.say('Primeiro ponto. Mire o segundo.');
+      if (d) {
+        const [p, q, r] = [dist(a, b), dist(b, d), dist(d, a)];
+        const s = (p + q + r) / 2;
+        return c.say(
+          `Área ${Math.sqrt(Math.max(0, s * (s - p) * (s - q) * (s - r))).toFixed(1)}, perímetro ${(p + q + r).toFixed(1)}`,
+        );
+      }
+      const [w, h, l] = [Math.abs(a.x - b.x) + 1, Math.abs(a.y - b.y) + 1, Math.abs(a.z - b.z) + 1];
+      c.tell(
+        `Distância ${dist(a, b).toFixed(1)}. Lados ${w} × ${l}, altura ${h}. Muro ${Math.max(w, l) * h}, piso ${w * l}, volume ${w * l * h}.`,
+      );
+      if (c.inv)
+        c.every(2, 30, () => {
+          for (const t of [1 / 3, 1 / 2, 2 / 3])
+            c.spark(t === 1 / 2 ? 'star' : 'dust', up(mid(a, b, t), 1));
+        });
+      return undefined;
     },
-    sound: {
-      primarySoundId: 'block.brewing_stand.brew',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 44,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Aqua Vivificativa: equilíbrio entre duração e vigor.',
-  },
-  {
-    figure: 'IV',
-    code: 'HIG',
-    letters: ['H', 'I', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cálice da Igualdade Compassiva',
-    titleLatin: 'Calix Aequalitatis Compassivae',
-    propositionPt:
-      'A virtude iguala o ferido ao são, retirando do inimigo o excesso e socorrendo o fraco.',
-    propositionLatin:
-      'Virtus vulneratum sano aequat nimium ab hoste auferens et debilem sublevans.',
-    effectSummaryPt:
-      'Drena vitalidade do agressor, gera aura de santuário e acalma criaturas silvestres.',
-    offhandHintPt: 'Lírio ou mel: reforça o efeito apaziguador da aura.',
-    arborId: 'apostolicalis',
-    arborPart: 'branchae',
-    formaId: 16,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain', param: 7 },
-    secondaryOp: { kind: 'life_social', variant: 'sanctuary_aura', param: 1 },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 2,
-      glyphCol: 8,
-      arms: 3,
-      spinDeg: 124,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'mob.warden.heartbeat',
-      secondarySoundId: 'mob.bee.pollinate',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Justiça comutativa (Arbor Moralis & Apostolicalis).',
-  },
-  {
-    figure: 'IV',
-    code: 'HIH',
-    letters: ['H', 'I', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Fornalha de Calibração Botânica',
-    titleLatin: 'Fornax Calibrationis Botanicae',
-    propositionPt:
-      'Dupla virtude iguala o calor do atanor à maturação lenta das ervas secas e carvão.',
-    propositionLatin:
-      'Duplex virtus calorem athanoris lenta maturationi herbarum siccarum et carbonis aequat.',
-    effectSummaryPt:
-      'Acelera fornalhas ao redor, produz carvão de madeira sobrante e ilumina a oficina.',
-    offhandHintPt: 'Carvão ou graveto: alimenta o pulso térmico equilibrado.',
-    arborId: 'imaginalis',
-    arborPart: 'truncus',
-    formaId: 84,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'furnace_accelerate', param: 4 },
-    secondaryOp: { kind: 'botany', variant: 'charcoal_burn', param: 5 },
-    polarityOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 3,
-      glyphCol: 9,
-      arms: 4,
-      spinDeg: -132,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'block.furnace.fire_crackle',
-      secondarySoundId: 'fire.ignite',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Arithmetica (#84): medida térmica exata do Athanor.',
-  },
-  {
-    figure: 'IV',
-    code: 'HII',
-    letters: ['H', 'I', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Jardim da Dupla Igualdade',
-    titleLatin: 'Hortus Duplicis Aequalitatis',
-    propositionPt:
-      'A igualdade dupla dispõe flores, musgo e ervas em simetria viva sob o olhar da razão.',
-    propositionLatin:
-      'Duplex aequalitas flores muscum et herbas in symmetria viva sub ratione disponit.',
-    effectSummaryPt:
-      'Propaga flores em padrão simétrico, espalha musgo fértil e extrai essências herbárias.',
-    offhandHintPt: 'Flores variadas: diversificam a paleta botânica do jardim.',
-    arborId: 'exemplificalis',
-    arborPart: 'flores',
-    formaId: 54,
-    element: 'Aer',
-    primaryOp: { kind: 'botany', variant: 'propagate_flowers', param: 8 },
-    secondaryOp: { kind: 'botany', variant: 'sporulate_moss', param: 5 },
-    polarityOp: { kind: 'botany', variant: 'herbal_extract', param: 2 },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 0,
-      glyphCol: 10,
-      arms: 5,
-      spinDeg: 140,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'dig.moss',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 9,
-    baseRadius: 6.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Color (#54) e Proportio (#55) em harmonia floral.',
-  },
-  {
-    figure: 'IV',
-    code: 'HIK',
-    letters: ['H', 'I', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Triângulo da Medida (HIK)',
-    titleLatin: 'Triangulum Mensurae',
-    propositionPt:
-      'Terceiro triângulo real da Figura T (Maioridade, Igualdade e Minoridade) na manutenção fiel.',
-    propositionLatin:
-      'Inter terram humidam et aquam tranquillam calamus et alga eandem vigoris mensuram servant.',
-    effectSummaryPt: 'Repara o equipamento principal e sonda minérios metálicos próximos.',
-    offhandHintPt: 'Bambu ou alga: favorece o crescimento simultâneo.',
-    arborId: 'angelicalis',
-    arborPart: 'rami',
-    formaId: 55,
-    element: 'Aqua',
-    primaryOp: { kind: 'instrument_music', variant: 'repair_mainhand' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_metals' },
-    polarityOp: { kind: 'instrument_music', variant: 'repair_armor' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 6,
-      spinDeg: -42,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 36,
-    baseRange: 9,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 170,
-    doctrineNotePt: 'Aequalitas entre flora terrestre ribeirinha e flora marinha.',
-  },
+  ],
 
-  // ── Linha HK (Virtus · Minoritas) — Micro-vida, abelhas e cura sutil ─────────
-  {
-    figure: 'IV',
-    code: 'HKB',
-    letters: ['H', 'K', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cuidado da Abelha Solitária',
-    titleLatin: 'Cura Apis Solitariae',
-    propositionPt:
-      'A menor criatura alada, guardada com bondade, sustenta a polinização de todo o vale.',
-    propositionLatin:
-      'Minima creatura alata benigne custodita pollinationem totius vallis sustinet.',
-    effectSummaryPt:
-      'Convoca abelha aliada, acalma abelhas e lobos e restaura leve pulso de saúde ao redor.',
-    offhandHintPt: 'Flor ou favo: prolonga a serenidade do enxame aliado.',
-    arborId: 'sensualis',
-    arborPart: 'flores',
-    formaId: 29,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'summon_bee', param: 1 },
-    secondaryOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst', param: 3 },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 7,
-      spinDeg: 54,
-      height: 2.4,
+  // ── HK·: virtue in the Least ──────────────────────────────────────────────
+  [
+    'HKB',
+    'Esmola Escondida',
+    'Eleemosyna Secreta',
+    'Por 5 min, largue um item no chão e afaste-se 12 blocos sem olhar para trás: ele é levado a quem precisa, e o Pai, que vê no segredo, lhe dá 8 de experiência e 12 de mana. Até três vezes.',
+    'Não saiba a tua esquerda o que faz a tua direita.',
+    'Largue perto de um aldeão, a até 5 blocos: ele recebe às claras, cura 10, e você ganha 3 de experiência.',
+    6,
+    150,
+    (c) => {
+      let given = 0;
+      c.when('drop', 300, (ev) => {
+        const gift = ev.e;
+        const spot = ev.at;
+        if (!gift || given >= 3) return;
+        given += 1;
+        c.every(1, 60, () => {
+          const n = c.now(gift);
+          if (!n?.item) return false;
+          if (c.inv) {
+            const poor = c
+              .folk(5, n.location)
+              .slice(1)
+              .find((f) => f.typeFamilies.includes('villager'));
+            if (!poor || !c.collect(n)) return true;
+            c.heal(poor, 10);
+            c.xp(3);
+            return false;
+          }
+          if (dist(c.at, spot) < 12) return true;
+          if (c.collect(n)) {
+            c.xp(8);
+            c.addMana(12);
+          }
+          return false;
+        });
+      });
     },
-    sound: {
-      primarySoundId: 'mob.bee.pollinate',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
+  ],
+  [
+    'HKC',
+    'Por Onde Passa, Floresce',
+    'Quo Transit, Floret',
+    'Por 2 min, a cada quatro blocos que você anda na relva nasce uma flor no seu rastro.',
+    'O passo mais leve ainda deixa sinal.',
+    'Pisar leve: por 2 min, a terra arada que você pisar não se desfaz, e o que estava plantado fica.',
+    7,
+    60,
+    (c) => {
+      let last = cell(c.at);
+      if (c.inv) {
+        const beds = new Map<string, { at: Vec; crop: string }>();
+        return c.every(0.5, 240, () => {
+          for (const p of square(up(c.at, -1), 1)) {
+            const key = `${p.x} ${p.y} ${p.z}`;
+            const bed = beds.get(key);
+            if (c.is(p, 'farmland')) beds.set(key, { at: p, crop: c.type(up(p)) });
+            else if (bed && c.type(p).endsWith('dirt')) {
+              c.turn(p, 'farmland');
+              if (CROPS.test(bed.crop) && c.free(up(p))) c.turn(up(p), bare(bed.crop));
+            }
+          }
+        });
+      }
+      const flowers = ['poppy', 'dandelion', 'cornflower', 'oxeye_daisy', 'azure_bluet'];
+      let n = 0;
+      c.every(0.5, 240, () => {
+        const here = cell(c.at);
+        if (dist(here, last) < 4) return;
+        const bed = last;
+        last = here;
+        if (c.type(bed) === 'minecraft:air' && c.type(up(bed, -1)).endsWith('grass_block')) {
+          if (c.turn(bed, flowers[n % flowers.length] ?? 'poppy')) n += 1;
+        }
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Minoritas (K): dignidade ecológica do pequeno polinizador.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKC',
-    letters: ['H', 'K', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Esporos Sutis do Sub-bosque',
-    titleLatin: 'Sporae Subtiles Subnemoris',
-    propositionPt:
-      'O mínimo esporo concorda com a sombra úmida e transforma troncos caídos em tapete fértil.',
-    propositionLatin:
-      'Minima spora cum umbra humida concordat et truncos lapsos in tapetum fertile vertit.',
-    effectSummaryPt:
-      'Propaga micélio sutilmente, irriga o solo sombreado e poda mato invasor excessivo.',
-    offhandHintPt: 'Cogumelo marrom: orienta a cobertura fúngica.',
-    arborId: 'vegetalis',
-    arborPart: 'radices',
-    formaId: 42,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'sporulate_mycelium', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil', param: 3 },
-    polarityOp: { kind: 'botany', variant: 'prune_underbrush', param: 4 },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 3,
-      glyphCol: 13,
-      arms: 8,
-      spinDeg: -66,
-      height: 2.1,
+  ],
+  [
+    'HKD',
+    'Vaga-Lume',
+    'Cicindela',
+    'Um vaga-lume o acompanha por 5 min: onde você estiver, há luz em volta, sem tocha e sem rastro.',
+    'A menor das luzes, se for fiel, vale mais que um clarão.',
+    'O vaga-lume pousa onde você está olhando, a até 20 blocos, e muda de lugar com o seu olhar.',
+    10,
+    90,
+    (c) =>
+      c.every(1, 300, () => {
+        const p = c.inv ? c.gaze(20) : c.at;
+        if (!p) return;
+        const head = c.inv
+          ? [up(p), up(p, 2), plus(p, 1, 0, 0), plus(p, -1, 0, 0)]
+          : [up(p, 1), up(p, 2)];
+        const spot = head.find((q) => c.free(q));
+        c.temp(spot, 'light_block_15', 1.5);
+        c.spark('star', spot);
+      }),
+  ],
+  [
+    'HKE',
+    'Mastigar Devagar',
+    'Lente Mandere',
+    'Por 5 min, cada refeição rende depois: cura 1 a cada 3 s, por 18 s. Comer de novo recomeça a conta.',
+    'O pouco, bem aproveitado, alimenta mais que o muito engolido.',
+    'Cada refeição devolve mana: 2 a cada 3 s, por 18 s.',
+    9,
+    150,
+    (c) => {
+      let chew = 0;
+      c.when('eat', 300, () => {
+        chew = 6;
+      });
+      c.every(3, 100, () => {
+        if (chew <= 0) return;
+        chew -= 1;
+        if (c.inv) c.addMana(2);
+        else c.heal(c.me, 1);
+      });
     },
-    sound: {
-      primarySoundId: 'dig.mycelium',
-      secondarySoundId: 'dig.grass',
-      pitchOffset: 0.06,
+  ],
+  [
+    'HKF',
+    'Nó no Lenço',
+    'Nodus in Sudario',
+    'Um nó para não esquecer: guarda o bloco mirado por 10 min e o avisa quando ele mudar (a fornalha apagar, a planta amadurecer, a porta abrir, alguém o tirar), com a direção dele.',
+    'A memória precisa de um sinal mínimo, e só um.',
+    'O nó marca a hora: em 5 min, avisa onde você estava e a que distância ficou.',
+    5,
+    4,
+    (c) => {
+      const p = c.inv ? c.at : c.spot;
+      const point = (): void => {
+        const d = Math.max(1, dist(p, c.at));
+        c.sound('random.levelup', 1.4);
+        c.every(1, 8, () => c.beam('star', c.at, mid(c.at, p, Math.min(1, 6 / d))));
+      };
+      if (c.inv) {
+        return c.after(300, () => {
+          c.say(`O nó: você estava a ${Math.round(dist(p, c.at))} blocos daqui.`);
+          point();
+        });
+      }
+      const look = (): string =>
+        `${c.type(p)} ${c.growth(p) >= 0 && c.ripe(p) ? 'maduro' : ''} ${String(c.state(p, 'open_bit') ?? '')}`;
+      const was = look();
+      const name = bare(c.type(p));
+      if (!name || c.free(p)) return c.fail('Mire o que não quer esquecer.');
+      c.say(`Nó dado: ${name}.`);
+      c.every(3, 200, () => {
+        if (look() === was || c.type(p) === '') return true;
+        c.say(`Mudou: ${name}, a ${Math.round(dist(p, c.at))} blocos.`);
+        point();
+        return false;
+      });
+      return undefined;
     },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 130,
-    doctrineNotePt: 'Reciclagem silenciosa na Arbor Vegetalis.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKD',
-    letters: ['H', 'K', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Poda Fina das Mudas Jovens',
-    titleLatin: 'Putatio Subtilis Surculorum',
-    propositionPt:
-      'Um corte mínimo no ramo lateral preserva a força que fará a árvore durar séculos.',
-    propositionLatin:
-      'Minima caesura in ramo laterali vim servat quae arborem per saecula durare faciet.',
-    effectSummaryPt:
-      'Executa poda delicada em torno de mudas, estimula o crescimento e coleta itens caídos.',
-    offhandHintPt: 'Tesoura: aumenta o cuidado sobre a copa jovem.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 23,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'prune_underbrush', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'grow_sapling', param: 2 },
-    polarityOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 0,
-      glyphCol: 14,
-      arms: 9,
-      spinDeg: 78,
-      height: 2.5,
+  ],
+  [
+    'HKG',
+    'Poedeira',
+    'Gallina Fecunda',
+    'Cada galinha a até 10 blocos põe um ovo agora, e se cura.',
+    'O dom de cada dia, pequeno e certo.',
+    'Cada galinha a até 10 blocos larga duas penas.',
+    6,
+    60,
+    (c) => {
+      const birds = c.beasts(10).filter((e) => e.typeId.endsWith('chicken') && !e.isBaby);
+      if (birds.length === 0) return c.fail('Falta galinha por perto.');
+      for (const e of birds) {
+        c.item(c.inv ? 'feather' : 'egg', e.location, c.inv ? 2 : 1);
+        c.heal(e, 4);
+      }
     },
-    sound: {
-      primarySoundId: 'mob.sheep.shear',
-      secondarySoundId: 'use.bone_meal',
-      pitchOffset: 0.12,
+  ],
+  [
+    'HKH',
+    'Semear Andando',
+    'Ambulando Serere',
+    'Por 90 s, ao andar sobre terra arada, cada passo planta uma semente da sua mochila.',
+    'Um passo, uma semente: o campo inteiro se faz do menor gesto.',
+    'Ao andar entre as plantas, cada passo colhe a que estiver madura sob os seus pés e a replanta.',
+    9,
+    40,
+    (c) => {
+      const kinds = [
+        ['wheat_seeds', 'wheat'],
+        ['carrot', 'carrots'],
+        ['potato', 'potatoes'],
+        ['beetroot_seeds', 'beetroot'],
+      ] as const;
+      c.every(0.5, 180, () => {
+        for (const p of [cell(c.at), cell(c.ahead(1))]) {
+          if (c.inv) {
+            c.reap(p);
+            continue;
+          }
+          if (!c.is(up(p, -1), 'farmland') || !c.free(p)) continue;
+          const kind = kinds.find(([seed]) => c.count(`minecraft:${seed}`) > 0);
+          if (kind && c.take(kind[0])) c.turn(p, kind[1]);
+        }
+      });
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 28,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Pequenos gestos asseguram longa duração (D).',
-  },
-  {
-    figure: 'IV',
-    code: 'HKE',
-    letters: ['H', 'K', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Gota de Orvalho Medicinal',
-    titleLatin: 'Gutta Roris Medicinalis',
-    propositionPt:
-      'A menor gota de seiva destilada basta para lavar o veneno e reacender o alento.',
-    propositionLatin:
-      'Minima gutta suci destillati sufficit ad venenum lavandum et halitum excitandum.',
-    effectSummaryPt:
-      'Cura veneno e definhamento rapidamente, purga maldições leves e restaura pequeno surto de vida.',
-    offhandHintPt: 'Mel ou frasco: prolonga o alívio corporal.',
-    arborId: 'christianalis',
-    arborPart: 'folia',
-    formaId: 60,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    secondaryOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst', param: 4 },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 3,
-      spinDeg: -90,
-      height: 2.2,
+  ],
+  [
+    'HKI',
+    'Polir à Mão',
+    'Manu Polire',
+    'Por 60 s, bata quatro vezes no mesmo bloco de pedra e ele fica polido: pedra lisa, andesito, diorito, granito, ardósia, tufo ou basalto polidos.',
+    'Água, areia e paciência: o menor atrito alisa a rocha.',
+    'Quatro batidas lavram: tijolo de pedra vira tijolo esculpido, arenito vira arenito liso.',
+    7,
+    25,
+    (c) => {
+      const table: Readonly<Record<string, string>> = c.inv
+        ? {
+            stone_bricks: 'chiseled_stone_bricks',
+            sandstone: 'smooth_sandstone',
+            cobblestone: 'stone_bricks',
+          }
+        : {
+            stone: 'smooth_stone',
+            andesite: 'polished_andesite',
+            diorite: 'polished_diorite',
+            granite: 'polished_granite',
+            deepslate: 'polished_deepslate',
+            cobbled_deepslate: 'polished_deepslate',
+            tuff: 'polished_tuff',
+            basalt: 'polished_basalt',
+            blackstone: 'polished_blackstone',
+          };
+      let last: Vec | null = null;
+      let taps = 0;
+      c.when('tap', 60, (ev) => {
+        const to = table[bare(c.type(ev.at))];
+        if (!to) return;
+        taps = last && sameCell(last, ev.at) ? taps + 1 : 1;
+        last = cell(ev.at);
+        c.spark('dust', up(ev.at));
+        if (taps < 4) return;
+        taps = 0;
+        c.turn(ev.at, to);
+      });
     },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.24,
+  ],
+  [
+    'HKK',
+    'Enquanto Descansa, Amola',
+    'Otium Acuens',
+    'Por 5 min, sempre que você ficar parado, o que está na sua mão recupera 2 pontos a cada 3 s.',
+    'O cuidado mínimo, em hora vaga, faz o instrumento durar a vida inteira.',
+    'Vale para o que você veste: 1 ponto em cada peça, a cada 3 s parado.',
+    9,
+    120,
+    (c) => {
+      let last = c.at;
+      c.every(3, 100, () => {
+        const still = dist(c.at, last) < 0.4;
+        last = c.at;
+        if (still) c.repair(c.inv ? 1 : 2, c.inv ? 'armor' : 'hand');
+      });
     },
-    baseFocusCost: 13,
-    baseCooldownTicks: 30,
-    baseRange: 6,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Regra 17 de Rupescissa: Confortativa suave.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKF',
-    letters: ['H', 'K', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Fungo Luminoso de Fenda',
-    titleLatin: 'Fungus Lucidus Fissurae',
-    propositionPt:
-      'Na menor fenda mineral, a virtude fúngica encontra calor suficiente para brotar e iluminar.',
-    propositionLatin:
-      'In minima fissura minerali virtus fungica satis caloris invenit ut germinet et luceat.',
-    effectSummaryPt:
-      'Germina pequenos jardins de fungos do Nether, acende onda de luz e localiza minérios metálicos.',
-    offhandHintPt: 'Fungo luminoso ou cogumelo: reforça a brotação.',
-    arborId: 'imaginalis',
-    arborPart: 'fructus',
-    formaId: 36,
-    element: 'Ignis',
-    primaryOp: { kind: 'botany', variant: 'nether_fungus_garden', param: 4 },
-    secondaryOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_metals', param: 6 },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 4,
-      spinDeg: 102,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'dig.stem',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Significatio (#36): pequenos sinais biológicos nas cavernas.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKG',
-    letters: ['H', 'K', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cobertura Mínima da Sementeira',
-    titleLatin: 'Tegmen Minimum Seminarii',
-    propositionPt:
-      'Uma fina camada protetora sobre o canteiro poupa o broto pequeno do sol áspero.',
-    propositionLatin: 'Tenue tegmen super aream parvum germen a sole aspero tuetur.',
-    effectSummaryPt:
-      'Cobre solo arado ressecado em pequeno raio, limpa neve superficial e rega suavemente.',
-    offhandHintPt: 'Sementes ou palha: refinam a proteção térmica.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 24,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'dry_farmland_cover', param: 5 },
-    secondaryOp: { kind: 'botany', variant: 'clear_crop_snow', param: 4 },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil', param: 3 },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: -114,
-      height: 2.0,
-    },
-    sound: {
-      primarySoundId: 'dig.dirt',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 28,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Cuidado minucioso de viveiros e sementeiras.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKH',
-    letters: ['H', 'K', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Enxerto de Precisão Botânica',
-    titleLatin: 'Insertio Praecisionis Botanicae',
-    propositionPt:
-      'A virtude em dobro guia o corte mínimo da enxertia para que o broto una sem cicatriz.',
-    propositionLatin:
-      'Virtus geminata minimam insertionis caesuram dirigit ut surculus sine cicatrice uniatur.',
-    effectSummaryPt:
-      'Executa enxertia fina Insertio (#75), faz frutificar bagas doces e atrai experiência próxima.',
-    offhandHintPt: 'Baga ou muda: define a espécie propagada.',
-    arborId: 'quaestionalis',
-    arborPart: 'rami',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'graft_insertio', param: 4 },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom', param: 3 },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only', param: 6 },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 0,
-      glyphCol: 2,
-      arms: 6,
-      spinDeg: 126,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'use.bone_meal',
-      secondarySoundId: 'block.sweet_berry_bush.pick',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 32,
-    baseRange: 7,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Insertio (#75) de precisão cirúrgica.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKI',
-    letters: ['H', 'K', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sopro de Alga e Serenidade',
-    titleLatin: 'Halitus Algae et Serenitatis',
-    propositionPt:
-      'Mesmo o mais humilde fio de alga iguala a pureza da água e serena o fundo escuro.',
-    propositionLatin:
-      'Etiam humillimum filum algae puritatem aquae aequat et fundum obscurum serenat.',
-    effectSummaryPt:
-      'Cultiva kelp em canteiro compacto, concede visão aquática límpida e pacifica criaturas.',
-    offhandHintPt: 'Alga seca: prolonga a clareza sob a superfície.',
-    arborId: 'angelicalis',
-    arborPart: 'folia',
-    formaId: 76,
-    element: 'Aqua',
-    primaryOp: { kind: 'botany', variant: 'aquatic_kelp', param: 4 },
-    secondaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 7,
-      spinDeg: -138,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'dig.wet_grass',
-      secondarySoundId: 'ambient.underwater.enter',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 32,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Similitudo (#76) entre água limpa e paz interior.',
-  },
-  {
-    figure: 'IV',
-    code: 'HKK',
-    letters: ['H', 'K', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Coroa Gloriosa da Semente Mínima',
-    titleLatin: 'Corona Gloriosa Seminis Minimi',
-    propositionPt:
-      'A menor semente glorifica toda a Árvore Vegetal ao encerrar o ciclo em nova floração.',
-    propositionLatin:
-      'Minimum semen totam Arborem Vegetalem glorificat cyclum in nova floratione claudens.',
-    effectSummaryPt:
-      'Extrai essência herbária fina, propaga flores em coroa e concede suave escudo regenerativo.',
-    offhandHintPt: 'Semente ou flor rara: coroa o ciclo do Ábaco VII com brilho.',
-    arborId: 'divinalis',
-    arborPart: 'flores',
-    formaId: 100,
-    element: 'Caelum',
-    primaryOp: { kind: 'botany', variant: 'herbal_extract', param: 3 },
-    secondaryOp: { kind: 'botany', variant: 'propagate_flowers', param: 5 },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 8,
-      spinDeg: 150,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'mob.bee.pollinate',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Encerramento do Ábaco VII (HKK): glória na mínima semente viva.',
-  },
+  ],
 ];

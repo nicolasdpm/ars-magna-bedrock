@@ -1,3 +1,5 @@
+import { lettersOf, type SpellScript } from '../domain/arcana.js';
+import { OFFHAND_CATALYST_MAP } from '../domain/catalysts.js';
 import { getEpizeucticon, getKircherEntry, getReducibleTermPair } from '../domain/kircherCanon.js';
 import {
   ELEMENT_QUALITIES,
@@ -6,7 +8,6 @@ import {
   getFigureTTriangleOfLetter,
   HARMONIC_SCALES,
 } from '../domain/lullianCanon.js';
-import { type CanonicalSpellAuthorEntry, formatSpellOpSignature } from '../domain/spellSchema.js';
 import { getSynergyByCode } from '../domain/synergies.js';
 import {
   ABACUS_729_COUNT,
@@ -17,24 +18,29 @@ import {
   FIGURE_T_COUNT,
   type FigureKind,
   type KircherReadingMode,
+  type LullElement,
   type LullLetter,
   type ResonanceTier,
   type RgbColor,
   type ScholasticStudyData,
   TOTAL_SPELL_COUNT,
 } from '../domain/types.js';
-import { ABACUS_1_SPELLS } from '../spells/abacus1_bonitas.js';
-import { ABACUS_2_SPELLS } from '../spells/abacus2_magnitudo.js';
-import { ABACUS_3_SPELLS } from '../spells/abacus3_duratio.js';
-import { ABACUS_4_SPELLS } from '../spells/abacus4_potestas.js';
-import { ABACUS_5_SPELLS } from '../spells/abacus5_sapientia.js';
-import { ABACUS_6_SPELLS } from '../spells/abacus6_voluntas.js';
-import { ABACUS_7_SPELLS } from '../spells/abacus7_virtus.js';
-import { ABACUS_8_SPELLS } from '../spells/abacus8_veritas.js';
-import { ABACUS_9_SPELLS } from '../spells/abacus9_gloria.js';
-import { FIGURE_A_SPELLS } from '../spells/figureA_dignities.js';
-import { FIGURE_III_SPELLS } from '../spells/figureIII_evacuation.js';
-import { FIGURE_T_SPELLS } from '../spells/figureT_relatives.js';
+import { ABACUS_1 } from '../spells/abacus1_bonitas.js';
+import { ABACUS_2 } from '../spells/abacus2_magnitudo.js';
+import { ABACUS_3 } from '../spells/abacus3_duratio.js';
+import { ABACUS_4 } from '../spells/abacus4_potestas.js';
+import { ABACUS_5 } from '../spells/abacus5_sapientia.js';
+import { ABACUS_6 } from '../spells/abacus6_voluntas.js';
+import { ABACUS_7 } from '../spells/abacus7_virtus.js';
+import { ABACUS_8 } from '../spells/abacus8_veritas.js';
+import { ABACUS_9 } from '../spells/abacus9_gloria.js';
+import { FIGURE_A } from '../spells/figureA_dignities.js';
+import { FIGURE_III } from '../spells/figureIII_evacuation.js';
+import { FIGURE_T } from '../spells/figureT_relatives.js';
+import { correspondencesOf } from './correspondences.js';
+
+/** Crosshair reach of every spell, in blocks, before the reading mode. */
+export const BASE_AIM_RANGE = 16;
 
 const READING_MODES: readonly KircherReadingMode[] = [
   'perpendiculariter',
@@ -87,7 +93,10 @@ export function deriveCanonicalId(
   if (figure === 'III') {
     return `III:${code}:${polarity === 'forward' ? 'F' : 'R'}`;
   }
-  const base = polarity === 'forward' ? `IV:${code}` : `IV:${code}:R`;
+  // "IV:CBD" already means the authored spell, so the direct form of a chamber authored in
+  // reverse needs its own id ("IV:CBD:F") to be told apart when it is saved and loaded.
+  const forwardId = REVERSE_FIGURE_IV_CODES.has(code) ? `IV:${code}:F` : `IV:${code}`;
+  const base = polarity === 'forward' ? forwardId : `IV:${code}:R`;
   if (readingMode !== undefined && readingMode !== deriveReadingMode(letters)) {
     const modeCode =
       readingMode === 'perpendiculariter' ? 'P' : readingMode === 'transversim' ? 'T' : 'D';
@@ -113,19 +122,20 @@ function computeHarmonicPitch(
   return Number(Math.max(0.55, Math.min(1.85, rawPitch)).toFixed(3));
 }
 
-function readingModeDoctrine(readingMode: KircherReadingMode): string {
+export function readingModeDoctrine(readingMode: KircherReadingMode): string {
   switch (readingMode) {
     case 'perpendiculariter':
-      return 'Leitura Perpendicular (Epizeucticon): aprofunda a coluna vertical com maior alcance/duração e foco no efeito estrutural.';
+      return 'Leitura Perpendicular (Epizeucticon): aprofunda a coluna: mira 3 blocos mais longe, 5% mais força e gatilhos 20% mais longos.';
     case 'transversim':
-      return 'Leitura Transversal: atravessa horizontalmente a matriz do Ábaco combinando integralmente operação primária e secundária.';
+      return 'Leitura Transversal: atravessa a tábua na largura: mira 2 blocos mais longe e alarga o raio em 1 bloco.';
     case 'diagonios':
-      return 'Leitura Diagonal (Equiparância): evita tautologia via 162 termos redutíveis de Kircher (AMS I p. 379), elevando potência e eco harmônico.';
+      return 'Leitura Diagonal (Equiparância): evita a tautologia pelos termos redutíveis de Kircher (AMS I p. 379): 15% mais força.';
   }
 }
 
 function buildScholasticStudy(
-  entry: CanonicalSpellAuthorEntry,
+  figure: FigureKind,
+  element: LullElement,
   outerLetter: LullLetter,
   mediumLetter: LullLetter,
   innerLetter: LullLetter,
@@ -141,7 +151,7 @@ function buildScholasticStudy(
   const triangle = getFigureTTriangleOfLetter(mediumLetter);
   const evac = getEvacuationSummary(outerLetter, innerLetter);
   const epi = getEpizeucticon(outerLetter);
-  const elSpec = ELEMENT_QUALITIES[entry.element];
+  const elSpec = ELEMENT_QUALITIES[element];
 
   const outerTerms = getReducibleTermPair(outerLetter, med.index);
   const innerTerms = getReducibleTermPair(innerLetter, outer.index + med.index);
@@ -149,16 +159,14 @@ function buildScholasticStudy(
   const inRectoTerm = `${outer.principlePt} (${kOuter.kircherSymbol}: ${outerTerms.natural})`;
   const inObliquoTerm = `${inner.principlePt} (${kInner.kircherSymbol}: ${innerTerms.moral})`;
   const binaryReadingPt =
-    entry.figure === 'T'
+    figure === 'T'
       ? `Figura T (${triangle.colorName} — ${triangle.label}): ${med.relativePt} (${kMed.relativeSymbol}) opera como princípio relacional puro.`
       : outerLetter === innerLetter
         ? `Diagonal não-tautológica (${outer.principlePt} × ${outerTerms.natural}): ${outer.correlatives.activePt}, ${outer.correlatives.passivePt} e ${outer.correlatives.actPt}.`
         : `In recto: ${outer.principlePt} (${kOuter.kircherSymbol}) aplicada in obliquo a ${inner.principlePt} (${kInner.kircherSymbol}) por meio de ${med.relativePt} (${kMed.relativeSymbol}).`;
 
   return {
-    sourceCitation:
-      entry.doctrineNotePt ??
-      `${outerTerms.sourceRef} | AGU Cap. ${evac.chapter} (${evac.paragraphRange})`,
+    sourceCitation: `${outerTerms.sourceRef} | AGU Cap. ${evac.chapter} (${evac.paragraphRange})`,
     figureTTriangleCode: triangle.code,
     figureTTriangleLabel: `${triangle.colorName} — ${triangle.label}`,
     inRectoTerm,
@@ -177,18 +185,61 @@ function buildScholasticStudy(
   };
 }
 
-export function getBehavioralSignature(
-  entry: Pick<BedrockSpellSpec, 'primaryOp' | 'secondaryOp' | 'polarityOp'>,
-): string {
-  return [
-    formatSpellOpSignature(entry.primaryOp),
-    formatSpellOpSignature(entry.secondaryOp),
-    formatSpellOpSignature(entry.polarityOp),
-  ].join('|');
+/**
+ * Chambers authored in reverse since v3.0. Players have their ids saved, so "IV:CBD" keeps
+ * meaning the authored spell and "IV:CBD:F" its inversion.
+ */
+const REVERSE_FIGURE_IV_CODES: ReadonlySet<string> = new Set(
+  (
+    'CBD CBE CBG CBH CBI CDB CDC CDD CDE CDF CDG CDH CDI CDK CGD CGE CHH CHI CIC CKD CKE CKF ' +
+    'CKH EDB EDC EDD EDE EDF EDG EDH EDI EDK EKD FDB FDC FDD FDE FDF FDG FDH FDI FDK GDB GDC ' +
+    'GDD GDE GDF GDG GDH GDI GDK HDB HDC HDD HDE HDF HDG HDH HDI HDK IDB IDC IDD IDE IDF IDG ' +
+    'IDH IDI IDK IHD IKD KDC KDK KFK'
+  ).split(' '),
+);
+
+function authoredPolarity(figure: FigureKind, letters: readonly LullLetter[]): EvacuationPolarity {
+  if (figure === 'III') {
+    const [a, b] = letters;
+    return getAlphabetEntry(a ?? 'B').index > getAlphabetEntry(b ?? 'B').index
+      ? 'reverse'
+      : 'forward';
+  }
+  return figure === 'IV' && REVERSE_FIGURE_IV_CODES.has(letters.join('')) ? 'reverse' : 'forward';
 }
 
-function compileEntry(entry: CanonicalSpellAuthorEntry, ordinalIndex: number): BedrockSpellSpec {
-  const letters = entry.letters;
+/** Llull's own way of evacuating a chamber: principles and relations said of one another. */
+function propositionLatin(figure: FigureKind, letters: readonly LullLetter[]): string {
+  const [a, b, c] = letters.map((l) => getAlphabetEntry(l));
+  if (!a) return '';
+  if (figure === 'A') return `${a.principleLatin} est ${a.absAdjLatin.toLowerCase()} in se.`;
+  if (figure === 'T') return `${a.relativeLatin} inter omnia versatur.`;
+  if (!b) return '';
+  if (figure === 'III' || !c) {
+    return `${a.principleLatin} est ${b.absAdjLatin.toLowerCase()} per ${b.relativeLatin}.`;
+  }
+  return `${c.questionLatin} ${a.principleLatin} per ${b.relativeLatin} circa ${c.subjectLatin}.`;
+}
+
+function offhandHint(element: LullElement, seed: number): string {
+  const fitting = Object.values(OFFHAND_CATALYST_MAP).filter((o) => o.preferredElement === element);
+  const pick = fitting[seed % Math.max(1, fitting.length)];
+  if (!pick) return 'Qualquer catalisador da mão secundária barateia e fortalece a conjuração.';
+  const parts = [
+    pick.costDiscount > 0 ? `-${Math.round(pick.costDiscount * 100)}% de Mana` : '',
+    pick.powerBonus > 0 ? `+${Math.round(pick.powerBonus * 100)}% de força` : '',
+    pick.radiusBonus > 0 ? `+${pick.radiusBonus} de raio` : '',
+  ].filter((p) => p !== '');
+  return `${pick.labelPt} (afim a ${element}): ${parts.join(', ')}.`;
+}
+
+function compileScript(
+  figure: FigureKind,
+  script: SpellScript,
+  ordinalIndex: number,
+): BedrockSpellSpec {
+  const [code, ptName, latinName, effect, reason, inversePt, mana, cooldown, body] = script;
+  const letters = lettersOf(code);
   const outerLetter = letters[0] ?? 'B';
   const mediumLetter: LullLetter = letters[1] ?? outerLetter;
   const innerLetter: LullLetter = letters[2] ?? mediumLetter;
@@ -200,157 +251,99 @@ function compileEntry(entry: CanonicalSpellAuthorEntry, ordinalIndex: number): B
   const kMed = getKircherEntry(mediumLetter);
   const kInner = getKircherEntry(innerLetter);
 
-  const polarity = entry.defaultPolarity;
+  const polarity = authoredPolarity(figure, letters);
   const readingMode = deriveReadingMode(letters);
-  const resonance = computeResonance(letters);
-  const chamberCode = entry.figure === 'T' ? `T${outerLetter}` : letters.join('');
-  const id = deriveCanonicalId(entry.figure, letters, polarity);
-  const synergy = entry.figure === 'IV' ? getSynergyByCode(letters.join('')) : null;
+  const chamberCode = figure === 'T' ? `T${outerLetter}` : letters.join('');
+  const synergy = figure === 'IV' ? getSynergyByCode(letters.join('')) : null;
+  const traits = correspondencesOf(outerLetter, mediumLetter, innerLetter);
+  const element = outerEntry.element;
 
   const kircherNotation =
-    entry.figure === 'A'
+    figure === 'A'
       ? kOuter.kircherSymbol
-      : entry.figure === 'T'
+      : figure === 'T'
         ? kOuter.relativeSymbol
-        : entry.figure === 'III'
+        : figure === 'III'
           ? `${kOuter.kircherSymbol}.${kMed.kircherSymbol}`
           : `${kOuter.kircherSymbol}.${kMed.kircherSymbol}.${kInner.kircherSymbol}`;
 
-  const primaryRgb =
-    entry.visual.primaryRgb ??
-    (polarity === 'forward'
-      ? mixRgb(outerEntry.primaryRgb, medEntry.primaryRgb, 0.25)
-      : mixRgb(medEntry.secondaryRgb, outerEntry.primaryRgb, 0.35));
-  const secondaryRgb =
-    entry.visual.secondaryRgb ??
-    (polarity === 'forward'
-      ? mixRgb(medEntry.secondaryRgb, innerEntry.secondaryRgb, 0.45)
-      : mixRgb(innerEntry.primaryRgb, outerEntry.secondaryRgb, 0.4));
-
+  const primaryRgb = mixRgb(outerEntry.primaryRgb, medEntry.primaryRgb, 0.25);
+  const secondaryRgb = mixRgb(medEntry.secondaryRgb, innerEntry.secondaryRgb, 0.45);
   const soundPitch = computeHarmonicPitch(letters, polarity);
-  const secondarySoundPitch = Number(
-    Math.max(0.5, Math.min(2.0, soundPitch + (entry.sound.pitchOffset ?? 0.1))).toFixed(3),
-  );
-
-  const baseFocus =
-    entry.baseFocusCost ??
-    Math.max(
-      8,
-      Math.round(
-        outerEntry.baseFocusCost * 0.55 +
-          medEntry.baseFocusCost * 0.25 +
-          innerEntry.baseFocusCost * 0.2 +
-          (entry.figure === 'IV' ? 3 : entry.figure === 'III' ? 1 : -1),
-      ),
-    );
-  const focusCost = Math.max(8, Math.round(baseFocus * (1 - (synergy?.focusDiscount ?? 0))));
-  const cooldownTicks = Math.max(
-    20,
-    entry.baseCooldownTicks ??
-      Math.round(outerEntry.baseCooldownTicks * 0.6 + medEntry.baseCooldownTicks * 0.4),
-  );
-  const range = Number(
-    Math.max(4, Math.min(26, entry.baseRange ?? outerEntry.baseRange)).toFixed(2),
-  );
-  const radius = Number(
-    Math.max(
-      2,
-      Math.min(10, (entry.baseRadius ?? outerEntry.baseRadius) + (synergy?.radiusBonus ?? 0)),
-    ).toFixed(2),
-  );
-  const power = Number(
-    ((entry.basePower ?? outerEntry.basePower) * (synergy?.powerMultiplier ?? 1)).toFixed(2),
-  );
-  const durationTicks = Math.max(40, entry.baseDurationTicks ?? outerEntry.baseDurationTicks);
-
-  const behavioralSignature = getBehavioralSignature(entry);
-  const mechanicalSignature = [
-    entry.figure,
-    polarity,
-    readingMode,
-    resonance,
-    behavioralSignature,
-  ].join('|');
-
-  const scholasticStudy = buildScholasticStudy(
-    entry,
-    outerLetter,
-    mediumLetter,
-    innerLetter,
-    readingMode,
-    synergy?.doctrineNotePt ?? null,
-  );
 
   return {
     ordinalIndex,
-    id,
+    id: deriveCanonicalId(figure, letters, polarity),
     chamberCode,
     kircherNotation,
-    figure: entry.figure,
+    figure,
     letters: [...letters],
     polarity,
     readingMode,
-    resonance,
-    latinName: entry.titleLatin,
-    ptName: entry.titlePt,
-    propositionLatin: entry.propositionLatin,
-    propositionPt: entry.propositionPt,
-    effectSummary: entry.effectSummaryPt,
-    offhandHintPt: entry.offhandHintPt,
-    arborId: entry.arborId,
-    arborPart: entry.arborPart,
-    formaId: entry.formaId,
-    primaryOp: entry.primaryOp,
-    secondaryOp: entry.secondaryOp,
-    polarityOp: entry.polarityOp,
+    resonance: computeResonance(letters),
+    latinName,
+    ptName,
+    propositionLatin: propositionLatin(figure, letters),
+    propositionPt: reason,
+    effectSummary: effect,
+    inversePt: figure === 'III' ? `Abre a câmara gêmea, ${letters[1]}${letters[0]}.` : inversePt,
+    offhandHintPt: offhandHint(element, medEntry.index + innerEntry.index),
+    arborId: traits.arborId,
+    arborPart: traits.arborPart,
+    formaId: traits.formaId,
+    body,
     synergyId: synergy?.id ?? null,
     synergyTitle: synergy?.ptTitle ?? null,
-    element: entry.element,
-    focusCost,
-    cooldownTicks,
-    range,
-    radius,
-    power,
-    durationTicks,
+    element,
+    focusCost: mana,
+    cooldownTicks: Math.max(20, Math.round(cooldown * 20)),
+    range: BASE_AIM_RANGE,
+    radius: Number((3 + innerEntry.index * 0.4).toFixed(2)),
+    power: 1,
     primaryRgb,
     secondaryRgb,
-    particlePreset: entry.visual.preset,
-    glyphRow: entry.visual.glyphRow,
-    glyphCol: entry.visual.glyphCol,
-    glyphCellIndex: entry.visual.glyphCol,
-    particleArms: entry.visual.arms,
-    particleSpinDeg: entry.visual.spinDeg,
-    particleHeight: entry.visual.height,
-    soundId: synergy?.soundId ?? entry.sound.primarySoundId,
-    secondarySoundId: synergy?.secondarySoundId ?? entry.sound.secondarySoundId,
+    particlePreset: traits.emitter,
+    glyphRow: traits.glyphRow,
+    glyphCol: traits.glyphCol,
+    glyphCellIndex: traits.glyphCol,
+    particleArms: traits.arms,
+    particleSpinDeg: traits.spinDeg,
+    particleHeight: traits.height,
+    soundId: synergy?.soundId ?? outerEntry.soundId,
+    secondarySoundId: synergy?.secondarySoundId ?? innerEntry.soundId,
     soundPitch,
-    secondarySoundPitch,
+    secondarySoundPitch: Number(
+      Math.max(0.5, Math.min(2.0, soundPitch + 0.04 * (1 + medEntry.index))).toFixed(3),
+    ),
     epizeucticonNextLetter: getEpizeucticon(outerLetter).nextAbacusLetter,
     moralVirtue: medEntry.letter,
     moralVice: innerEntry.letter,
-    epistemicQuestion: outerEntry.questionLatin,
-    scholasticStudy,
-    behavioralSignature,
-    domainOp: outerEntry.domainOp,
-    delivery: entry.figure === 'A' ? 'mirror_self' : medEntry.delivery,
-    targetMod: entry.figure === 'A' ? outerEntry.targetMod : innerEntry.targetMod,
-    mechanicalSignature,
+    epistemicQuestion: innerEntry.questionLatin,
+    scholasticStudy: buildScholasticStudy(
+      figure,
+      element,
+      outerLetter,
+      mediumLetter,
+      innerLetter,
+      readingMode,
+      synergy?.doctrineNotePt ?? null,
+    ),
   };
 }
 
-const RAW_ENTRIES: readonly CanonicalSpellAuthorEntry[] = [
-  ...FIGURE_A_SPELLS, // 0..8 (9)
-  ...FIGURE_T_SPELLS, // 9..17 (9)
-  ...FIGURE_III_SPELLS, // 18..89 (72)
-  ...ABACUS_1_SPELLS, // 90..170 (81)
-  ...ABACUS_2_SPELLS, // 171..251 (81)
-  ...ABACUS_3_SPELLS, // 252..332 (81)
-  ...ABACUS_4_SPELLS, // 333..413 (81)
-  ...ABACUS_5_SPELLS, // 414..494 (81)
-  ...ABACUS_6_SPELLS, // 495..575 (81)
-  ...ABACUS_7_SPELLS, // 576..656 (81)
-  ...ABACUS_8_SPELLS, // 657..737 (81)
-  ...ABACUS_9_SPELLS, // 738..818 (81)
+const CHAPTERS: readonly (readonly [FigureKind, readonly SpellScript[]])[] = [
+  ['A', FIGURE_A], // 0..8 (9)
+  ['T', FIGURE_T], // 9..17 (9)
+  ['III', FIGURE_III], // 18..89 (72)
+  ['IV', ABACUS_1], // 90..170 (81)
+  ['IV', ABACUS_2], // 171..251 (81)
+  ['IV', ABACUS_3], // 252..332 (81)
+  ['IV', ABACUS_4], // 333..413 (81)
+  ['IV', ABACUS_5], // 414..494 (81)
+  ['IV', ABACUS_6], // 495..575 (81)
+  ['IV', ABACUS_7], // 576..656 (81)
+  ['IV', ABACUS_8], // 657..737 (81)
+  ['IV', ABACUS_9], // 738..818 (81)
 ];
 
 let cachedSpells: readonly BedrockSpellSpec[] | null = null;
@@ -362,13 +355,14 @@ function ensureRegistry(): readonly BedrockSpellSpec[] {
 
   const expectedTotal =
     FIGURE_A_COUNT + FIGURE_T_COUNT + FIGURE_III_POLARIZED_COUNT + ABACUS_729_COUNT;
-  if (RAW_ENTRIES.length !== TOTAL_SPELL_COUNT || expectedTotal !== TOTAL_SPELL_COUNT) {
+  const scripts = CHAPTERS.flatMap(([figure, list]) => list.map((s) => [figure, s] as const));
+  if (scripts.length !== TOTAL_SPELL_COUNT || expectedTotal !== TOTAL_SPELL_COUNT) {
     throw new Error(
-      `[ArsMagna:spellRegistry] Expected ${TOTAL_SPELL_COUNT} spells, found ${RAW_ENTRIES.length}.`,
+      `[ArsMagna:spellRegistry] Expected ${TOTAL_SPELL_COUNT} spells, found ${scripts.length}.`,
     );
   }
 
-  const compiled = RAW_ENTRIES.map((entry, idx) => compileEntry(entry, idx));
+  const compiled = scripts.map(([figure, script], idx) => compileScript(figure, script, idx));
   const byId = new Map<string, BedrockSpellSpec>();
   const byCode = new Map<string, BedrockSpellSpec>();
 

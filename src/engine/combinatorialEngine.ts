@@ -15,6 +15,7 @@ import {
   lookupSpellByCode,
   lookupSpellById,
   lookupSpellByOrdinal,
+  readingModeDoctrine,
 } from './spellRegistry.js';
 
 export { deriveCanonicalId, deriveReadingMode } from './spellRegistry.js';
@@ -27,43 +28,16 @@ export function applyReadingMode(
 ): BedrockSpellSpec {
   if (readingMode === spell.readingMode) return spell;
 
-  const powerMult =
-    readingMode === 'diagonios' ? 1.15 : readingMode === 'perpendiculariter' ? 1.05 : 1.0;
-  const rangeBonus =
-    readingMode === 'perpendiculariter' ? 3 : readingMode === 'transversim' ? 2 : 0;
-  const radiusBonus =
-    readingMode === 'transversim' ? 1.0 : readingMode === 'diagonios' ? 0.25 : -0.25;
-  const durationBonus =
-    readingMode === 'perpendiculariter' ? 40 : readingMode === 'diagonios' ? 20 : 0;
-
-  const doctrine =
-    readingMode === 'perpendiculariter'
-      ? 'Leitura Perpendicular (Epizeucticon): aprofunda a coluna vertical com maior alcance e duração.'
-      : readingMode === 'transversim'
-        ? 'Leitura Transversal: atravessa horizontalmente a matriz do Ábaco combinando integralmente operação primária e secundária.'
-        : 'Leitura Diagonal (Equiparância): evita tautologia via 162 termos redutíveis de Kircher (AMS I p. 379), elevando potência e eco harmônico.';
-
   const id = deriveCanonicalId(spell.figure, spell.letters, spell.polarity, readingMode);
 
   return {
     ...spell,
     id,
     readingMode,
-    power: Number((spell.power * powerMult).toFixed(2)),
-    range: Number(Math.max(4, Math.min(26, spell.range + rangeBonus)).toFixed(2)),
-    radius: Number(Math.max(2, Math.min(10, spell.radius + radiusBonus)).toFixed(2)),
-    durationTicks: Math.max(40, spell.durationTicks + durationBonus),
     scholasticStudy: {
       ...spell.scholasticStudy,
-      readingModeDoctrinePt: doctrine,
+      readingModeDoctrinePt: readingModeDoctrine(readingMode),
     },
-    mechanicalSignature: [
-      spell.figure,
-      spell.polarity,
-      readingMode,
-      spell.resonance,
-      spell.behavioralSignature,
-    ].join('|'),
   };
 }
 
@@ -103,13 +77,18 @@ export function resolveFigureIII(a: LullLetter, b: LullLetter): BedrockSpellSpec
   return lookupSpellById(deriveCanonicalId('III', [a, b], polarity));
 }
 
+/** The chamber as authored in the Abacus, whatever its polarity (74 of the 729 are reverse). */
+function lookupFigureIV(letters: readonly LullLetter[]): BedrockSpellSpec | null {
+  return lookupSpellByCode(`IV:${letters.join('')}`);
+}
+
 export function resolveFigureIV(
   outer: LullLetter,
   medium: LullLetter,
   inner: LullLetter,
   readingMode?: KircherReadingMode,
 ): BedrockSpellSpec | null {
-  const base = lookupSpellById(`IV:${outer}${medium}${inner}`);
+  const base = lookupFigureIV([outer, medium, inner]);
   if (!base) return null;
   return readingMode ? applyReadingMode(base, readingMode) : base;
 }
@@ -158,7 +137,7 @@ export function synthesizeBedrockSpell(
   if (letters.length !== 3) {
     throw new Error(`Figure IV/Abacus requires exactly 3 letters, got ${letters.length}.`);
   }
-  const base = lookupSpellById(`IV:${letters.join('')}`);
+  const base = lookupFigureIV(letters);
   if (!base) throw new Error(`Unknown Figure IV spell: ${letters.join('')}`);
   const polarized = polarity === base.polarity ? base : invertSpellPolarity(base);
   return applyReadingMode(polarized, readingMode);
@@ -188,27 +167,29 @@ export function invertSpellPolarity(spell: BedrockSpellSpec): BedrockSpellSpec {
     if (swapped) return applyReadingMode(swapped, spell.readingMode);
   }
 
-  const nextId = deriveCanonicalId(spell.figure, spell.letters, nextPolarity, spell.readingMode);
-  const nextSpin = spell.particleSpinDeg === 0 ? -60 : -spell.particleSpinDeg;
+  // Always start from the registered spell, so inverting twice gives back exactly the original.
+  const base = lookupSpellByOrdinal(spell.ordinalIndex) ?? spell;
+  if (base.polarity === nextPolarity) return applyReadingMode(base, spell.readingMode);
 
-  return {
-    ...spell,
-    id: nextId,
+  // 74 chambers of Figure IV are authored in reverse; their inversion is the direct one.
+  const [ptSuffix, latinSuffix] =
+    nextPolarity === 'reverse' ? ['(Inversa)', '[Inversa]'] : ['(Direta)', '[Directa]'];
+  const inverted: BedrockSpellSpec = {
+    ...base,
+    id: deriveCanonicalId(base.figure, base.letters, nextPolarity),
     polarity: nextPolarity,
-    ptName: spell.ptName.endsWith('(Inversa)') ? spell.ptName : `${spell.ptName} (Inversa)`,
-    latinName: spell.latinName.endsWith('[Inversa]')
-      ? spell.latinName
-      : `${spell.latinName} [Inversa]`,
-    power: Number((spell.power * 1.06).toFixed(2)),
-    particleSpinDeg: nextSpin,
-    mechanicalSignature: [
-      spell.figure,
-      nextPolarity,
-      spell.readingMode,
-      spell.resonance,
-      spell.behavioralSignature,
-    ].join('|'),
+    ptName: `${base.ptName} ${ptSuffix}`,
+    latinName: `${base.latinName} ${latinSuffix}`,
+    effectSummary: base.inversePt,
+    inversePt: base.effectSummary,
+    particleSpinDeg: -base.particleSpinDeg,
   };
+  return applyReadingMode(inverted, spell.readingMode);
+}
+
+/** True when the spell is the opposite of how its chamber was authored. */
+export function isInverted(spell: BedrockSpellSpec): boolean {
+  return lookupSpellByOrdinal(spell.ordinalIndex)?.polarity !== spell.polarity;
 }
 
 function parseModeToken(token: string | undefined): KircherReadingMode | undefined | 'invalid' {
@@ -268,7 +249,7 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
 
     if (fig === 'IV' && parsedLetters.length === 3) {
       if (parts.length > 4) return null;
-      const base = lookupSpellById(`IV:${parsedLetters.join('')}`);
+      const base = lookupFigureIV(parsedLetters);
       if (!base) return null;
       if (
         polPart !== undefined &&
@@ -284,7 +265,14 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
       const modeToken = polPart === 'P' || polPart === 'T' || polPart === 'D' ? polPart : modePart;
       const parsedMode = parseModeToken(modeToken);
       if (parsedMode === 'invalid') return null;
-      const polarized = polPart === 'R' || polPart === 'REV' ? invertSpellPolarity(base) : base;
+      // Without F or R, the code means the chamber as authored.
+      const polarity: EvacuationPolarity =
+        polPart === 'F'
+          ? 'forward'
+          : polPart === 'R' || polPart === 'REV'
+            ? 'reverse'
+            : base.polarity;
+      const polarized = polarity === base.polarity ? base : invertSpellPolarity(base);
       return parsedMode ? applyReadingMode(polarized, parsedMode) : polarized;
     }
 
@@ -329,9 +317,10 @@ export function parseSpellCode(raw: string): BedrockSpellSpec | null {
     return resolveFigureIII(pair[0], pair[1]);
   }
 
-  const base = lookupSpellById(`IV:${letters.join('')}`);
+  // Bare letters mean the chamber as authored; the "-" suffix asks for the reverse one.
+  const base = lookupFigureIV(letters);
   if (!base) return null;
-  return hasReverseSuffix ? invertSpellPolarity(base) : base;
+  return hasReverseSuffix && base.polarity === 'forward' ? invertSpellPolarity(base) : base;
 }
 
 export { LULL_LETTERS };

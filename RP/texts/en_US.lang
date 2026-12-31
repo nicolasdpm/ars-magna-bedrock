@@ -1,5 +1,5 @@
 pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher
-pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 unique spells, 16 Trees, 140 primitives, and 36 GPU Molang particles.
+pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 spells with an effect of their own, 16 Trees, and 36 GPU Molang particles.
 item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe
 item.ars_magna:kircher_codex.name=Codex of Kircher
 item.ars_magna:focus_wand.name=Hermetic Focus Wand

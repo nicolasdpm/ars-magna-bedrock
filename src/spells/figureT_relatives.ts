@@ -1,362 +1,184 @@
-import type { CanonicalSpellAuthorEntry } from '../domain/spellSchema.js';
+import { type Being, bare, dist, mid, type SpellScript, share } from '../domain/arcana.js';
 
-/**
- * Figura T — 9 Pure Relative Principles in the 3 Authentic Interleaved Triangles:
- * - Triângulo 1 (Verde): BCD (Differentia / Concordantia / Contrarietas)
- * - Triângulo 2 (Vermelho): EFG (Principium / Medium / Finis)
- * - Triângulo 3 (Dourado): HIK (Maioritas / Aequalitas / Minoritas)
- */
-export const FIGURE_T_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
-  {
-    figure: 'T',
-    code: 'TB',
-    letters: ['B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Diferença',
-    titleLatin: 'Angulus Differentiae',
-    propositionPt: 'A diferença separa o sensível do nocivo sem confundir as razões claras.',
-    propositionLatin: 'Differentia separat rationes claras sine confusione.',
-    effectSummaryPt: 'Limpa teias/magma/soul sand ao redor e purifica malefícios no conjurador.',
-    offhandHintPt: 'Ametista: amplia o raio de segregação limpa.',
-    arborId: 'elementalis',
-    arborPart: 'folia',
-    formaId: 18,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'clean_webs_magma' },
-    secondaryOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    polarityOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 3,
-      glyphCol: 0,
-      arms: 3,
-      spinDeg: 52,
-      height: 2.6,
+/** Figure T: each relation alone, the logic that the middle letter lends to every chamber. */
+export const FIGURE_T: readonly SpellScript[] = [
+  [
+    'TB',
+    'Apartar',
+    'Differentia',
+    'Separa a multidão: inimigos a até 8 blocos vão para a esquerda, os demais seres para a direita.',
+    'A Diferença põe cada coisa de um lado para que não haja confusão.',
+    'Junta: quem estava apartado, amigo e inimigo, é trazido ao mesmo ponto à frente.',
+    12,
+    14,
+    (c) => {
+      const { x, z } = c.look;
+      const left = { x: z, y: 0, z: -x };
+      for (const e of c.foes(8)) {
+        if (c.inv) c.pull(e, c.ahead(4), 0.9);
+        else c.fling(e, left, 1.2);
+      }
+      for (const e of [...c.beasts(8), ...c.folk(8).slice(1)]) {
+        if (c.inv) c.pull(e, c.ahead(4), 0.9);
+        else c.fling(e, { x: -left.x, y: 0, z: -left.z }, 1.2);
+      }
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.14,
+  ],
+  [
+    'TC',
+    'Concordar',
+    'Concordantia',
+    'Por 20 s, os inimigos da mesma espécie que o mirado sofrem juntos cada golpe seu.',
+    'Na Concordância, o que se diz de um se diz de todos os que convêm entre si.',
+    'Só a espécie do mirado fica de fora; o golpe passa a todas as outras.',
+    15,
+    22,
+    (c) => {
+      const model = c.foe();
+      if (!model) return c.fail('Falta um inimigo que dê a medida.');
+      c.when('strike', 20, (ev) => {
+        if (ev.e?.typeId !== model.typeId) return;
+        const alike = c.foes(10).filter((e) => (e.typeId === model.typeId) !== c.inv);
+        for (const e of alike) if (e.id !== ev.e.id) c.hurt(e, ev.n * 0.6);
+      });
+      c.say(`Concordam: ${bare(model.typeId)}.`);
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 34,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Triângulo Verde (BCD) — Diferença entre sensuale e intellectuale.',
-  },
-  {
-    figure: 'T',
-    code: 'TC',
-    letters: ['C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Concordância',
-    titleLatin: 'Angulus Concordantiae',
-    propositionPt: 'A concordância reúne as partes diversas numa unidade sólida e frutífera.',
-    propositionLatin: 'Concordantia unit diversa in uno et in pluribus.',
-    effectSummaryPt: 'Reúne o rebanho próximo e concede bênção cívica aos aldeões e aliados.',
-    offhandHintPt: 'Esmeralda: intensifica a resistência cívica.',
-    arborId: 'imperialis',
-    arborPart: 'branchae',
-    formaId: 11,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    secondaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 3,
-      spinDeg: 44,
-      height: 2.7,
+  ],
+  [
+    'TD',
+    'Contrariar',
+    'Contrarietas',
+    'Os inimigos a até 10 blocos voltam-se uns contra os outros, dois a dois.',
+    'A Contrariedade nasce entre os que diferem no mesmo gênero.',
+    'Desfaz a briga: todos ali perdem a força e o ímpeto por 8 s.',
+    17,
+    24,
+    (c) => {
+      const all = c.foes(10);
+      if (all.length < 2 && !c.inv) return c.fail('Contrariedade pede ao menos dois.');
+      all.forEach((e, i) => {
+        if (c.inv) c.fx(e, 'weakness', 8, 3);
+        else c.provoke(e, all[i % 2 === 0 ? i + 1 : i - 1] ?? all[0]);
+      });
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.18,
+  ],
+  [
+    'TE',
+    'Principiar',
+    'Principium',
+    'O primeiro golpe seu contra cada inimigo novo, por 30 s, vale o triplo.',
+    'O Princípio tem dignidade própria: nada o repete.',
+    'O primeiro golpe que cada inimigo lhe der é que não vale nada.',
+    16,
+    35,
+    (c) => {
+      const met = new Set<string>();
+      c.when(c.inv ? 'hurt' : 'strike', 30, (ev) => {
+        if (!ev.e || met.has(ev.e.id)) return;
+        met.add(ev.e.id);
+        if (c.inv) ev.stop();
+        else ev.n *= 3;
+      });
     },
-    baseFocusCost: 12,
-    baseCooldownTicks: 36,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Triângulo Verde (BCD) — Concordância em unidade e pluralidade.',
-  },
-  {
-    figure: 'T',
-    code: 'TD',
-    letters: ['D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Contrariedade',
-    titleLatin: 'Angulus Contrarietatis',
-    propositionPt: 'A contrariedade opõe fins divergentes e reverte estados físicos extremos.',
-    propositionLatin: 'Contrarietas est mutua resistentia propter diversos fines.',
-    effectSummaryPt: 'Aplica geada de contrariedade em hostis e extingue chamas/neve-em-pó.',
-    offhandHintPt: 'Bola de Neve: expande o alcance glacial.',
-    arborId: 'moralis',
-    arborPart: 'rami',
-    formaId: 17,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    polarityOp: { kind: 'combat_moral', variant: 'elemental_scorch' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 3,
-      glyphCol: 2,
-      arms: 3,
-      spinDeg: -72,
-      height: 2.9,
+  ],
+  [
+    'TF',
+    'Mediar',
+    'Medium',
+    'Leva você ao ponto exato entre o lugar onde está e o ponto mirado.',
+    'O Meio participa dos dois extremos sem ser nenhum deles.',
+    'Traz ao meio do caminho a criatura mirada, e não você.',
+    12,
+    8,
+    (c) => {
+      const goal = c.ground(mid(c.at, c.aim?.location ?? c.top), 8);
+      if (c.inv ? !c.aim : !goal) return c.fail('Não há meio firme entre os dois.');
+      c.move(c.inv ? c.aim : c.me, goal);
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: -0.1,
+  ],
+  [
+    'TG',
+    'Findar',
+    'Finis',
+    'Marca o inimigo mirado: em 10 s, o que lhe restar abaixo de um quarto da vida acaba.',
+    'O Fim consuma o que já estava quase acabado; não apressa o que mal começou.',
+    'Marca você: em 10 s, se ainda tiver mais de um quarto da vida, ela é completada.',
+    18,
+    26,
+    (c) => {
+      const e = c.inv ? c.me : c.foe();
+      if (!e) return c.fail('Mire quem se aproxima do fim.');
+      c.after(10, () => {
+        const last = c.now(e);
+        if (c.inv && share(last) > 0.25) c.heal(c.me, 10);
+        if (!c.inv && share(last) <= 0.25) c.hurt(last, 40);
+        c.spark('star', last?.location);
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Triângulo Verde (BCD) — Oposição mútua dos extremos.',
-  },
-  {
-    figure: 'T',
-    code: 'TE',
-    letters: ['E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo do Princípio',
-    titleLatin: 'Angulus Principii',
-    propositionPt: 'O princípio precede em causalidade e lança o primeiro movimento ascendente.',
-    propositionLatin: 'Principium prius est causalitate, quantitate et tempore.',
-    effectSummaryPt: 'Ergue pilastra temporária sob os pés e concede impulso de ascensão segura.',
-    offhandHintPt: 'Bloco de Quartzo: fortalece a base arquitetônica.',
-    arborId: 'elementalis',
-    arborPart: 'truncus',
-    formaId: 42,
-    element: 'Ignis',
-    primaryOp: { kind: 'terrain', variant: 'elevate_pillar' },
-    secondaryOp: { kind: 'space_time', variant: 'dash_front' },
-    polarityOp: { kind: 'terrain', variant: 'stair_down' },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 3,
-      glyphCol: 3,
-      arms: 3,
-      spinDeg: 86,
-      height: 3.8,
+  ],
+  [
+    'TH',
+    'Preferir o Maior',
+    'Maioritas',
+    'Fere só o inimigo de maior vida a até 14 blocos, com 40% da vida máxima dele, até 24.',
+    'A Maioridade olha para o que mais tem.',
+    'Fortalece o maior dos seus: o aliado de mais vida ganha Força e Resistência por 20 s.',
+    18,
+    18,
+    (c) => {
+      const pool = c.inv ? c.folk(14).slice(1) : c.foes(14);
+      const top = pool.reduce<Being | null>(
+        (a, b) => ((b.health?.current ?? 0) > (a?.health?.current ?? 0) ? b : a),
+        null,
+      );
+      if (!top) return c.fail('Não há quem seja maior.');
+      if (c.inv) {
+        c.fx(top, 'strength', 20);
+        c.fx(top, 'resistance', 20);
+      } else c.hurt(top, Math.min(24, (top.health?.max ?? 20) * 0.4));
+      c.beam('crit', c.at, top.location);
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.12,
+  ],
+  [
+    'TI',
+    'Igualar',
+    'Aequalitas',
+    'Põe o inimigo mirado na mesma fração de vida em que você está, se ele tiver mais.',
+    'A Igualdade não tira nem dá: nivela.',
+    'Põe você na fração de vida em que ele está, se ele tiver mais.',
+    20,
+    30,
+    (c) => {
+      const e = c.foe();
+      if (!e?.health) return c.fail('A balança pede dois pratos.');
+      const mine = share(c.me);
+      if (share(e) <= mine) return c.fail('O outro prato já está mais leve.');
+      if (c.inv) c.heal(c.me, (share(e) - mine) * c.maxHp);
+      else c.hurt(e, Math.min(40, (share(e) - mine) * e.health.max));
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 8,
-    baseRadius: 3.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Triângulo Vermelho (EFG) — Causalidade primeira e partida.',
-  },
-  {
-    figure: 'T',
-    code: 'TF',
-    letters: ['F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo do Meio',
-    titleLatin: 'Angulus Medii',
-    propositionPt: 'O termo médio liga extremos opostos e refrata a virtude de um ao outro.',
-    propositionLatin: 'Medium coniungit extrema participans de utroque.',
-    effectSummaryPt: 'Instala campo refratário pulsante de 3 ondas e dispara feixe catóptrico.',
-    offhandHintPt: 'Quartzo: expande o prisma de mediação.',
-    arborId: 'imaginalis',
-    arborPart: 'branchae',
-    formaId: 53,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'combat_moral', variant: 'catoptric_beam' },
-    polarityOp: { kind: 'space_time', variant: 'swap_position' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 3,
-      glyphCol: 4,
-      arms: 6,
-      spinDeg: -54,
-      height: 2.5,
+  ],
+  [
+    'TK',
+    'Diminuir',
+    'Minoritas',
+    'Por 12 s, cada golpe seu deixa o inimigo um grau mais lento e mais fraco que o golpe anterior.',
+    'A Minoridade é vizinha do nada: vai tirando aos poucos.',
+    'Você é que se faz pequeno: quem o fere a mais de 4 blocos erra.',
+    14,
+    20,
+    (c) => {
+      if (c.inv) {
+        c.when('hurt', 12, (ev) => {
+          if (ev.e && dist(ev.e.location, c.at) > 4) ev.stop();
+        });
+        return;
+      }
+      let step = 0;
+      c.when('strike', 12, (ev) => {
+        step += 1;
+        c.fx(ev.e, 'slowness', 6, step);
+        c.fx(ev.e, 'weakness', 6, step);
+      });
     },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 14,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Triângulo Vermelho (EFG) — Medium coniunctionis et mensurationis.',
-  },
-  {
-    figure: 'T',
-    code: 'TG',
-    letters: ['G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo do Fim',
-    titleLatin: 'Angulus Finis',
-    propositionPt: 'O fim consuma a ação e repousa na perfeição ou no término do oponente.',
-    propositionLatin: 'Finis est id in quo principium quiescit vel terminatur.',
-    effectSummaryPt: 'Desfere golpe teleológico extra em alvos feridos (<45% HP) e colhe safras.',
-    offhandHintPt: 'Obsidiana: amplia o impacto decisivo.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'teleologic_execute' },
-    secondaryOp: { kind: 'botany', variant: 'harvest_replant' },
-    polarityOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 3,
-      glyphCol: 5,
-      arms: 3,
-      spinDeg: 102,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 11,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Triângulo Vermelho (EFG) — Terminatio, privatio e perfectio.',
-  },
-  {
-    figure: 'T',
-    code: 'TH',
-    letters: ['H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Maioridade',
-    titleLatin: 'Angulus Maioritatis',
-    propositionPt: 'A maioridade espelha a imensidão da substância elevando o menor ao maior.',
-    propositionLatin: 'Maioritas est imago immensitatis substantiae supra accidens.',
-    effectSummaryPt: 'Toca acorde Musarítmico 3:2 (Haste+Speed) e ergue cúpula protetora vítrea.',
-    offhandHintPt: 'Barra de Ouro: fortalece o escudo harmônico.',
-    arborId: 'imperialis',
-    arborPart: 'flores',
-    formaId: 69,
-    element: 'Ignis',
-    primaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    secondaryOp: { kind: 'terrain', variant: 'glass_dome' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 3,
-      glyphCol: 6,
-      arms: 6,
-      spinDeg: 46,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.25,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Triângulo Dourado (HIK) — Preeminência da substância sobre o acidente.',
-  },
-  {
-    figure: 'T',
-    code: 'TI',
-    letters: ['I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Igualdade',
-    titleLatin: 'Angulus Aequalitatis',
-    propositionPt: 'A igualdade nivela os extremos segundo a proporção exata da geometria.',
-    propositionLatin: 'Aequalitas est subiectum in quo concordantia quiescit.',
-    effectSummaryPt:
-      'Nivela o terreno ao redor e troca a posição (Transpositio) com o alvo mirado.',
-    offhandHintPt: 'Bússola: calibra o ponto de simetria.',
-    arborId: 'humanalis',
-    arborPart: 'folia',
-    formaId: 55,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'flatten_ground' },
-    secondaryOp: { kind: 'space_time', variant: 'swap_position' },
-    polarityOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 3,
-      glyphCol: 7,
-      arms: 4,
-      spinDeg: -46,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'mob.endermen.portal',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 38,
-    baseRange: 12,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Triângulo Dourado (HIK) — Simetria e equiparância geométrica.',
-  },
-  {
-    figure: 'T',
-    code: 'TK',
-    letters: ['K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ângulo da Minoridade',
-    titleLatin: 'Angulus Minoritatis',
-    propositionPt: 'A minoridade condensa o grande no pequeno e recolhe o disperso ao centro.',
-    propositionLatin: 'Minoritas contrahit magnum in parvum prope simplici.',
-    effectSummaryPt: 'Descompacta bloco na mão secundária e puxa todos os drops dispersos em área.',
-    offhandHintPt: 'Segure bloco de minério/feno para descompactar em 9 unidades.',
-    arborId: 'exemplificalis',
-    arborPart: 'fructus',
-    formaId: 84,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'unpack_items' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 9,
-      spinDeg: -92,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.28,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 32,
-    baseRange: 10,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 120,
-    doctrineNotePt: 'Triângulo Dourado (HIK) — Contração aritmética e coleta.',
-  },
+  ],
 ];

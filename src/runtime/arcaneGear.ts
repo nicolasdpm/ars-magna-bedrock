@@ -10,7 +10,14 @@ import {
   world,
 } from '@minecraft/server';
 import { ActionFormData } from '@minecraft/server-ui';
-import { CHALICE_TRANSMUTATION_MAP, ITEM_IDS_V31 } from '../domain/arcaneGearCanon.js';
+import {
+  CHALICE_COMMON_MANA_COST,
+  CHALICE_NOBLE_COOLDOWN_TICKS,
+  CHALICE_NOBLE_INPUTS,
+  CHALICE_NOBLE_MANA_COST,
+  CHALICE_TRANSMUTATION_MAP,
+  ITEM_IDS_V31,
+} from '../domain/arcaneGearCanon.js';
 import { getElementalHour } from '../domain/lavinhetaCycle.js';
 import type { WorldConfig } from '../domain/types.js';
 import type { PlayerArcaneState } from '../engine/focusSystem.js';
@@ -22,7 +29,9 @@ import { fellNaturalTreeBFS, veinMineBFS } from './worldUtilities.js';
 
 const CHRONOS_ANCHOR_PROP = 'ars_magna:chronos_anchor_v1';
 const bladeComboCount = new Map<string, number>();
-const chaliceCooldown = new Map<string, number>();
+/** Kept in PlayerArcaneState.cooldowns, so it is saved together with the spell cooldowns. */
+const CHALICE_ELIXIR_COOLDOWN = 'gear:chalice_elixir';
+const CHALICE_NOBLE_COOLDOWN = 'gear:chalice_noble';
 
 export interface ChronosAnchor {
   readonly x: number;
@@ -541,6 +550,19 @@ export function handleArcaneGearUse(
           player.onScreenDisplay.setActionBar('§7[Cálice] Coloque item transmutável na mão sec.');
           return true;
         }
+        const isNoble = CHALICE_NOBLE_INPUTS.has(off.typeId);
+        const nobleReadyAt = arcane.cooldowns.get(CHALICE_NOBLE_COOLDOWN) ?? 0;
+        if (isNoble && nowTick < nobleReadyAt) {
+          player.onScreenDisplay.setActionBar(
+            `§e[Cálice] Recarga nobre: ${((nobleReadyAt - nowTick) / 20).toFixed(1)}s`,
+          );
+          return true;
+        }
+        const cost = isNoble ? CHALICE_NOBLE_MANA_COST : CHALICE_COMMON_MANA_COST;
+        if (!trySpendMana(arcane, cost, config, player)) return true;
+        if (isNoble) {
+          arcane.cooldowns.set(CHALICE_NOBLE_COOLDOWN, nowTick + CHALICE_NOBLE_COOLDOWN_TICKS);
+        }
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
         port.consumeOffhandItem(1);
         const remainder = inv?.addItem(new ItemStack(targetId, 1));
@@ -552,14 +574,14 @@ export function handleArcaneGearUse(
         return true;
       }
 
-      const readyAt = chaliceCooldown.get(player.id) ?? 0;
+      const readyAt = arcane.cooldowns.get(CHALICE_ELIXIR_COOLDOWN) ?? 0;
       if (nowTick < readyAt) {
         player.onScreenDisplay.setActionBar(
           `§e[Cálice] Recarga: ${((readyAt - nowTick) / 20).toFixed(1)}s`,
         );
         return true;
       }
-      chaliceCooldown.set(player.id, nowTick + 300);
+      arcane.cooldowns.set(CHALICE_ELIXIR_COOLDOWN, nowTick + 300);
       arcane.focus = Math.min(maxMana, Number((arcane.focus + 40).toFixed(2)));
       port.restorePlayerHunger(4);
       port.clearNegativePlayerEffects();
@@ -575,5 +597,4 @@ export function handleArcaneGearUse(
 
 export function clearArcaneGearPlayerState(playerId: string): void {
   bladeComboCount.delete(playerId);
-  chaliceCooldown.delete(playerId);
 }

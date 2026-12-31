@@ -52,6 +52,14 @@ export const ELEMENTAL_HOURS: Readonly<Record<PrimaryElement, ElementalHourSpec>
   },
 };
 
+/** Exact clock time each "hour" spell goes to (all inside the matching elemental window). */
+export const ELEMENTAL_HOUR_TICKS: Readonly<Record<PrimaryElement, number>> = {
+  Aer: 0, // 06h, alvorada
+  Ignis: 6000, // 12h, meio-dia
+  Terra: 12000, // 18h, pôr-do-sol
+  Aqua: 18000, // 00h, meia-noite
+};
+
 export function getElementalHour(timeOfDayTicks: number): ElementalHourSpec {
   const t = ((Math.round(timeOfDayTicks) % 24000) + 24000) % 24000;
   if (t >= 3000 && t < 9000) return ELEMENTAL_HOURS.Ignis;

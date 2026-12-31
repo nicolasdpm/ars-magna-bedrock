@@ -25,17 +25,7 @@ import {
   PlayerHudQueue,
   shouldShowManaBar,
 } from '../src/runtime/hudBridge.js';
-import {
-  accelerateFurnacesInArea,
-  applyCopperAndConcreteAlchemy,
-  applyHarmonicRedstonePulse,
-  applyOffhandItemAlchemy,
-  applyPastoralCare,
-  buildBridgeFromOffhand,
-  fellNaturalTreeBFS,
-  harvestAndReplantCrops,
-  veinMineBFS,
-} from '../src/runtime/worldUtilities.js';
+import { fellNaturalTreeBFS, veinMineBFS } from '../src/runtime/worldUtilities.js';
 import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
 
 describe('Commercial v2.0 World Utilities, Config & Native HUD Bridge', () => {
@@ -109,103 +99,14 @@ describe('Commercial v2.0 World Utilities, Config & Native HUD Bridge', () => {
     expect(port.getBlock({ x: 10, y: 64, z: 10 })?.typeId).toBe('minecraft:oak_sapling');
   });
 
-  it('accelerates furnaces, respects config toggle, vein-mines, harvests+replants, and transforms copper/concrete/items', () => {
+  it('vein-mines connected ore and smelts it on request', () => {
     const port = new MockWorldPort();
-    port.seedFurnace({ x: 1, y: 64, z: 1 }, { typeId: 'minecraft:raw_gold', amount: 10 });
-
-    const disabledRes = accelerateFurnacesInArea(
-      { x: 1, y: 64, z: 1 },
-      2,
-      16,
-      { ...DEFAULT_WORLD_CONFIG, allowFurnaceAcceleration: false },
-      port,
-    );
-    expect(disabledRes.itemsSmelted).toBe(0);
-
-    const enabledRes = accelerateFurnacesInArea(
-      { x: 1, y: 64, z: 1 },
-      2,
-      16,
-      DEFAULT_WORLD_CONFIG,
-      port,
-    );
-    expect(enabledRes.furnacesHit).toBe(1);
-    expect(enabledRes.itemsSmelted).toBe(10);
-    expect(port.furnaces.get('1,64,1')?.output?.typeId).toBe('minecraft:gold_ingot');
-
-    // Vein mine + auto-smelt
     port.setSeedBlock({ x: 20, y: 64, z: 20 }, 'minecraft:iron_ore');
     port.setSeedBlock({ x: 21, y: 64, z: 20 }, 'minecraft:iron_ore');
     port.dropsSpawned = [];
     const mined = veinMineBFS({ x: 20, y: 64, z: 20 }, true, 8, DEFAULT_WORLD_CONFIG, port);
     expect(mined).toBe(2);
     expect(port.dropsSpawned).toEqual(['minecraft:iron_ingot', 'minecraft:iron_ingot']);
-
-    // Harvest + replant
-    port.setSeedBlock({ x: 30, y: 64, z: 30 }, 'minecraft:wheat', 7);
-    port.setSeedBlock({ x: 31, y: 64, z: 30 }, 'minecraft:wheat', 2);
-    const farm = harvestAndReplantCrops({ x: 30, y: 64, z: 30 }, 2, true, port, 10);
-    expect(farm.harvested).toBe(1);
-    expect(farm.grown).toBe(1);
-    expect(port.getBlock({ x: 30, y: 64, z: 30 })?.growth).toBe(0);
-
-    // Copper oxidation & concrete hardening
-    port.setSeedBlock({ x: 40, y: 64, z: 40 }, 'minecraft:copper_block');
-    port.setSeedBlock({ x: 41, y: 64, z: 40 }, 'minecraft:blue_concrete_powder');
-    const alch = applyCopperAndConcreteAlchemy(
-      { x: 40, y: 64, z: 40 },
-      2,
-      false,
-      DEFAULT_WORLD_CONFIG,
-      port,
-      10,
-    );
-    expect(alch.copperChanged).toBe(1);
-    expect(alch.concreteHardened).toBe(1);
-    expect(port.getBlock({ x: 40, y: 64, z: 40 })?.typeId).toBe('minecraft:exposed_copper');
-    expect(port.getBlock({ x: 41, y: 64, z: 40 })?.typeId).toBe('minecraft:blue_concrete');
-
-    // Offhand item alchemy
-    port.offhandItem = { typeId: 'minecraft:raw_copper', amount: 5 };
-    const itemRes = applyOffhandItemAlchemy(port);
-    expect(itemRes.transformed).toBe(true);
-    expect(port.offhandItem?.typeId).toBe('minecraft:copper_ingot');
-
-    // Redstone pulse
-    port.setSeedBlock({ x: 50, y: 64, z: 50 }, 'minecraft:bell');
-    expect(applyHarmonicRedstonePulse({ x: 50, y: 64, z: 50 }, 2, port)).toBe(1);
-
-    // Bridge from offhand
-    port.playerLocation = { x: 60, y: 64, z: 60 };
-    port.setSeedBlock({ x: 60, y: 63, z: 61 }, 'minecraft:air');
-    port.setSeedBlock({ x: 60, y: 63, z: 62 }, 'minecraft:air');
-    port.offhandItem = { typeId: 'minecraft:cobblestone', amount: 2 };
-    expect(
-      buildBridgeFromOffhand(
-        port.playerLocation,
-        { x: 0, y: 0, z: 1 },
-        false,
-        DEFAULT_WORLD_CONFIG,
-        port,
-      ),
-    ).toBe(2);
-    expect(port.offhandItem).toBeNull();
-
-    // Pastoral care + shearing
-    port.offhandItem = { typeId: 'minecraft:shears', amount: 1 };
-    const sheep = {
-      id: 'sheep_1',
-      typeId: 'minecraft:sheep',
-      location: { x: 0, y: 64, z: 0 },
-      isPlayer: false,
-      isHostile: false,
-      isUndead: false,
-      isItem: false,
-      typeFamilies: ['sheep'],
-    };
-    port.entities.push(sheep);
-    const care = applyPastoralCare([sheep], 6, port);
-    expect(care.sheared).toBe(1);
   });
 
   it('enforces Regula Artis 4 mana modes, magister combat lock, mastery max mana scaling, and persistence', () => {

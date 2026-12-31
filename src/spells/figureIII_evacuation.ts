@@ -1,3150 +1,1387 @@
-import type { CanonicalSpellAuthorEntry } from '../domain/spellSchema.js';
+import {
+  type Being,
+  bare,
+  cell,
+  dist,
+  mid,
+  precious,
+  ring,
+  type SpellScript,
+  sameCell,
+  share,
+  square,
+  up,
+  type Vec,
+  yieldOf,
+} from '../domain/arcana.js';
 
 /**
- * Figura III — 72 Câmaras Binárias Polarizadas (36 Capítulos da Evacuação).
- * Cada par aparece em ordem estrita:
- * - Direto (`AB`, `defaultPolarity: 'forward'`, leitura *in recto*, glyphRow 1, spin > 0)
- * - Inverso (`BA`, `defaultPolarity: 'reverse'`, leitura *in obliquo*, glyphRow 2, spin < 0)
- *
- * Fontes: Raimundo Lúlio, Ars Generalis Ultima (Ars Generalis Ultima, Pars V),
- * Arbor Scientiae (16 Árvores), Centum Formae e Athanasius Kircher (AMS I pp. 372–379, 406–407).
+ * Figure III: one principle said of another ("Bonitas magna"). The order matters: BC is a
+ * goodness made great, CB a greatness made good. Inverting a chamber opens its twin.
  */
-export const FIGURE_III_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
-  // =========================================================================
-  // Cap. 1 (§§59–67) — BC / CB (Bonitas ↔ Magnitudo)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BC',
-    letters: ['B', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Bálsamo da Graça Ampla',
-    titleLatin: 'Bonitas Magnitudinis',
-    propositionPt:
-      'A bondade dilatada em magnitude espalha vigor curativo pela comunidade sem mesura estreita.',
-    propositionLatin:
-      'Bonificativum magnificatum diffundit salutem per habitum communem sine defectu.',
-    effectSummaryPt:
-      'Desfere onda ampla de cura instantânea e concede bênção cívica aos aldeões e aliados próximos.',
-    offhandHintPt: 'Esmeralda: estende o vigor cívico e o raio da aura curativa.',
-    arborId: 'maternalis',
-    arborPart: 'branchae',
-    formaId: 33,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    secondaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    polarityOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 1,
-      glyphCol: 0,
-      arms: 6,
-      spinDeg: 46,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 1 (AGU §§59–67) — in recto: Bondade qualificando a Magnitude.',
-  },
-  {
-    figure: 'III',
-    code: 'CB',
-    letters: ['C', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Cúpula da Imensidão Piedosa',
-    titleLatin: 'Magnitudo Bonitatis',
-    propositionPt:
-      'A grandeza medida pela bondade levanta refúgio translúcido que acolhe o frágil e ordena a vila.',
-    propositionLatin:
-      'Magnificabile bonificatum erigit tutelam diaphanam quae conservat cives concordes.',
-    effectSummaryPt:
-      'Ergue cúpula protetora de vidro temporário e faz soar o sino convocatório de guarda.',
-    offhandHintPt: 'Bloco de Vidro: amplia a firmeza e o raio da abóbada.',
-    arborId: 'imperialis',
-    arborPart: 'flores',
-    formaId: 69,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'glass_dome' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'terrain', variant: 'wall_shield' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 8,
-      spinDeg: -52,
-      height: 4.0,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 48,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 1 (AGU §§59–67) — in obliquo: Magnitude radicada na Bondade.',
-  },
-
-  // =========================================================================
-  // Cap. 2 (§§68–70) — BD / DB (Bonitas ↔ Duratio)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BD',
-    letters: ['B', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Égide da Graça Perseverante',
-    titleLatin: 'Bonitas Durationis',
-    propositionPt:
-      'O bonificativo perseverante sustém o corpo ferido contra a contrariedade acidental do tempo.',
-    propositionLatin:
-      'Bonificativum durans tuetur subiectum contra accidentia corruptiva temporis.',
-    effectSummaryPt:
-      'Renova escudo vital de regeneração e prolonga a duração de todas as bênçãos ativas.',
-    offhandHintPt: 'Relógio: acrescenta fôlego temporal aos efeitos preservados.',
-    arborId: 'christianalis',
-    arborPart: 'rami',
-    formaId: 64,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    secondaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 7,
-      spinDeg: 38,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 44,
-    baseRange: 8,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Cap. 2 (AGU §§68–70) — in recto: perseverança da graça frente ao desgaste.',
-  },
-  {
-    figure: 'III',
-    code: 'DB',
-    letters: ['D', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Baluarte da Constância Sã',
-    titleLatin: 'Duratio Bonitatis',
-    propositionPt:
-      'A duração ordenada ao bem interpõe muralha firme e apaga chamas adversas no perímetro.',
-    propositionLatin: 'Durativum ad bonum firmat murum lapideum et extinguit ignes contrarios.',
-    effectSummaryPt:
-      'Erige muralha defensiva à frente e apaga fogos, brasas e neve-em-pó ao redor.',
-    offhandHintPt: 'Pedregulho: reforça o comprimento da barreira protetora.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 26,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'wall_shield' },
-    secondaryOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    polarityOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 4,
-      spinDeg: -42,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 2 (AGU §§68–70) — in obliquo: firmeza temporal defendendo o bem.',
-  },
-
-  // =========================================================================
-  // Cap. 3 (§§71–72) — BE / EB (Bonitas ↔ Potestas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BE',
-    letters: ['B', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Exorcismo da Causa Justa',
-    titleLatin: 'Bonitas Potestatis',
-    propositionPt:
-      'A bondade revestida de poder dissolve os bonificáveis peregrinos e expulsa toda corrupção.',
-    propositionLatin:
-      'Bonificativum potens dissipat spectra corrupta et purificat habitus nocivos.',
-    effectSummaryPt:
-      'Consome mortos-vivos com clarão exorcista e purga maldições e debilidades do conjurador.',
-    offhandHintPt: 'Pó de Glowstone: amplia o castigo contra esqueletos e zumbis.',
-    arborId: 'apostolicalis',
-    arborPart: 'flores',
-    formaId: 73,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'exorcise_undead' },
-    secondaryOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    polarityOp: { kind: 'combat_moral', variant: 'vice_strike' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 1,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 68,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 11,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 3 (AGU §§71–72) — in recto: causa formal do bem dirigindo o vigor.',
-  },
-  {
-    figure: 'III',
-    code: 'EB',
-    letters: ['E', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Veredicto do Braço Reto',
-    titleLatin: 'Potestas Bonitatis',
-    propositionPt:
-      'O potestativo nascido da justiça quebra a couraça da soberba e castiga o vício oposto.',
-    propositionLatin:
-      'Potestativum bonificabile frangit arma superbiae et reprimit vitium contrarium.',
-    effectSummaryPt:
-      'Desfere golpe moral multiplicado contra o vício regente e fende a armadura do adversário.',
-    offhandHintPt: 'Espada de Ferro: acentua o dano de ruptura contra alvos blindados.',
-    arborId: 'moralis',
-    arborPart: 'fructus',
-    formaId: 94,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'vice_strike' },
-    secondaryOp: { kind: 'combat_moral', variant: 'armor_shatter' },
-    polarityOp: { kind: 'combat_moral', variant: 'solar_flash_blind' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 7,
-      spinDeg: -88,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'mob.blaze.shoot',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 4.0,
-    basePower: 12,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 3 (AGU §§71–72) — in obliquo: potência armada pela Matriz Moral 9×9.',
-  },
-
-  // =========================================================================
-  // Cap. 4 (§§73–75) — BF / FB (Bonitas ↔ Sapientia)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BF',
-    letters: ['B', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Teriaga da Razão Lúcida',
-    titleLatin: 'Bonitas Sapientiae',
-    propositionPt:
-      'A bondade guiada pelo intelecto separa o veneno do nutrimento na justa medida humoral.',
-    propositionLatin:
-      'Bonificativum intelligens discernit venenum ab alimento per quantitatem discretam.',
-    effectSummaryPt:
-      'Elimina veneno e definhamento (Wither) e purifica alimentos crus na digestão alquímica.',
-    offhandHintPt: 'Alimento cru ou Mel: converte em sustento temperado e cura extra.',
-    arborId: 'humanalis',
-    arborPart: 'folia',
-    formaId: 92,
-    element: 'Caelum',
-    primaryOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    secondaryOp: { kind: 'alchemy', variant: 'purify_food_digestion' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: 54,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 7,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 4 (AGU §§73–75) — in recto: Medicina operativa (Lavinheta fóls. 228).',
-  },
-  {
-    figure: 'III',
-    code: 'FB',
-    letters: ['F', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Espelho da Consciência Reta',
-    titleLatin: 'Sapientia Bonitatis',
-    propositionPt:
-      'O intelectivo voltado ao bem sonda as intenções ocultas e pesa cada espécie sem engano.',
-    propositionLatin:
-      'Intellectivum bonificabile scrutatur species latentium et discernit spiritus.',
-    effectSummaryPt:
-      'Aciona leitura profunda da Lente nos alvos próximos e revela hostis ou espíritos camuflados.',
-    offhandHintPt: 'Ametista: expande a acuidade do exame de consciência e alcance.',
-    arborId: 'imaginalis',
-    arborPart: 'flores',
-    formaId: 97,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    secondaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    polarityOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 8,
-      spinDeg: -60,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.26,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 36,
-    baseRange: 14,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 4 (AGU §§73–75) — in obliquo: intelecção discernindo bens e males.',
-  },
-
-  // =========================================================================
-  // Cap. 5 (§§76–77) — BG / GB (Bonitas ↔ Voluntas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BG',
-    letters: ['B', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ágape da Paz Pastoral',
-    titleLatin: 'Bonitas Voluntatis',
-    propositionPt:
-      'A bondade desejada no fim supremo sacia o apetite corporal e serena a fúria instintiva.',
-    propositionLatin:
-      'Bonificativum amatum satiat appetitum et mitigat iram brutorum in fine bono.',
-    effectSummaryPt:
-      'Restaura saciedade plena como banquete e apazigua abelhas ou lobos enfurecidos.',
-    offhandHintPt: 'Pão ou Favo de Mel: fortalece o conforto e acalma enxames.',
-    arborId: 'maternalis',
-    arborPart: 'flores',
-    formaId: 59,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    secondaryOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    polarityOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 1,
-      glyphCol: 4,
-      arms: 5,
-      spinDeg: 40,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 5 (AGU §§76–77) — in recto: bondade moral unida ao finis supremus.',
-  },
-  {
-    figure: 'III',
-    code: 'GB',
-    letters: ['G', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Chamado do Allay Mensageiro',
-    titleLatin: 'Voluntas Bonitatis',
-    propositionPt:
-      'O amativo inclinado ao bem suscita servo etéreo e atrai centelhas de experiência dispersa.',
-    propositionLatin:
-      'Amativum bonificabile evocat nuntium levem qui colligit fragmenta sapientiae.',
-    effectSummaryPt:
-      'Invoca um Allay auxiliar temporário e puxa exclusivamente orbes de XP ao redor.',
-    offhandHintPt: 'Barra de Ouro: prolonga o serviço do sentinela invocado.',
-    arborId: 'angelicalis',
-    arborPart: 'flores',
-    formaId: 28,
-    element: 'Aqua',
-    primaryOp: { kind: 'life_social', variant: 'summon_allay' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    polarityOp: { kind: 'life_social', variant: 'herd_gather' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 6,
-      spinDeg: -74,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'random.levelup',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.28,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 50,
-    baseRange: 11,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Cap. 5 (AGU §§76–77) — in obliquo: apetite benévolo atraindo auxílio.',
-  },
-
-  // =========================================================================
-  // Cap. 6 (§§78–79) — BH / HB (Bonitas ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BH',
-    letters: ['B', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Infusão das Ervas Nobres',
-    titleLatin: 'Bonitas Virtutis',
-    propositionPt:
-      'A bondade substancial supera os acidentes nocivos colhendo a seiva sã para o vigor vital.',
-    propositionLatin:
-      'Bonificativum virtuosum praevalet accidenti et convertit succum herbarum in robur.',
-    effectSummaryPt:
-      'Extrai essência herbal de vegetação próxima e converte efeitos nocivos em Absorção dourada.',
-    offhandHintPt: 'Maçã Dourada ou Erva: reforça os corações de Absorção.',
-    arborId: 'christianalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'herbal_extract' },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'botany', variant: 'berry_bloom' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 8,
-      spinDeg: 48,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 6 (AGU §§78–79) — in recto: maioridade da substância curativa.',
-  },
-  {
-    figure: 'III',
-    code: 'HB',
-    letters: ['H', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Pasto da Pomada Silvestre',
-    titleLatin: 'Virtus Bonitatis',
-    propositionPt:
-      'O virtuificativo orientado à bondade faz brotar bagas doces e vela pelo rebanho manso.',
-    propositionLatin:
-      'Virtuificativum bonum producit bacas dulces et fovet gregem absque violentia.',
-    effectSummaryPt:
-      'Propaga arbustos frutíferos ao redor e realiza cuidado pastoral com tosquia segura.',
-    offhandHintPt: 'Tesoura: habilita a tosquia limpa das ovelhas na área.',
-    arborId: 'vegetalis',
-    arborPart: 'fructus',
-    formaId: 27,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'berry_bloom' },
-    secondaryOp: { kind: 'life_social', variant: 'pastoral_care_shear' },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 6,
-      spinDeg: -44,
-      height: 3.8,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 6 (AGU §§78–79) — in obliquo: vigor orgânico servindo à misericórdia.',
-  },
-
-  // =========================================================================
-  // Cap. 7 (§§80–81) — BI / IB (Bonitas ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BI',
-    letters: ['B', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Alva da Visão Íntegra',
-    titleLatin: 'Bonitas Veritatis',
-    propositionPt:
-      'A bondade enraizada no ser verdadeiro dissipa a névoa ocular e ofusca o falso atacante.',
-    propositionLatin:
-      'Bonificativum verum abstergit tenebras oculorum et retundit aggressorem falsum.',
-    effectSummaryPt:
-      'Remove cegueira/escuridão via Aqua Fatua e desfere clarão solar cegante nos inimigos.',
-    offhandHintPt: 'Quartzo: intensifica a duração da visão clara e do ofuscamento.',
-    arborId: 'apostolicalis',
-    arborPart: 'branchae',
-    formaId: 66,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    secondaryOp: { kind: 'combat_moral', variant: 'solar_flash_blind' },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 7,
-      spinDeg: 62,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.25,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 7 (AGU §§80–81) — in recto: Aqua Fatua e clarificação primordial.',
-  },
-  {
-    figure: 'III',
-    code: 'IB',
-    letters: ['I', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Expurgo das Ciladas Vãs',
-    titleLatin: 'Veritas Bonitatis',
-    propositionPt:
-      'O verificativo voltado ao bem varre teias ardilosas e expõe a fraqueza da ilusão.',
-    propositionLatin:
-      'Verificativum bonum detegit laqueos deceptorios et debilitat phantasiam hostis.',
-    effectSummaryPt:
-      'Remove teias, blocos de magma e areia das almas e marca inimigos próximos com Fraqueza.',
-    offhandHintPt: 'Ametista: amplia a área limpa e a vulnerabilidade imposta.',
-    arborId: 'quaestionalis',
-    arborPart: 'folia',
-    formaId: 70,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'clean_webs_magma' },
-    secondaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    polarityOp: { kind: 'life_social', variant: 'discern_spirits' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 4,
-      spinDeg: -50,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 36,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 7 (AGU §§80–81) — in obliquo: verdade dissipando enganos (#70).',
-  },
-
-  // =========================================================================
-  // Cap. 8 (§§82–84) — BK / KB (Bonitas ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'BK',
-    letters: ['B', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cântico da Lâmpada Serena',
-    titleLatin: 'Bonitas Gloriae',
-    propositionPt:
-      'A bondade repousa na glória luminosa que aclara as galerias e refaz as vestes gastas.',
-    propositionLatin:
-      'Bonificativum glorificatum irradiat lucem quietam et restaurat habitum laboris.',
-    effectSummaryPt:
-      'Lança onda de iluminação segura e recompõe a durabilidade da armadura equipada.',
-    offhandHintPt: 'Barra de Ferro: dobra o reparo concedido às peças de defesa.',
-    arborId: 'divinalis',
-    arborPart: 'flores',
-    formaId: 99,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    secondaryOp: { kind: 'instrument_music', variant: 'repair_armor' },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 9,
-      spinDeg: 34,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'random.levelup',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 12,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 8 (AGU §§82–84) — in recto: repouso glorioso iluminando a matéria.',
-  },
-  {
-    figure: 'III',
-    code: 'KB',
-    letters: ['K', 'B'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Quinta da Provisão Concorde',
-    titleLatin: 'Gloria Bonitatis',
-    propositionPt:
-      'O glorificativo que celebra o bem condensa víveres em síntese fértil sob acorde de quinta.',
-    propositionLatin:
-      'Glorificativum boni contrahit alimenta in parvam massam per proportionem diapente.',
-    effectSummaryPt:
-      'Compacta alimentos soltos no inventário e vibra escala pitagórica de quintas (3:2).',
-    offhandHintPt: 'Trigo ou Cenoura: otimiza o empacotamento das provisões.',
-    arborId: 'exemplificalis',
-    arborPart: 'flores',
-    formaId: 85,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    secondaryOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 5,
-      spinDeg: -38,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.3,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 34,
-    baseRange: 8,
-    baseRadius: 4.0,
-    basePower: 6,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 8 (AGU §§82–84) — in obliquo: diapente (Lavinheta fóls. 287–295).',
-  },
-
-  // =========================================================================
-  // Cap. 9 (§§85–87) — CD / DC (Magnitudo ↔ Duratio)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CD',
-    letters: ['C', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Zimbório da Tarde Glacial',
-    titleLatin: 'Magnitudo Durationis',
-    propositionPt:
-      'A grandeza persistente cristaliza vasta redoma fria enquanto o sol inclina ao ocaso terreno.',
-    propositionLatin:
-      'Magnificativum durabile congelat testudinem amplam sub declinatione vespertina.',
-    effectSummaryPt:
-      'Materializa abóbada ampla de gelo temporário e orienta o ciclo solar para o entardecer (Terra).',
-    offhandHintPt: 'Bloco de Gelo: amplia o raio e a permanência da abóbada.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 46,
-    element: 'Aqua',
-    primaryOp: { kind: 'terrain', variant: 'ice_dome' },
-    secondaryOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    polarityOp: { kind: 'terrain', variant: 'glass_dome' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 1,
-      glyphCol: 8,
-      arms: 6,
-      spinDeg: 42,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: -0.12,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 9 (AGU §§85–87) — in recto: grandeza estacional sob o ciclo de 24h.',
-  },
-  {
-    figure: 'III',
-    code: 'DC',
-    letters: ['D', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Colosso da Serenidade Firme',
-    titleLatin: 'Duratio Magnitudinis',
-    propositionPt:
-      'A duração elevada em porte ergue guardião férreo e aquieta a tormenta sob céu constante.',
-    propositionLatin:
-      'Durativum magnificatum suscitat custodem ferreum et serenat caelum adversum.',
-    effectSummaryPt:
-      'Convoca um Golem de Ferro sentinela temporário e dissipa nuvens tempestuosas.',
-    offhandHintPt: 'Bloco de Ferro: fortalece a integridade do guardião convocado.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 60,
-    element: 'Terra',
-    primaryOp: { kind: 'life_social', variant: 'summon_iron_golem' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    polarityOp: { kind: 'terrain', variant: 'elevate_pillar' },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 2,
-      glyphCol: 8,
-      arms: 4,
-      spinDeg: -34,
-      height: 4.4,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'beacon.activate',
-      pitchOffset: -0.16,
-    },
-    baseFocusCost: 22,
-    baseCooldownTicks: 60,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 11,
-    baseDurationTicks: 280,
-    doctrineNotePt: 'Cap. 9 (AGU §§85–87) — in obliquo: permanência vencendo grande oposição.',
-  },
-
-  // =========================================================================
-  // Cap. 10 (§§88–89) — CE / EC (Magnitudo ↔ Potestas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CE',
-    letters: ['C', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Galeria da Forja Monumental',
-    titleLatin: 'Magnitudo Potestatis',
-    propositionPt:
-      'O magnificativo convertido em potência rasga amplo túnel pétreo e inflama a brasa adormecida.',
-    propositionLatin:
-      'Magnificativum conversum in potestatem aperit cuniculum amplum et excitat focum.',
-    effectSummaryPt:
-      'Escava galeria frontal 3×3 protegendo blocos críticos e reacende o combustível de fornalhas.',
-    offhandHintPt: 'Carvão ou Picareta: reduz Mana e estende a profundidade do corte.',
-    arborId: 'elementalis',
-    arborPart: 'rami',
-    formaId: 16,
-    element: 'Ignis',
-    primaryOp: { kind: 'terrain', variant: 'tunnel_3x3' },
-    secondaryOp: { kind: 'instrument_music', variant: 'furnace_fuel_spark' },
-    polarityOp: { kind: 'terrain', variant: 'tunnel_1x2' },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 8,
-      spinDeg: 76,
-      height: 2.3,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'mob.blaze.shoot',
-      pitchOffset: -0.06,
-    },
-    baseFocusCost: 20,
-    baseCooldownTicks: 52,
-    baseRange: 8,
-    baseRadius: 3.0,
-    basePower: 11,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 10 (AGU §§88–89) — in recto: conversão magnificativum/potestativum.',
-  },
-  {
-    figure: 'III',
-    code: 'EC',
-    letters: ['E', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Bramido da Tormenta Aberta',
-    titleLatin: 'Potestas Magnitudinis',
-    propositionPt:
-      'O poder expandido em magnitude arremessa os opositores para longe e convoca o trovão celeste.',
-    propositionLatin: 'Potestativum dilatatum repellit adversarios et evocat fulmina procellarum.',
-    effectSummaryPt:
-      'Dispara onda centrífuga de repulsão severa e desperta tempestade elétrica no firmamento.',
-    offhandHintPt: 'Pó de Redstone: intensifica o empurrão e a descarga aérea.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 19,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_thunder' },
-    polarityOp: { kind: 'combat_moral', variant: 'focused_thunder' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 2,
-      glyphCol: 9,
-      arms: 7,
-      spinDeg: -112,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 54,
-    baseRange: 14,
-    baseRadius: 6.0,
-    basePower: 10,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 10 (AGU §§88–89) — in obliquo: potência estendida sobre os céus.',
-  },
-
-  // =========================================================================
-  // Cap. 11 (§§90–92) — CF / FC (Magnitudo ↔ Sapientia)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CF',
-    letters: ['C', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Escadaria da Ascensão Metódica',
-    titleLatin: 'Magnitudo Sapientiae',
-    propositionPt:
-      'A grandeza ordenada pelo intelecto sobe degrau após degrau fixando o rumo da bússola.',
-    propositionLatin: 'Magnificativum sapiens ascendit gradatim et notat cardinem recti itineris.',
-    effectSummaryPt:
-      'Constrói escada ascendente segura com blocos da mão secundária e marca o rumo cardeal.',
-    offhandHintPt: 'Bloco construtivo ou Bússola: fornece degraus e afina o azimute.',
-    arborId: 'imaginalis',
-    arborPart: 'rami',
-    formaId: 82,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'stair_up' },
-    secondaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    polarityOp: { kind: 'terrain', variant: 'stair_down' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 8,
-      spinDeg: 50,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 11 (AGU §§90–92) — in recto: ascensão escalonada rumo ao universal.',
-  },
-  {
-    figure: 'III',
-    code: 'FC',
-    letters: ['F', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Nivelamento das Rochas Medidas',
-    titleLatin: 'Sapientia Magnitudinis',
-    propositionPt:
-      'O intelectivo que pondera grandes massas transmuta a rocha bruta e aplana o terreiro.',
-    propositionLatin:
-      'Intellectivum mensurans grandia transmutat petras et adaequat superficiem loci.',
-    effectSummaryPt:
-      'Transmuta rochas em espécie superior e nivela irregularidades do solo ao redor.',
-    offhandHintPt: 'Quartzo: expande o quadrado geométrico de nivelamento.',
-    arborId: 'humanalis',
-    arborPart: 'rami',
-    formaId: 45,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'transmute_rock_forward' },
-    secondaryOp: { kind: 'terrain', variant: 'flatten_ground' },
-    polarityOp: { kind: 'alchemy', variant: 'transmute_rock_reverse' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 6,
-      spinDeg: -48,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'block.amethyst_block.place',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 11 (AGU §§90–92) — in obliquo: intelecto conformando grande extensão.',
-  },
-
-  // =========================================================================
-  // Cap. 12 (§§93–94) — CG / GC (Magnitudo ↔ Voluntas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CG',
-    letters: ['C', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maré da Travessia Franca',
-    titleLatin: 'Magnitudo Voluntatis',
-    propositionPt:
-      'A grandeza unida ao apetite abre passagem seca nas águas e impulsiona a navegação ágil.',
-    propositionLatin:
-      'Magnificativum volitivum consummat transitum aquarum et auget impetum nautae.',
-    effectSummaryPt:
-      'Drena bolsões de água à frente e concede surto veloz de nado e respiração aquática.',
-    offhandHintPt: 'Esponja ou Balde vazio: amplia a drenagem líquida.',
-    arborId: 'sensualis',
-    arborPart: 'branchae',
-    formaId: 96,
-    element: 'Aqua',
-    primaryOp: { kind: 'terrain', variant: 'drain_water' },
-    secondaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    polarityOp: { kind: 'alchemy', variant: 'freeze_water' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 5,
-      spinDeg: 84,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 12 (AGU §§93–94) — in recto: consummativum abrindo a travessia 4:3.',
-  },
-  {
-    figure: 'III',
-    code: 'GC',
-    letters: ['G', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Salto do Vórtice Levitante',
-    titleLatin: 'Voluntas Magnitudinis',
-    propositionPt:
-      'O querer que ambiciona vastidão projeta o conjurador adiante enquanto suspende o rival.',
-    propositionLatin: 'Amativum appetens spatium transfert agentem et elevat impedientes in aera.',
-    effectSummaryPt:
-      'Teleporta em linha frontal segura (Blink) e faz inimigos próximos levitarem brevemente.',
-    offhandHintPt: 'Pérola do End: acrescenta distância ao salto espacial.',
-    arborId: 'angelicalis',
-    arborPart: 'folia',
-    formaId: 25,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'blink_forward' },
-    secondaryOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    polarityOp: { kind: 'space_time', variant: 'dash_front' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 4,
-      spinDeg: -96,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 14,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 12 (AGU §§93–94) — in obliquo: vontade movendo-se pela amplitude.',
-  },
-
-  // =========================================================================
-  // Cap. 13 (§§95–97) — CH / HC (Magnitudo ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CH',
-    letters: ['C', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cerca da Floresta Alta',
-    titleLatin: 'Magnitudo Virtutis',
-    propositionPt:
-      'A grande virtude vegetativa levanta sebe fechada e apressa o tronco da muda jovem.',
-    propositionLatin: 'Magnificativum virtuosum texit sepem vivam et promovet surculum in arborem.',
-    effectSummaryPt:
-      'Faz erguer sebe viva defensiva à frente e acelera o crescimento de mudas próximas.',
-    offhandHintPt: 'Farinha de Osso: dilata o crescimento e a extensão da cerca verde.',
-    arborId: 'vegetalis',
-    arborPart: 'branchae',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'living_hedge' },
-    secondaryOp: { kind: 'botany', variant: 'grow_sapling' },
-    polarityOp: { kind: 'botany', variant: 'bamboo_reeds_surge' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 1,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: 58,
-      height: 4.1,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'block.amethyst_block.place',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 13 (AGU §§95–97) — in recto: grande virtude vegetal dentro do tempo.',
-  },
-  {
-    figure: 'III',
-    code: 'HC',
-    letters: ['H', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Ciclone do Lenhador Ardente',
-    titleLatin: 'Virtus Magnitudinis',
-    propositionPt:
-      'O vigor botânico aplicado à grandeza abate o tronco inteiro e reduz a sobra em carvão.',
-    propositionLatin:
-      'Virtuificativum magnum succidit stipitem naturalem et urit lignum in carbonem.',
-    effectSummaryPt:
-      'Derruba árvores naturais por busca BFS (≥4 folhas) e calcina parte das toras em carvão.',
-    offhandHintPt: 'Machado ou Carvão: economiza Mana na derrubada e calcinação.',
-    arborId: 'vegetalis',
-    arborPart: 'truncus',
-    formaId: 32,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'fell_tree_bfs' },
-    secondaryOp: { kind: 'botany', variant: 'charcoal_burn' },
-    polarityOp: { kind: 'botany', variant: 'prune_underbrush' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 9,
-      spinDeg: -108,
-      height: 4.5,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'mob.blaze.shoot',
-      pitchOffset: -0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 10,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 13 (AGU §§95–97) — in obliquo: potência vital sobre troncos altos.',
-  },
-
-  // =========================================================================
-  // Cap. 14 (§§98–101) — CI / IC (Magnitudo ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CI',
-    letters: ['C', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Estrada da Ponte Igual',
-    titleLatin: 'Magnitudo Veritatis',
-    propositionPt:
-      'A grandeza fiel à igualdade estende ponte reta sobre o abismo e pavimenta a via cívica.',
-    propositionLatin: 'Magnificativum aequale iungit ripas ponte recta et sternit viam planam.',
-    effectSummaryPt:
-      'Constrói ponte frontal consumindo blocos da mão secundária e pavimenta o piso ao redor.',
-    offhandHintPt: 'Tijolos ou Tábuas: definem o material da ponte e da estrada.',
-    arborId: 'imperialis',
-    arborPart: 'folia',
-    formaId: 43,
-    element: 'Aer',
-    primaryOp: { kind: 'terrain', variant: 'bridge_offhand' },
-    secondaryOp: { kind: 'terrain', variant: 'pave_road' },
-    polarityOp: { kind: 'terrain', variant: 'arch_frame' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 5,
-      spinDeg: 44,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 14 (AGU §§98–101) — in recto: igualdade espacial sem confinamento.',
-  },
-  {
-    figure: 'III',
-    code: 'IC',
-    letters: ['I', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sonda das Cavernas Profundas',
-    titleLatin: 'Veritas Magnitudinis',
-    propositionPt:
-      'O verificativo voltado ao vasto detecta grutas ocultas e preenche fossos perigosos.',
-    propositionLatin:
-      'Verificativum magnitudinis invenit cavernas latentes et replet hiatum terrae.',
-    effectSummaryPt:
-      'Dispara sonar revelando cavidades subterrâneas e preenche crateras rasas sob os pés.',
-    offhandHintPt: 'Bússola ou Terra: estende a leitura espacial e o aterro.',
-    arborId: 'quaestionalis',
-    arborPart: 'branchae',
-    formaId: 24,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'sonar_cavities' },
-    secondaryOp: { kind: 'terrain', variant: 'fill_crater' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_salts' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 2,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: -66,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'block.amethyst_block.place',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 36,
-    baseRange: 15,
-    baseRadius: 5.5,
-    basePower: 6,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 14 (AGU §§98–101) — in obliquo: verdade mensurando o vazio oculto.',
-  },
-
-  // =========================================================================
-  // Cap. 15 (§§102–106) — CK / KC (Magnitudo ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'CK',
-    letters: ['C', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Arco Triunfal da Musurgia',
-    titleLatin: 'Magnitudo Gloriae',
-    propositionPt:
-      'A grandeza coroada em glória ergue pórtico geométrico enquanto ressoa acorde de presteza.',
-    propositionLatin:
-      'Magnificativum gloriosum format arcum decorum et intonat concentum alacritatis.',
-    effectSummaryPt:
-      'Ergue moldura de arco arquitetônico e dispara acorde Musarítmico concedendo Pressa e Rapidez.',
-    offhandHintPt: 'Bloco de Quartzo ou Ouro: embeleza e fortalece o acorde cívico.',
-    arborId: 'imperialis',
-    arborPart: 'truncus',
-    formaId: 37,
-    element: 'Caelum',
-    primaryOp: { kind: 'terrain', variant: 'arch_frame' },
-    secondaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    polarityOp: { kind: 'terrain', variant: 'step_terrace' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 9,
-      spinDeg: 52,
-      height: 4.2,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 15 (AGU §§102–106) — in recto: causa primeira irradiando beleza.',
-  },
-  {
-    figure: 'III',
-    code: 'KC',
-    letters: ['K', 'C'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Cista dos Minérios Reunidos',
-    titleLatin: 'Gloria Magnitudinis',
-    propositionPt:
-      'A glória operativa atrai a riqueza dispersa do solo e a compacta em blocos ordenados.',
-    propositionLatin: 'Glorificativum attrahit mineralia dispersa et redigit in unitatem solidam.',
-    effectSummaryPt:
-      'Atrai exclusivamente minérios e lingotes soltos e compacta pilhas de 9 em blocos.',
-    offhandHintPt: 'Barra de Ferro: amplia o campo magnético sobre as galerias.',
-    arborId: 'exemplificalis',
-    arborPart: 'truncus',
-    formaId: 84,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    secondaryOp: { kind: 'instrument_music', variant: 'compact_items' },
-    polarityOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 6,
-      spinDeg: -82,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 34,
-    baseRange: 12,
-    baseRadius: 7.0,
-    basePower: 6,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 15 (AGU §§102–106) — in obliquo: Cista Mathematica ordenando tesouros.',
-  },
-
-  // =========================================================================
-  // Cap. 16 (§§107–109) — DE / ED (Duratio ↔ Potestas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DE',
-    letters: ['D', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cozedura do Athanor Longo',
-    titleLatin: 'Duratio Potestatis',
-    propositionPt:
-      'A duração unida ao vigor sustenta a mescla ígnea e endurece o barro em tijolo firme.',
-    propositionLatin: 'Durativum potens fovet mixtionem ignis et coquit lutum in laterem stabilem.',
-    effectSummaryPt:
-      'Acelera fornalhas e alto-fornos ao redor e coze blocos de argila em tijolos vermelhos.',
-    offhandHintPt: 'Carvão ou Pó de Blaze: multiplica o lote fundido na fornalha.',
-    arborId: 'elementalis',
-    arborPart: 'branchae',
-    formaId: 34,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'furnace_accelerate' },
-    secondaryOp: { kind: 'alchemy', variant: 'bake_clay_brick' },
-    polarityOp: { kind: 'alchemy', variant: 'vitrify_sand' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 6,
-      spinDeg: 66,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'mob.blaze.shoot',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 16 (AGU §§107–109) — in recto: mixtio durável pelo calor digestivo.',
-  },
-  {
-    figure: 'III',
-    code: 'ED',
-    letters: ['E', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Tempera da Pedra Endurecida',
-    titleLatin: 'Potestas Durationis',
-    propositionPt:
-      'O poder que supera longa inércia petrifica o pó molhado e rompe couraças cansadas.',
-    propositionLatin: 'Potestativum vincens moram indurat pulverem et frangit loricam vetustam.',
-    effectSummaryPt:
-      'Solidifica pó de concreto instantaneamente em pedra firme e fende armadura de hostis próximos.',
-    offhandHintPt: 'Balde de Água: amplia o raio de endurecimento mineral.',
-    arborId: 'elementalis',
-    arborPart: 'fructus',
-    formaId: 14,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'concrete_harden' },
-    secondaryOp: { kind: 'combat_moral', variant: 'armor_shatter' },
-    polarityOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 5,
-      spinDeg: -72,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'random.anvil_land',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 16 (AGU §§107–109) — in obliquo: potência fixando a substância.',
-  },
-
-  // =========================================================================
-  // Cap. 17 (§§110–111) — DF / FD (Duratio ↔ Sapientia)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DF',
-    letters: ['D', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Polimento do Cobre e Memória',
-    titleLatin: 'Duratio Sapientiae',
-    propositionPt:
-      'O durativo que une e mede restaura o brilho do cobre e sela a âncora na memória.',
-    propositionLatin: 'Durativum mensurans abstergit aeruginem cupri et figit signum in memoria.',
-    effectSummaryPt:
-      'Desoxida blocos de cobre ao redor e grava as coordenadas atuais como âncora temporal.',
-    offhandHintPt: 'Favo de Mel: protege o cobre polido contra novo desgaste.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 100,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'copper_deoxidize' },
-    secondaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    polarityOp: { kind: 'alchemy', variant: 'copper_oxidize' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 1,
-      glyphCol: 0,
-      arms: 4,
-      spinDeg: 56,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 17 (AGU §§110–111) — in recto: durare, coniungere et mensurare.',
-  },
-  {
-    figure: 'III',
-    code: 'FD',
-    letters: ['F', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Retorno da Pátina Astral',
-    titleLatin: 'Sapientia Durationis',
-    propositionPt:
-      'A sabedoria que lê as idades avança a oxidação venusiana e convoca o regresso à âncora.',
-    propositionLatin: 'Intellectivum temporum maturat patinam cupri et reducit ad locum signatum.',
-    effectSummaryPt:
-      'Oxida cobre para tom verdete e teleporta o conjurador de volta à âncora temporal salva.',
-    offhandHintPt: 'Relógio: estabiliza a travessia e reduz o gasto de Mana.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 83,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'copper_oxidize' },
-    secondaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    polarityOp: { kind: 'space_time', variant: 'save_anchor' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 9,
-      spinDeg: -62,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 17 (AGU §§110–111) — in obliquo: Vênus/Cobre no curso dos dias.',
-  },
-
-  // =========================================================================
-  // Cap. 18 (§§112–113) — DG / GD (Duratio ↔ Voluntas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DG',
-    letters: ['D', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Passo sobre o Mar Cristalino',
-    titleLatin: 'Duratio Voluntatis',
-    propositionPt:
-      'A duração unida ao apetite sustenta trilho de gelo sob os pés e tempera o frio aquático.',
-    propositionLatin:
-      'Durativum amatum consolidat glaciem sub gressu et munit corpus contra frigus.',
-    effectSummaryPt:
-      'Congela água sob os passos em ponte de gelo fosco e ativa proteção térmica aquática.',
-    offhandHintPt: 'Bola de Neve: prolonga o manto térmico e o raio gélido.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 56,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 6,
-      spinDeg: 74,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 4.0,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 18 (AGU §§112–113) — in recto: equilíbrio das species peregrinae.',
-  },
-  {
-    figure: 'III',
-    code: 'GD',
-    letters: ['G', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Crosta do Vau de Basalto',
-    titleLatin: 'Voluntas Durationis',
-    propositionPt:
-      'O querer perseverante refreia o fluxo vulcânico em rocha densa e segura a travessia.',
-    propositionLatin:
-      'Amativum constans stringit fluvium igneum in basaltum et praebet viam tutam.',
-    effectSummaryPt:
-      'Solidifica lava próxima em obsidiana/basalto e abre trilha sólida sob os pés sobre lava.',
-    offhandHintPt: 'Obsidiana: alarga a crosta petrificada e protege contra fogo.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 13,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    secondaryOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    polarityOp: { kind: 'terrain', variant: 'drain_lava' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 7,
-      spinDeg: -90,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: -0.18,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 9,
-    baseRadius: 4.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 18 (AGU §§112–113) — in obliquo: vontade endurecendo a lava.',
-  },
-
-  // =========================================================================
-  // Cap. 19 (§§114–115) — DH / HD (Duratio ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DH',
-    letters: ['D', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Degelo da Gleba Irrigada',
-    titleLatin: 'Duratio Virtutis',
-    propositionPt:
-      'O durativo vegetativo mantém o vigor sazonal varrendo a geada e banhando o solo seco.',
-    propositionLatin: 'Durativum augmentans abstergit nivem segetum et irrigat terram sitientem.',
-    effectSummaryPt:
-      'Limpa camadas de neve sobre plantações e irriga a terra arável em raio agrário amplo.',
-    offhandHintPt: 'Balde de Água: amplia o raio de hidratação das leiras.',
-    arborId: 'vegetalis',
-    arborPart: 'rami',
-    formaId: 68,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'clear_crop_snow' },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    polarityOp: { kind: 'botany', variant: 'dry_farmland_cover' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 1,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 60,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 36,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 19 (AGU §§114–115) — in recto: augmentativum na geração campestre.',
-  },
-  {
-    figure: 'III',
-    code: 'HD',
-    letters: ['H', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Cobertura do Micélio Ígneo',
-    titleLatin: 'Virtus Durationis',
-    propositionPt:
-      'A virtude obstinada protege as raízes da enchente e cultiva fungos tenazes do abismo.',
-    propositionLatin: 'Virtuificativum durans siccat arva nimis uda et alit fungos subterraneos.',
-    effectSummaryPt:
-      'Resguarda leiras alagadas com cobertura seca e faz brotar horta de fungos do Nether.',
-    offhandHintPt: 'Fungo Carmesim ou Distorcido: multiplica a colheita fúngica.',
-    arborId: 'vegetalis',
-    arborPart: 'flores',
-    formaId: 5,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'dry_farmland_cover' },
-    secondaryOp: { kind: 'botany', variant: 'nether_fungus_garden' },
-    polarityOp: { kind: 'botany', variant: 'irrigate_soil' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 7,
-      spinDeg: -56,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'block.amethyst_block.place',
-      pitchOffset: -0.06,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 19 (AGU §§114–115) — in obliquo: resistência botânica em extremos.',
-  },
-
-  // =========================================================================
-  // Cap. 20 (§§116–117) — DI / ID (Duratio ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DI',
-    letters: ['D', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cadeia da Disputa Paralisada',
-    titleLatin: 'Duratio Veritatis',
-    propositionPt:
-      'A duração da verdade retém o adversário em cela vítrea até que cesse a hostilidade.',
-    propositionLatin: 'Durativum veri claudit reum in carcere glaciali et sistit impetum litis.',
-    effectSummaryPt:
-      'Aprisiona hostis próximos em jaula de gelo e aplica estase temporal desaceleradora.',
-    offhandHintPt: 'Relógio ou Gelo: prolonga a contenção sem destruir blocos.',
-    arborId: 'moralis',
-    arborPart: 'branchae',
-    formaId: 91,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    secondaryOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    polarityOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 8,
-      spinDeg: 36,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: -0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 46,
-    baseRange: 11,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 20 (AGU §§116–117) — in recto: contenção firme na disputatio.',
-  },
-  {
-    figure: 'III',
-    code: 'ID',
-    letters: ['I', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Aurora da Chuva Equitativa',
-    titleLatin: 'Veritas Durationis',
-    propositionPt:
-      'O verificativo estendido sobre o tempo alinha a alvorada sanguínea e o orvalho calmo.',
-    propositionLatin:
-      'Verificativum temporale aperit auroram aeris et demittit pluviam mensuratam.',
-    effectSummaryPt:
-      'Inclina o ciclo solar para a aurora (Ar/Sangue) e invoca chuva suave fertilizadora.',
-    offhandHintPt: 'Balde de Água: reforça a regeneração das lavouras sob chuva.',
-    arborId: 'coelestialis',
-    arborPart: 'truncus',
-    formaId: 23,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'time_dawn_aer' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    polarityOp: { kind: 'space_time', variant: 'time_night_aqua' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 9,
-      spinDeg: -40,
-      height: 3.8,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 20 (AGU §§116–117) — in obliquo: Hortulus Medicus fól. 351 (3h–9h).',
-  },
-
-  // =========================================================================
-  // Cap. 21 (§§118–119) — DK / KD (Duratio ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'DK',
-    letters: ['D', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ofício da Bigorna Fiel',
-    titleLatin: 'Duratio Gloriae',
-    propositionPt:
-      'A duração nos modos ativo e passivo recompõe o instrumento gasto ao toque do sino.',
-    propositionLatin:
-      'Durativum per modos activum et passivum restaurat instrumentum sub signo gloriae.',
-    effectSummaryPt:
-      'Restaura a durabilidade do item na mão secundária e toca sino protetor para aliados.',
-    offhandHintPt: 'Segure ferramenta ou arma danificada na mão secundária.',
-    arborId: 'humanalis',
-    arborPart: 'truncus',
-    formaId: 71,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'repair_offhand' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'instrument_music', variant: 'repair_mainhand' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 1,
-      glyphCol: 4,
-      arms: 6,
-      spinDeg: 48,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 44,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 21 (AGU §§118–119) — in recto: conservação instrumental duradoura.',
-  },
-  {
-    figure: 'III',
-    code: 'KD',
-    letters: ['K', 'D'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Descida do Degrau Silente',
-    titleLatin: 'Gloria Durationis',
-    propositionPt:
-      'A glória da minoridade esculpe descida cauta e assenta plataforma aérea sob o passo.',
-    propositionLatin:
-      'Glorificativum minorans sculpit gradus descendentes et figit tabulam aeream.',
-    effectSummaryPt:
-      'Abre escada descendente organizada e ergue pequena plataforma suspensa de apoio seguro.',
-    offhandHintPt: 'Bloco de Construção: economiza Mana na escultura dos degraus.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 22,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'stair_down' },
-    secondaryOp: { kind: 'terrain', variant: 'air_platform' },
-    polarityOp: { kind: 'terrain', variant: 'elevate_pillar' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 3,
-      spinDeg: -46,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'random.orb',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 8,
-    baseRadius: 3.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 21 (AGU §§118–119) — in obliquo: minorativum assentando o passo.',
-  },
-
-  // =========================================================================
-  // Cap. 22 (§120) — EF / FE (Potestas ↔ Sapientia)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'EF',
-    letters: ['E', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Golpe do Veio Fundido',
-    titleLatin: 'Potestas Sapientiae',
-    propositionPt:
-      'O poder instruído pelo intelecto separa o metal puro da ganga enquanto rompe o filão.',
-    propositionLatin: 'Potestativum sapiens purgat venam metallorum in ipso ictu extractionis.',
-    effectSummaryPt:
-      'Quebra filões de minério por busca BFS já fundidos e destila o item da mão secundária.',
-    offhandHintPt: 'Minério bruto ou Areia: refina automaticamente na destilação.',
-    arborId: 'elementalis',
-    arborPart: 'flores',
-    formaId: 67,
-    element: 'Ignis',
-    primaryOp: { kind: 'alchemy', variant: 'vein_mine_smelt' },
-    secondaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    polarityOp: { kind: 'alchemy', variant: 'vein_mine_raw' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 4,
-      spinDeg: 92,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 46,
-    baseRange: 9,
-    baseRadius: 4.0,
-    basePower: 11,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 22 (AGU §120) — in recto: comunicação entre vigor e alquimia.',
-  },
-  {
-    figure: 'III',
-    code: 'FE',
-    letters: ['F', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Extração do Pulso Intacto',
-    titleLatin: 'Sapientia Potestatis',
-    propositionPt:
-      'O intelecto que governa a força colhe o cristal sem queima e dispara o circuito exato.',
-    propositionLatin: 'Intellectivum regens vim eruit venam crudam et pulsat signum redstonis.',
-    effectSummaryPt:
-      'Extrai filões de minério em estado bruto preservado e emite pulso preciso de Redstone.',
-    offhandHintPt: 'Pó de Redstone: estende o alcance de acionamento dos mecanismos.',
-    arborId: 'imaginalis',
-    arborPart: 'folia',
-    formaId: 77,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'vein_mine_raw' },
-    secondaryOp: { kind: 'instrument_music', variant: 'redstone_pulse' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_metals' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 7,
-      spinDeg: -58,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 22 (AGU §120) — in obliquo: intelecção guiando causa e efeito.',
-  },
-
-  // =========================================================================
-  // Cap. 23 (§§121–122) — EG / GE (Potestas ↔ Voluntas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'EG',
-    letters: ['E', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Chama do Término Severo',
-    titleLatin: 'Potestas Voluntatis',
-    propositionPt:
-      'O poder guiado pelo fim ardente calcina o oponente e encerra a peleja nos feridos.',
-    propositionLatin: 'Potestativum finem petens inflammat adversarium et terminat vulneratos.',
-    effectSummaryPt:
-      'Incendeia hostis com calor elemental e aplica execução teleológica em alvos abaixo de 45% HP.',
-    offhandHintPt: 'Vareta de Blaze: intensifica a abrasão contra inimigos frios.',
-    arborId: 'moralis',
-    arborPart: 'rami',
-    formaId: 78,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_scorch' },
-    secondaryOp: { kind: 'combat_moral', variant: 'teleologic_execute' },
-    polarityOp: { kind: 'combat_moral', variant: 'vital_drain' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 6,
-      spinDeg: 118,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'mob.blaze.shoot',
-      secondarySoundId: 'random.anvil_land',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 46,
-    baseRange: 12,
-    baseRadius: 4.5,
-    basePower: 13,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 23 (AGU §§121–122) — in recto: finis terminationis e privationis.',
-  },
-  {
-    figure: 'III',
-    code: 'GE',
-    letters: ['G', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Esgoto da Cólera Solar',
-    titleLatin: 'Voluntas Potestatis',
-    propositionPt:
-      'A vontade vigorosa esvazia poços de magma e fixa o astro diurno no zênite colérico.',
-    propositionLatin: 'Amativum potens exhaurit stagnum ignis et sistit solem in meridie cholerae.',
-    effectSummaryPt:
-      'Drena bolsões de lava no perímetro frontal e extingue chamas e perigos ígneos ao redor.',
-    offhandHintPt: 'Obsidiana ou Relógio: reduz Mana e amplia a drenagem ígnea.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 20,
-    element: 'Ignis',
-    primaryOp: { kind: 'terrain', variant: 'drain_lava' },
-    secondaryOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    polarityOp: { kind: 'alchemy', variant: 'melt_ice' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 8,
-      spinDeg: -98,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'mob.blaze.shoot',
-      pitchOffset: -0.06,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 48,
-    baseRange: 11,
-    baseRadius: 4.5,
-    basePower: 10,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 23 (AGU §§121–122) — in obliquo: ciclo 9h–15h (Lavinheta fól. 351).',
-  },
-
-  // =========================================================================
-  // Cap. 24 (§§123–124) — EH / HE (Potestas ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'EH',
-    letters: ['E', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ímpeto do Desbravador',
-    titleLatin: 'Potestas Virtutis',
-    propositionPt:
-      'O poder criado agindo no tempo rompe a mata cerrada com arranque frontal veloz.',
-    propositionLatin: 'Potestativum creatum irruit in tempore et resecat dumeta impedientia.',
-    effectSummaryPt:
-      'Impulsiona arrancada frontal segura e poda instantaneamente arbustos e matagal ao redor.',
-    offhandHintPt: 'Pena ou Tesoura: reduz o recuo de Mana e amplia o corte limpo.',
-    arborId: 'humanalis',
-    arborPart: 'branchae',
-    formaId: 93,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'dash_front' },
-    secondaryOp: { kind: 'botany', variant: 'prune_underbrush' },
-    polarityOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 5,
-      spinDeg: 104,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'mob.enderdragon.flap',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 34,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 24 (AGU §§123–124) — in recto: vigor criativo vencendo entraves.',
-  },
-  {
-    figure: 'III',
-    code: 'HE',
-    letters: ['H', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Sulco da Matilha Guardiã',
-    titleLatin: 'Virtus Potestatis',
-    propositionPt:
-      'A virtude armada de vigor lavra a gleba endurecida e desperta lobo leal à guarda.',
-    propositionLatin:
-      'Virtuificativum potens arat humum duram et evocat lupum fidelem ad custodiam.',
-    effectSummaryPt:
-      'Prepara terra arável em área ao redor e invoca um lobo sentinela temporário aliado.',
-    offhandHintPt: 'Osso: fortalece o lobo invocado e prolonga sua vigília.',
-    arborId: 'sensualis',
-    arborPart: 'fructus',
-    formaId: 81,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'till_soil' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_wolf' },
-    polarityOp: { kind: 'botany', variant: 'ripen_crops' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: -68,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 24 (AGU §§123–124) — in obliquo: lavoura unida à defesa sensual.',
-  },
-
-  // =========================================================================
-  // Cap. 25 (§§125–126) — EI / IE (Potestas ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'EI',
-    letters: ['E', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Trovão da Prova Revestida',
-    titleLatin: 'Potestas Veritatis',
-    propositionPt:
-      'O poder revestido de verdade fere o alvo exato e rebate flechas lançadas em erro.',
-    propositionLatin:
-      'Potestativum veritate vestitum ferit scopum certum et repellit iacula errantia.',
-    effectSummaryPt:
-      'Descarrega raio focalizado de alta precisão e desvia projéteis hostis ao redor.',
-    offhandHintPt: 'Vareta de Blaze ou Ametista: reforça a precisão do relâmpago.',
-    arborId: 'apostolicalis',
-    arborPart: 'rami',
-    formaId: 87,
-    element: 'Aer',
-    primaryOp: { kind: 'combat_moral', variant: 'focused_thunder' },
-    secondaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    polarityOp: { kind: 'combat_moral', variant: 'chain_lightning' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 1,
-      glyphCol: 8,
-      arms: 5,
-      spinDeg: 110,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 42,
-    baseRange: 16,
-    baseRadius: 4.0,
-    basePower: 13,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 25 (AGU §§125–126) — in recto: potestas vestita de exatidão.',
-  },
-  {
-    figure: 'III',
-    code: 'IE',
-    letters: ['I', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Trado da Mina Retilínea',
-    titleLatin: 'Veritas Potestatis',
-    propositionPt:
-      'O verificativo ativo corta galeria estreita segundo a linha e sonda metais ocultos.',
-    propositionLatin: 'Verificativum potens aperit transitum rectum et revelat venas metallicas.',
-    effectSummaryPt:
-      'Escava corredor exato 1×2 à frente e executa sonar estratificado de metais próximos.',
-    offhandHintPt: 'Bússola ou Picareta: dilata o alcance de leitura do sonar.',
-    arborId: 'quaestionalis',
-    arborPart: 'rami',
-    formaId: 42,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'tunnel_1x2' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_metals' },
-    polarityOp: { kind: 'terrain', variant: 'tunnel_3x3' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 2,
-      glyphCol: 8,
-      arms: 4,
-      spinDeg: -80,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_land',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 38,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 25 (AGU §§125–126) — in obliquo: Scientia Puncti na mineração.',
-  },
-
-  // =========================================================================
-  // Cap. 26 (§§127–129) — EK / KE (Potestas ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'EK',
-    letters: ['E', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Trombeta da Ruptura Sonora',
-    titleLatin: 'Potestas Gloriae',
-    propositionPt:
-      'O modo modal do vigor converte o estrondo musarítmico em abalo que atordoa o hostil.',
-    propositionLatin:
-      'Potestativum per modum gloriosum vibrat concentum fractum qui obtundit hostes.',
-    effectSummaryPt: 'Propaga ruptura acústica da Musurgia e deixa inimigos próximos atordoados.',
-    offhandHintPt: 'Bloco de Ametista: amplia a onda de choque sonora.',
-    arborId: 'exemplificalis',
-    arborPart: 'branchae',
-    formaId: 86,
-    element: 'Ignis',
-    primaryOp: { kind: 'instrument_music', variant: 'musurgia_sonic_disrupt' },
-    secondaryOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    polarityOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    visual: {
-      preset: 'ars_magna:harmonic_staff',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 7,
-      spinDeg: 96,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'ambient.weather.thunder',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 11,
-    baseRadius: 5.5,
-    basePower: 10,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 26 (AGU §§127–129) — in recto: modus modalitatis na Arca Musarithmica.',
-  },
-  {
-    figure: 'III',
-    code: 'KE',
-    letters: ['K', 'E'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Coluna do Passo Leve',
-    titleLatin: 'Gloria Potestatis',
-    propositionPt:
-      'A glória operativa suspende o peso corporal e faz brotar coluna firme sob a sola.',
-    propositionLatin:
-      'Glorificativum potens transfert gressum per phasim brevem et erigit columnam.',
-    effectSummaryPt:
-      'Executa micro-passo de fase frontal e ergue pilastra temporária sob o conjurador.',
-    offhandHintPt: 'Bloco de Quartzo: fortalece a base erguida e reduz Mana.',
-    arborId: 'angelicalis',
-    arborPart: 'rami',
-    formaId: 61,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'micro_step_phase' },
-    secondaryOp: { kind: 'terrain', variant: 'elevate_pillar' },
-    polarityOp: { kind: 'space_time', variant: 'vertical_ascend' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 2,
-      glyphCol: 9,
-      arms: 6,
-      spinDeg: -78,
-      height: 3.9,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'block.amethyst_block.place',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 26 (AGU §§127–129) — in obliquo: triunfo leve sobre a gravidade.',
-  },
-
-  // =========================================================================
-  // Cap. 27 (§§130–131) — FG / GF (Sapientia ↔ Voluntas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'FG',
-    letters: ['F', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Raio Ustório da Amabilidade',
-    titleLatin: 'Sapientia Voluntatis',
-    propositionPt:
-      'O intelectivo igualado ao amativo concentra o feixe catóptrico e tempera o ardor em geada.',
-    propositionLatin:
-      'Intellectivum aequale amabili dirigit radium catoptricum cum frigore temperato.',
-    effectSummaryPt:
-      'Dispara feixe óptico catóptrico linear e resfria os adversários atingidos com geada.',
-    offhandHintPt: 'Vidro ou Quartzo: estende a colimação do feixe luminoso.',
-    arborId: 'imaginalis',
-    arborPart: 'truncus',
-    formaId: 53,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'catoptric_beam' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    polarityOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 6,
-      spinDeg: 72,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.28,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 40,
-    baseRange: 16,
-    baseRadius: 3.5,
-    basePower: 11,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Cap. 27 (AGU §§130–131) — in recto: espelho ustório (Kircher, Óptica).',
-  },
-  {
-    figure: 'III',
-    code: 'GF',
-    letters: ['G', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Destilo da Quinta Essência',
-    titleLatin: 'Voluntas Sapientiae',
-    propositionPt:
-      'O desejo de clareza liquefaz o gelo rígido e extrai a essência pura da matéria.',
-    propositionLatin: 'Amativum lucis liquat glaciem rigidam et trahit quintam essentiam mundam.',
-    effectSummaryPt:
-      'Derrete gelo ao redor em água fluente e extrai Quinta Essência alquímica da mão secundária.',
-    offhandHintPt: 'Bloco de Gelo ou Erva: fornece matéria-prima para a sublimação.',
-    arborId: 'elementalis',
-    arborPart: 'folia',
-    formaId: 10,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    polarityOp: { kind: 'alchemy', variant: 'freeze_water' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 5,
-      spinDeg: -64,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'bucket.empty_water',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 27 (AGU §§130–131) — in obliquo: Rupescissa & Lavinheta fóls. 377.',
-  },
-
-  // =========================================================================
-  // Cap. 28 (§§132–133) — FH / HF (Sapientia ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'FH',
-    letters: ['F', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Enxerto da Oliveira Ágil',
-    titleLatin: 'Sapientia Virtutis',
-    propositionPt:
-      'O maior entender une formas botânicas distintas por enxertia e espraia o musgo vivo.',
-    propositionLatin: 'Intellectivum maius inserit surculum nobilem in stirpem et propagat muscum.',
-    effectSummaryPt:
-      'Executa enxertia Insertio (#75) em troncos/mudas e faz esporular tapete de musgo.',
-    offhandHintPt: 'Bloco de Musgo ou Muda: expande o raio de enxertia fecunda.',
-    arborId: 'vegetalis',
-    arborPart: 'folia',
-    formaId: 12,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'graft_insertio' },
-    secondaryOp: { kind: 'botany', variant: 'sporulate_moss' },
-    polarityOp: { kind: 'botany', variant: 'sporulate_mycelium' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 7,
-      spinDeg: 54,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 28 (AGU §§132–133) — in recto: Arbor Vegetalis (enxerto de oliveira).',
-  },
-  {
-    figure: 'III',
-    code: 'HF',
-    letters: ['H', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Trama do Micélio Polinizador',
-    titleLatin: 'Virtus Sapientiae',
-    propositionPt:
-      'O vigor vegetativo sensível tece rede micelial subterrânea e convida abelhas obreiras.',
-    propositionLatin:
-      'Virtuificativum sensibile expandit mycelium et advocat apes artifices ad opus.',
-    effectSummaryPt:
-      'Esporula micélio fértil sobre terra próxima e convoca uma abelha auxiliar temporária.',
-    offhandHintPt: 'Cogumelo ou Flor: amplia o alcance de polinização.',
-    arborId: 'sensualis',
-    arborPart: 'flores',
-    formaId: 38,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'sporulate_mycelium' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_bee' },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 8,
-      spinDeg: -54,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 28 (AGU §§132–133) — in obliquo: vitalidade guiada pela novidade (#38).',
-  },
-
-  // =========================================================================
-  // Cap. 29 (§134) — FI / IF (Sapientia ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'FI',
-    letters: ['F', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Lente da Areia Vitrificada',
-    titleLatin: 'Sapientia Veritatis',
-    propositionPt:
-      'A verdade entre quem sabe e o saber funde areia opaca em cristal e refrata a luz.',
-    propositionLatin:
-      'Intellectivum verum vitrificat arenam et statuit campum refractionis lucidae.',
-    effectSummaryPt:
-      'Vitrifica areia próxima em blocos de vidro claro e implanta zona refratária pulsante.',
-    offhandHintPt: 'Areia ou Quartzo: amplia o campo óptico de refração.',
-    arborId: 'imaginalis',
-    arborPart: 'radices',
-    formaId: 54,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'vitrify_sand' },
-    secondaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    polarityOp: { kind: 'alchemy', variant: 'bake_clay_brick' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 1,
-      glyphCol: 12,
-      arms: 4,
-      spinDeg: 64,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 29 (AGU §134) — in recto: raios refratados (Lavinheta fóls. 336).',
-  },
-  {
-    figure: 'III',
-    code: 'IF',
-    letters: ['I', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Pesa de Sais e Recolha Exata',
-    titleLatin: 'Veritas Sapientiae',
-    propositionPt:
-      'A verdade científica distingue os sais minerais da rocha e recolhe cada grão sem perda.',
-    propositionLatin:
-      'Verificativum sciens discernit sales terrae et colligit particulas sine iactura.',
-    effectSummaryPt:
-      'Executa sonar subterrâneo de sais/carvão/redstone e transfere drops direto ao inventário.',
-    offhandHintPt: 'Ametista ou Bússola: aprofunda a varredura mineralógica.',
-    arborId: 'quaestionalis',
-    arborPart: 'flores',
-    formaId: 40,
-    element: 'Aer',
-    primaryOp: { kind: 'alchemy', variant: 'sonar_salts' },
-    secondaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_gems' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 5,
-      spinDeg: -86,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 34,
-    baseRange: 14,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 29 (AGU §134) — in obliquo: 3 classes de sais (Kircher AMS I p. 85).',
-  },
-
-  // =========================================================================
-  // Cap. 30 (§§135–137) — FK / KF (Sapientia ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'FK',
-    letters: ['F', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vigília da Escala Diatônica',
-    titleLatin: 'Sapientia Gloriae',
-    propositionPt:
-      'O intelecto vence a ociosidade pela música ut–la e contempla a noite úmida serena.',
-    propositionLatin:
-      'Intellectivum depellit otiositatem per gradus musicae sub nocte contemplativa.',
-    effectSummaryPt:
-      'Entoa escala diatônica completa (ut–la) acompanhada do sino protetor de harmonia.',
-    offhandHintPt: 'Bloco de Ametista: prolonga a ressonância harmônica noturna.',
-    arborId: 'exemplificalis',
-    arborPart: 'rami',
-    formaId: 88,
-    element: 'Caelum',
-    primaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 6,
-      spinDeg: 42,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: 0.26,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 42,
-    baseRange: 11,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 30 (AGU §§135–137) — in recto: Musica #85 vencendo a otiositas.',
-  },
-  {
-    figure: 'III',
-    code: 'KF',
-    letters: ['K', 'F'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Reversão da Matriz Pétrea',
-    titleLatin: 'Gloria Sapientiae',
-    propositionPt:
-      'A glória da sabedoria reconduz a rocha à forma exemplar e repara o cinzel do mestre.',
-    propositionLatin:
-      'Glorificativum sapientiae reducit lapidem ad ideam et reficit ferrum artificis.',
-    effectSummaryPt:
-      'Executa transmutação pétrea reversa em área e repara o instrumento da mão principal.',
-    offhandHintPt: 'Quartzo ou Barra de Ferro: intensifica o conserto da ferramenta.',
-    arborId: 'humanalis',
-    arborPart: 'fructus',
-    formaId: 39,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'transmute_rock_reverse' },
-    secondaryOp: { kind: 'instrument_music', variant: 'repair_mainhand' },
-    polarityOp: { kind: 'alchemy', variant: 'transmute_rock_forward' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 2,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: -46,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 30 (AGU §§135–137) — in obliquo: ideia exemplar guiando o reparo.',
-  },
-
-  // =========================================================================
-  // Cap. 31 (§§138–139) — GH / HG (Voluntas ↔ Virtus)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'GH',
-    letters: ['G', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maré da Seiva Drenada',
-    titleLatin: 'Voluntas Virtutis',
-    propositionPt:
-      'A vontade subordina o fim menor colhendo vigor dos adversários para nutrir algas vivas.',
-    propositionLatin:
-      'Amativum ordinans finem minorem haurit vires ab hoste et alit plantas aquae.',
-    effectSummaryPt:
-      'Drena vitalidade dos inimigos próximos convertendo em vigor e multiplica algas aquáticas.',
-    offhandHintPt: 'Alga ou Balde de Água: reforça a regeneração e o broto submarino.',
-    arborId: 'sensualis',
-    arborPart: 'rami',
-    formaId: 35,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'vital_drain' },
-    secondaryOp: { kind: 'botany', variant: 'aquatic_kelp' },
-    polarityOp: { kind: 'life_social', variant: 'heal_burst' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 5,
-      spinDeg: 86,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 42,
-    baseRange: 11,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 31 (AGU §§138–139) — in recto: finis appropriatus ao finis supremus.',
-  },
-  {
-    figure: 'III',
-    code: 'HG',
-    letters: ['H', 'G'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Colheita do Canavial Generoso',
-    titleLatin: 'Virtus Voluntatis',
-    propositionPt:
-      'A virtude operosa ceifa e replanta o fruto maduro enquanto faz o bambu crescer em júbilo.',
-    propositionLatin:
-      'Virtuificativum volitivum metit segetes maturas et exsurgit arundines altas.',
-    effectSummaryPt:
-      'Colhe e replanta safras maduras automaticamente e acelera o crescimento de bambu e canas.',
-    offhandHintPt: 'Semente ou Cana-de-Açúcar: amplia o alcance agrário da colheita.',
-    arborId: 'vegetalis',
-    arborPart: 'radices',
-    formaId: 79,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'harvest_replant' },
-    secondaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge' },
-    polarityOp: { kind: 'botany', variant: 'till_soil' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 8,
-      spinDeg: -52,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 31 (AGU §§138–139) — in obliquo: ciclo de geração e renovação (#79).',
-  },
-
-  // =========================================================================
-  // Cap. 32 (§§140–141) — GI / IG (Voluntas ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'GI',
-    letters: ['G', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Espelho da Geada Sentinela',
-    titleLatin: 'Voluntas Veritatis',
-    propositionPt:
-      'O amativo repousa no fim verdadeiro solidificando as águas e suscitando vigia de neve.',
-    propositionLatin: 'Amativum quiescens in vero constringit undas et format custodem nivalem.',
-    effectSummaryPt:
-      'Congela água próxima em gelo compacto e invoca um Golem de Neve auxiliar temporário.',
-    offhandHintPt: 'Bola de Neve: prolonga a guarda do sentinela gélido.',
-    arborId: 'sensualis',
-    arborPart: 'truncus',
-    formaId: 76,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_snow_golem' },
-    polarityOp: { kind: 'alchemy', variant: 'melt_ice' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 1,
-      glyphCol: 15,
-      arms: 4,
-      spinDeg: 70,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. 32 (AGU §§140–141) — in recto: amabilitas repousando no finis verus.',
-  },
-  {
-    figure: 'III',
-    code: 'IG',
-    letters: ['I', 'G'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Permuta da Evasão Exata',
-    titleLatin: 'Veritas Voluntatis',
-    propositionPt:
-      'O verificativo relacional permuta posições entre dois extremos e recua fora do perigo.',
-    propositionLatin: 'Verificativum relativum commutat situs duorum et subducit agentem a damno.',
-    effectSummaryPt:
-      'Troca de posição instantaneamente com o alvo mirado e desfere passo evasivo seguro.',
-    offhandHintPt: 'Pérola do End: alarga o alcance de permutação espacial.',
-    arborId: 'angelicalis',
-    arborPart: 'truncus',
-    formaId: 18,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'swap_position' },
-    secondaryOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    polarityOp: { kind: 'space_time', variant: 'blink_forward' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 6,
-      spinDeg: -94,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.28,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 44,
-    baseRange: 14,
-    baseRadius: 3.5,
-    basePower: 8,
-    baseDurationTicks: 140,
-    doctrineNotePt: 'Cap. 32 (AGU §§140–141) — in obliquo: Relatio (#18) em Transpositio.',
-  },
-
-  // =========================================================================
-  // Cap. 33 (§§142–144) — GK / KG (Voluntas ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'GK',
-    letters: ['G', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Imã da Colheita Serena',
-    titleLatin: 'Voluntas Gloriae',
-    propositionPt:
-      'A vontade liberta do querer menor atrai todos os bens espalhados sob o firmamento limpo.',
-    propositionLatin: 'Amativum fugiens minus velle colligit dispersa bona sub caelo tranquillo.',
-    effectSummaryPt:
-      'Puxa todos os itens e orbes caídos num raio amplo e dissipa tempestades no céu.',
-    offhandHintPt: 'Barra de Ferro: dilata a força magnética da coleta.',
-    arborId: 'maternalis',
-    arborPart: 'rami',
-    formaId: 95,
-    element: 'Aqua',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 1,
-      glyphCol: 0,
-      arms: 8,
-      spinDeg: 98,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: 0.24,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 38,
-    baseRange: 14,
-    baseRadius: 7.0,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 33 (AGU §§142–144) — in recto: superação de minus velle.',
-  },
-  {
-    figure: 'III',
-    code: 'KG',
-    letters: ['K', 'G'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Parábola da Base Etérea',
-    titleLatin: 'Gloria Voluntatis',
-    propositionPt:
-      'A glória dociliza o apetite corporal traçando salto medido até assento leve no ar.',
-    propositionLatin: 'Glorificativum elevat motum per saltum libratum et sustinet basim in aere.',
-    effectSummaryPt:
-      'Impulsiona salto parabólico de alta precisão e conjura plataforma aérea de apoio.',
-    offhandHintPt: 'Pena: suaviza a queda e reduz o gasto de Mana do salto.',
-    arborId: 'angelicalis',
-    arborPart: 'branchae',
-    formaId: 49,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'precision_leap' },
-    secondaryOp: { kind: 'terrain', variant: 'air_platform' },
-    polarityOp: { kind: 'space_time', variant: 'vertical_ascend' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 2,
-      glyphCol: 0,
-      arms: 5,
-      spinDeg: -70,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'mob.enderdragon.flap',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 36,
-    baseRange: 12,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. 33 (AGU §§142–144) — in obliquo: Sex Rectitudines (#49) em voo.',
-  },
-
-  // =========================================================================
-  // Cap. 34 (§§145–146) — HI / IH (Virtus ↔ Veritas)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'HI',
-    letters: ['H', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Campina da Voz Florífera',
-    titleLatin: 'Virtus Veritatis',
-    propositionPt:
-      'O vigor unido à verdade enfeita o campo com flores nativas e reúne o gado disperso.',
-    propositionLatin:
-      'Virtuificativum verum vestit pratum floribus et congregat pecora per affatum.',
-    effectSummaryPt:
-      'Faz florescer espécies silvestres no terreno e congrega suavemente animais de rebanho.',
-    offhandHintPt: 'Farinha de Osso ou Trigo: alarga a floração e a atração pastoral.',
-    arborId: 'exemplificalis',
-    arborPart: 'folia',
-    formaId: 98,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'propagate_flowers' },
-    secondaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    polarityOp: { kind: 'botany', variant: 'sporulate_moss' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: 32,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'note.harp',
-      pitchOffset: 0.22,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 36,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 34 (AGU §§145–146) — in recto: intelligere, recolere et amare.',
-  },
-  {
-    figure: 'III',
-    code: 'IH',
-    letters: ['I', 'H'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Terraço da Proporção Fértil',
-    titleLatin: 'Veritas Virtutis',
-    propositionPt:
-      'O verificativo aplicado à lavoura esculpe degraus nivelados e amadurece cada canteiro.',
-    propositionLatin: 'Verificativum ordinat gradus agrorum per proportionem et maturat segetes.',
-    effectSummaryPt:
-      'Modela terraços escalonados seguros no declive e acelera o amadurecimento das lavouras.',
-    offhandHintPt: 'Terra ou Farinha de Osso: facilita a formação e a safra.',
-    arborId: 'vegetalis',
-    arborPart: 'fructus',
-    formaId: 55,
-    element: 'Terra',
-    primaryOp: { kind: 'terrain', variant: 'step_terrace' },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops' },
-    polarityOp: { kind: 'terrain', variant: 'flatten_ground' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 8,
-      spinDeg: -36,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.place',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 40,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 34 (AGU §§145–146) — in obliquo: Proportio (#55) agrária.',
-  },
-
-  // =========================================================================
-  // Cap. 35 (§§147–149) — HK / KH (Virtus ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'HK',
-    letters: ['H', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Coleta das Centelhas Sublimadas',
-    titleLatin: 'Virtus Gloriae',
-    propositionPt:
-      'A virtude glorifica atos maiores e menores recolhendo experiência e refinando o vaso.',
-    propositionLatin:
-      'Virtuificativum glorificat minora et maiora colligens scintillas et distillans.',
-    effectSummaryPt:
-      'Atrai exclusivamente orbes de XP espalhados e destila o material da mão secundária.',
-    offhandHintPt: 'Item refinável na mão secundária: sublime em barra ou vidro.',
-    arborId: 'christianalis',
-    arborPart: 'branchae',
-    formaId: 62,
-    element: 'Terra',
-    primaryOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    secondaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    polarityOp: { kind: 'instrument_music', variant: 'unpack_items' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 1,
-      glyphCol: 2,
-      arms: 6,
-      spinDeg: 44,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.28,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 34,
-    baseRange: 11,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Cap. 35 (AGU §§147–149) — in recto: Ordinatio (#62) de frutos e saber.',
-  },
-  {
-    figure: 'III',
-    code: 'KH',
-    letters: ['K', 'H'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Fardo Aberto do Bambuzal',
-    titleLatin: 'Gloria Virtutis',
-    propositionPt:
-      'O instrumento glorioso desdobra o que estava comprimido e desperta a seiva em potência.',
-    propositionLatin: 'Glorificativum explicat massam compactam et excitat potentiam arundinis.',
-    effectSummaryPt:
-      'Impulsiona crescimento rápido de bambu e canas e descompacta bloco da mão secundária.',
-    offhandHintPt: 'Bloco de minério, quartzo ou feno: descompacta em unidades úteis.',
-    arborId: 'vegetalis',
-    arborPart: 'radices',
-    formaId: 41,
-    element: 'Terra',
-    primaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge' },
-    secondaryOp: { kind: 'instrument_music', variant: 'unpack_items' },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 4,
-      spinDeg: -60,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 32,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 150,
-    doctrineNotePt: 'Cap. 35 (AGU §§147–149) — in obliquo: Ens in potentia (#41) desdobrado.',
-  },
-
-  // =========================================================================
-  // Cap. 36 (§§150–152) — IK / KI (Veritas ↔ Gloria)
-  // =========================================================================
-  {
-    figure: 'III',
-    code: 'IK',
-    letters: ['I', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Coroa das Gemas Verdadeiras',
-    titleLatin: 'Veritas Gloriae',
-    propositionPt:
-      'A verdade brilha na substância preciosa mais que no acidente fugaz sob aura de santuário.',
-    propositionLatin:
-      'Verificativum fulget in substantia gemmarum prae accidente sub tutela gloriae.',
-    effectSummaryPt:
-      'Sonda veios profundos de gemas preciosas e ergue aura de Santuário protetora.',
-    offhandHintPt: 'Ametista ou Esmeralda: amplia o alcance de leitura e a aura.',
-    arborId: 'divinalis',
-    arborPart: 'branchae',
-    formaId: 80,
-    element: 'Caelum',
-    primaryOp: { kind: 'alchemy', variant: 'sonar_gems' },
-    secondaryOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    polarityOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 7,
-      spinDeg: 50,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.26,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 42,
-    baseRange: 15,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. 36 (AGU §§150–152) — in recto: substância vs acidente na conclusão.',
-  },
-  {
-    figure: 'III',
-    code: 'KI',
-    letters: ['K', 'I'],
-    defaultPolarity: 'reverse',
-    titlePt: 'Selo Fulgural da Lente Magna',
-    titleLatin: 'Gloria Veritatis',
-    propositionPt:
-      'A glória instrumental sela a verdade universal com arco fulminante e varredura total.',
-    propositionLatin: 'Glorificativum sigillat veritatem fulmine concatenato et speculo profundo.',
-    effectSummaryPt:
-      'Propaga cadeia de relâmpagos contra hostis e aciona varredura profunda da Lente.',
-    offhandHintPt: 'Bússola ou Pó de Redstone: intensifica a cadeia e o exame.',
-    arborId: 'quaestionalis',
-    arborPart: 'fructus',
-    formaId: 63,
-    element: 'Aer',
-    primaryOp: { kind: 'combat_moral', variant: 'chain_lightning' },
-    secondaryOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    polarityOp: { kind: 'combat_moral', variant: 'catoptric_beam' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 9,
-      spinDeg: -102,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 19,
-    baseCooldownTicks: 48,
-    baseRange: 16,
-    baseRadius: 5.5,
-    basePower: 12,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Cap. 36 (AGU §§150–154) — in obliquo: fecho solene da Figura III.',
-  },
+export const FIGURE_III: readonly SpellScript[] = [
+  [
+    'BC',
+    'Um Pão para Todos',
+    'Panis Unus Omnibus',
+    'Por 60 s, o que você come alimenta também: cura 4 de vida de cada aliado a até 10 blocos.',
+    'Bondade magna: o bem de um só cresce até caber a mesa inteira.',
+    '',
+    12,
+    60,
+    (c) =>
+      c.when('eat', 60, () => {
+        for (const f of c.folk(10).slice(1)) c.heal(f, 4);
+        c.circle('heart', c.at, 3);
+      }),
+  ],
+  [
+    'BD',
+    'Reserva de Misericórdia',
+    'Thesaurus Misericordiae',
+    'Guarda 12 de vida por 5 min; quando você cair abaixo de 6, ela volta aos poucos, 1 por segundo.',
+    'Bondade durável: o bem feito hoje fica guardado para a hora da falta.',
+    '',
+    22,
+    120,
+    (c) => {
+      let kept = 12;
+      c.every(1, 300, () => {
+        if (c.hp < 6 || (kept < 12 && c.hp < 12)) {
+          c.heal(c.me, 1);
+          kept -= 1;
+        }
+        return kept > 0;
+      });
+    },
+  ],
+  [
+    'BE',
+    'Espada que Cura',
+    'Gladius Medicus',
+    'Seus próximos 5 golpes contra aldeões, animais ou aliados não ferem: curam 5 cada um.',
+    'Bondade poderosa: a mesma força do braço, ordenada ao bem.',
+    '',
+    12,
+    20,
+    (c) =>
+      c.when('strike', 40, (ev) => {
+        if (!ev.e || ev.e.isHostile) return;
+        ev.stop();
+        c.heal(ev.e, 5);
+        c.spark('heart', up(ev.e.location));
+      }),
+  ],
+  [
+    'BF',
+    'O Remédio Justo',
+    'Remedium Congruum',
+    'Descobre sua maior urgência (fogo, afogamento, fome, vida, escuridão) e atende só a ela.',
+    'Bondade sábia: o bem certo é o que responde à falta certa.',
+    '',
+    13,
+    14,
+    (c) => {
+      const { me } = c;
+      if (me.onFire) {
+        c.douse(me);
+        c.fx(me, 'fire_resistance', 8);
+      } else if (me.inWater && c.free(c.at) === false) c.fx(me, 'water_breathing', 40);
+      else if (c.food < 8) c.feed(8);
+      else if (c.hp < c.maxHp * 0.7) c.heal(me, 7);
+      else if (c.light(c.at) < 6) c.fx(me, 'night_vision', 90);
+      else c.fail('Nada lhe falta agora.');
+    },
+  ],
+  [
+    'BG',
+    'Recreio dos Mansos',
+    'Convivium Mansuetorum',
+    'Animais e aldeões a até 12 blocos vêm para perto; quem chega a 3 blocos é curado enquanto fica.',
+    'Bondade amável: o que é bom atrai sem forçar.',
+    '',
+    13,
+    24,
+    (c) =>
+      c.every(1, 15, () => {
+        for (const e of [...c.beasts(12), ...c.folk(12).slice(1)]) {
+          if (dist(e.location, c.at) > 3) c.pull(e, c.at, 0.35, 0.1);
+          else c.heal(e, 1);
+        }
+      }),
+  ],
+  [
+    'BH',
+    'Caridade que Aprende',
+    'Caritas Crescens',
+    'Cura o aliado mirado em 4. Conjurar de novo sobre outro aliado, em 30 s, cura 3 a mais, até 13.',
+    'Bondade virtuosa: cada ato bom torna o próximo mais fácil e maior.',
+    '',
+    11,
+    3,
+    (c) => {
+      const f = c.aim ?? c.folk(8)[1];
+      if (!f || f.isHostile) return c.fail('Mire alguém a quem fazer o bem.');
+      const grown = c.prior && c.prior.last !== f.id ? Number(c.prior.gain ?? 4) + 3 : 4;
+      c.bag.gain = Math.min(13, grown);
+      c.bag.last = f.id;
+      c.heal(f, Math.min(13, grown));
+      c.after(30, () => undefined);
+    },
+  ],
+  [
+    'BI',
+    'Veneno em Remédio',
+    'Venenum in Medicinam',
+    'Troca cada efeito nocivo seu pelo bem oposto, com a mesma duração: veneno vira regeneração, cegueira vira visão.',
+    'Bondade verdadeira: mostra o bem que cada mal imitava ao avesso.',
+    '',
+    18,
+    40,
+    (c) => {
+      const cure: Record<string, string> = {
+        poison: 'regeneration',
+        wither: 'regeneration',
+        slowness: 'speed',
+        weakness: 'strength',
+        blindness: 'night_vision',
+        darkness: 'night_vision',
+        mining_fatigue: 'haste',
+        levitation: 'slow_falling',
+        hunger: 'absorption',
+        nausea: 'resistance',
+      };
+      const bad = c.cleanse(c.me);
+      if (bad.length === 0) return c.fail('Nenhum mal a converter.');
+      for (const f of bad) c.fx(c.me, cure[f.id] ?? 'resistance', Math.max(5, f.seconds), f.level);
+    },
+  ],
+  [
+    'BK',
+    'Dar de Comer',
+    'Esurientes Pascere',
+    'Reparte seu pão: cada aldeão, jogador ou animal manso a até 8 blocos recebe um pão seu e cura 6; você ganha 5 de experiência por pão.',
+    'Bondade gloriosa: a primeira obra de misericórdia é a que coroa quem a faz.',
+    '',
+    8,
+    20,
+    (c) => {
+      let given = 0;
+      for (const f of c.folk(8).slice(1)) {
+        if (!c.take('bread')) break;
+        c.heal(f, 6);
+        given += 1;
+      }
+      if (given === 0) return c.fail('Falta pão ou falta quem o receba.');
+      c.xp(given * 5);
+      c.say(`${given} pão(es) repartido(s).`);
+    },
+  ],
+  [
+    'CB',
+    'Manto dos Muitos',
+    'Pallium Multorum',
+    'Por 20 s, quem anda a até 6 blocos de você tem Resistência; com três ou mais abrigados, ela dobra.',
+    'Magnitude boa: ser grande para que muitos caibam à sombra.',
+    '',
+    16,
+    30,
+    (c) =>
+      c.every(1, 20, () => {
+        const sheltered = c.folk(6);
+        for (const f of sheltered) c.fx(f, 'resistance', 2, sheltered.length > 3 ? 2 : 1);
+      }),
+  ],
+  [
+    'CD',
+    'Domo que Cresce',
+    'Ambitus Crescens',
+    'Um círculo nasce sob seus pés e cresce 1 bloco por segundo até 12, retendo o passo dos inimigos; se você sair do centro, ele cessa.',
+    'Magnitude durável: a grandeza que o tempo constrói.',
+    '',
+    17,
+    26,
+    (c) => {
+      const centre = c.at;
+      c.every(1, 20, (beat) => {
+        if (dist(c.at, centre) > 2) return false;
+        const r = Math.min(12, beat + 1);
+        c.circle('dust', centre, r);
+        for (const e of c.foes(r, centre)) c.fx(e, 'slowness', 2, 3);
+        return true;
+      });
+    },
+  ],
+  [
+    'CE',
+    'Alavanca',
+    'Vectis',
+    'Fere o inimigo mirado com tanto dano quantos blocos houver entre vocês, até 16.',
+    'Magnitude poderosa: quanto maior o braço, maior a força.',
+    '',
+    15,
+    10,
+    (c) => {
+      const e = c.foe(16);
+      if (!e) return c.fail('Falta o peso na ponta da alavanca.');
+      c.hurt(e, Math.min(16, dist(e.location, c.at)));
+      c.beam('crit', c.at, e.location);
+    },
+  ],
+  [
+    'CF',
+    'Carta do Terreno',
+    'Charta Terrae',
+    'Descreve o lugar: altitude, luz, distância da água e da lava mais próximas e se há caverna sob seus pés.',
+    'Magnitude sábia: medir o espaço antes de atravessá-lo.',
+    '',
+    8,
+    8,
+    (c) => {
+      const gap = (what: 'water' | 'lava'): string => {
+        const v = c.find(what, 10, c.at, 1)[0];
+        return v ? `${Math.round(dist(v, c.at))} m` : 'longe';
+      };
+      let hollow = 0;
+      for (let y = 3; y < 24 && hollow === 0; y += 1) if (c.free(up(c.at, -y))) hollow = y;
+      c.tell(
+        `Altitude ${Math.floor(c.at.y)}, luz ${c.light(c.at)}, água ${gap('water')}, lava ` +
+          `${gap('lava')}, ${hollow > 0 ? `vazio ${hollow} blocos abaixo` : 'chão maciço'}.`,
+      );
+    },
+  ],
+  [
+    'CG',
+    'Portas Abertas',
+    'Portae Apertae',
+    'Abre todas as portas, portões e alçapões a até 8 blocos e os fecha de novo em 10 s.',
+    'Magnitude amável: a grandeza de quem abre a casa.',
+    '',
+    10,
+    14,
+    (c) => {
+      const doors = c.find('door', 8);
+      const opened = doors.filter((d) => c.setState(d, 'open_bit', true));
+      if (opened.length === 0) return c.fail('Nenhuma porta por perto.');
+      c.after(10, () => {
+        for (const d of opened) c.setState(d, 'open_bit', false);
+      });
+    },
+  ],
+  [
+    'CH',
+    'Degraus do Fôlego',
+    'Gradus Animi',
+    'Por 20 s, cada pulo sobe mais que o anterior; o quinto passa de 5 blocos. Agachar recomeça a conta.',
+    'Magnitude virtuosa: cresce por graus, um esforço sobre o outro.',
+    '',
+    12,
+    22,
+    (c) => {
+      let step = 0;
+      c.fx(c.me, 'slow_falling', 20);
+      c.when('sneak', 20, () => {
+        step = 0;
+      });
+      c.when('jump', 20, () => {
+        step = Math.min(5, step + 1);
+        c.fling(c.me, c.look, 0.15, 0.25 + step * 0.17);
+      });
+    },
+  ],
+  [
+    'CI',
+    'Subir à Superfície',
+    'Ascensus ad Lucem',
+    'Leva você à primeira superfície a céu aberto bem acima da sua cabeça.',
+    'Magnitude verdadeira: sair do fundo para a altura onde se vê.',
+    '',
+    24,
+    60,
+    (c) => {
+      const here = cell(c.at);
+      for (let y = 3; y < 120; y += 1) {
+        const spot = up(here, y);
+        if (c.skylight(spot) >= 15 && c.free(spot) && c.free(up(spot))) {
+          const floor = c.ground(spot, 2);
+          if (floor && c.move(c.me, floor)) return;
+        }
+      }
+      c.fail('Não há céu aberto acima daqui.');
+    },
+  ],
+  [
+    'CK',
+    'Clamor de Jericó',
+    'Clamor Iericho',
+    'Um brado empurra os inimigos à sua frente; os que têm parede atrás de si batem nela e sofrem 8.',
+    'Magnitude gloriosa: a voz grande diante da qual os muros se voltam contra quem os ergueu.',
+    '',
+    17,
+    18,
+    (c) => {
+      c.sound('mob.enderdragon.growl', 1.4);
+      for (const e of c.foes(9, c.ahead(6))) {
+        const away = up(mid(c.at, e.location, 1 + 2 / Math.max(1, dist(c.at, e.location))));
+        if (c.free(away)) c.push(e, c.at, 1.6);
+        else c.hurt(e, 8);
+      }
+    },
+  ],
+  [
+    'DB',
+    'Longanimidade',
+    'Longanimitas',
+    'Enquanto você não ferir ninguém, cura-se a cada 5 s: 1, depois 2, 3 e 4. O primeiro golpe encerra a paz.',
+    'Duração boa: quanto mais se persevera na mansidão, mais ela rende.',
+    '',
+    13,
+    40,
+    (c) => {
+      c.every(5, 12, (beat) => c.heal(c.me, Math.min(4, beat + 1)));
+      c.when('strike', 60, () => c.end(), 1);
+    },
+  ],
+  [
+    'DC',
+    'Passo Suspenso',
+    'Gradus Suspensus',
+    'Por 40 s, agachar no ar cria um piso de vidro sob seus pés, que dura 10 s; três vezes.',
+    'Duração magna: detém a queda e faz do instante um lugar.',
+    '',
+    16,
+    30,
+    (c) =>
+      c.when(
+        'sneak',
+        40,
+        () => {
+          for (const p of square(up(c.at, -1), 1)) c.temp(p, 'glass', 10);
+          c.halt(c.me);
+        },
+        3,
+      ),
+  ],
+  [
+    'DE',
+    'Conta que se Fecha',
+    'Ratio Clausa',
+    'Por 8 s, os golpes seus no inimigo mirado não ferem: ficam anotados e caem todos juntos no fim, somando metade a mais.',
+    'Duração poderosa: a força adiada volta com juros.',
+    '',
+    18,
+    20,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Mire de quem será a conta.');
+      let owed = 0;
+      c.when('strike', 8, (ev) => {
+        if (ev.e?.id !== e.id) return;
+        owed += ev.n;
+        ev.stop();
+        c.say(`Conta: ${Math.round(owed)}`);
+      });
+      c.after(8, () => c.hurt(c.now(e), owed * 1.5));
+    },
+  ],
+  [
+    'DF',
+    'Voltar Atrás',
+    'Regressus',
+    'Guarda onde você está e sua vida. Em 12 s, ou ao agachar, devolve você ao mesmo lugar com a vida que tinha.',
+    'Duração sábia: a prudência de quem marcou o caminho de volta.',
+    '',
+    22,
+    50,
+    (c) => {
+      const spot = c.at;
+      const { hp } = c;
+      const back = (): void => {
+        c.move(c.me, spot);
+        c.heal(c.me, (hp - c.hp) / c.k);
+        c.end();
+      };
+      c.when('sneak', 12, back, 1);
+      c.after(12, back);
+    },
+  ],
+  [
+    'DG',
+    'Guarda do Amigo Fiel',
+    'Custodia Amici',
+    'Por 60 s, até três vezes, o aliado ou animal domado que cair abaixo de um terço da vida volta à metade.',
+    'Duração amável: o amor quer que o outro continue a existir.',
+    '',
+    19,
+    70,
+    (c) => {
+      let saves = 3;
+      c.every(1, 60, () => {
+        for (const f of c.folk(14).slice(1)) {
+          if (share(f) >= 0.34 || saves <= 0) continue;
+          c.heal(f, (f.health?.max ?? 20) * 0.5);
+          saves -= 1;
+        }
+        return saves > 0;
+      });
+    },
+  ],
+  [
+    'DH',
+    'Mão no Arado',
+    'Manus ad Aratrum',
+    'Enquanto não trocar de item na mão, sua Pressa sobe um grau a cada 10 s, até o terceiro. Trocar encerra.',
+    'Duração virtuosa: quem não olha para trás trabalha cada vez melhor.',
+    '',
+    13,
+    30,
+    (c) => {
+      c.fx(c.me, 'haste', 10, 1);
+      c.every(10, 9, (beat) => c.fx(c.me, 'haste', 11, Math.min(3, beat + 2)));
+      c.when('slot', 90, () => {
+        c.unfx(c.me, 'haste');
+        c.end();
+      });
+    },
+  ],
+  [
+    'DI',
+    'O Lugar se Lembra',
+    'Locus Meminit',
+    'Por 30 s, a pedra e a terra que você quebrar voltam ao lugar no fim: escave, atravesse e o caminho se fecha.',
+    'Duração verdadeira: o que é fiel a si mesmo retorna à sua forma.',
+    '',
+    14,
+    20,
+    (c) => {
+      const gone: { at: Vec; type: string }[] = [];
+      c.when('mine', 30, (ev) => {
+        const simple = /stone|deepslate|dirt|andesite|diorite|granite|tuff|netherrack/;
+        if (simple.test(ev.type) && gone.length < 48) {
+          gone.push({ at: ev.at, type: bare(ev.type) });
+        }
+      });
+      c.last(() => {
+        for (const g of gone) if (c.free(g.at) && !sameCell(g.at, c.at)) c.turn(g.at, g.type);
+      });
+    },
+  ],
+  [
+    'DK',
+    'Lâmpada que não se Gasta',
+    'Lampas Indeficiens',
+    'Por 60 s, cada bloco quebrado e cada golpe devolvem o desgaste que causaram à ferramenta.',
+    'Duração gloriosa: a obra continua e o instrumento não se consome.',
+    '',
+    14,
+    60,
+    (c) => {
+      c.when('mine', 60, () => c.repair(1));
+      c.when('strike', 60, () => c.repair(1));
+    },
+  ],
+  [
+    'EB',
+    'Sobra da Força',
+    'Superabundantia Roboris',
+    'Por 30 s, o dano que passar da vida do inimigo não se perde: vira cura para o aliado mais ferido, ou para você.',
+    'Poder bom: a força que sobra pertence a quem precisa.',
+    '',
+    15,
+    30,
+    (c) =>
+      c.when('strike', 30, (ev) => {
+        const spare = ev.n - (ev.e?.health?.current ?? ev.n);
+        if (spare <= 0) return;
+        const weakest = c.folk(12).reduce((a, b) => (share(b) < share(a) ? b : a));
+        c.heal(weakest, Math.min(10, spare));
+      }),
+  ],
+  [
+    'EC',
+    'Um contra Muitos',
+    'Unus contra Multos',
+    'Fere todos os inimigos a até 7 blocos com 2 de dano por inimigo presente: cinco inimigos, 10 em cada um.',
+    'Poder magno: a força cresce na medida do que enfrenta.',
+    '',
+    19,
+    16,
+    (c) => {
+      const all = c.foes(7);
+      if (all.length < 2) return c.fail('Um só não pede tanta força.');
+      for (const e of all) c.hurt(e, Math.min(16, all.length * 2));
+    },
+  ],
+  [
+    'ED',
+    'Golpe em Três Tempos',
+    'Ictus Triplex',
+    'Por 15 s, cada golpe seu se repete sozinho, com um terço da força, 1, 2 e 3 segundos depois.',
+    'Poder durável: o ato passou, mas o seu efeito continua a agir.',
+    '',
+    16,
+    20,
+    (c) =>
+      c.when('strike', 15, (ev) => {
+        const { e, n } = ev;
+        c.every(1, 3, () => c.hurt(c.now(e), n / 3));
+      }),
+  ],
+  [
+    'EF',
+    'Onde Dói',
+    'Punctum Doloris',
+    'Tira do inimigo mirado um quarto da vida que ele tem agora, até 20; contra quem está intacto, um terço.',
+    'Poder sábio: não bate mais forte, bate no lugar certo.',
+    '',
+    17,
+    12,
+    (c) => {
+      const e = c.foe();
+      const life = e?.health?.current ?? 0;
+      if (!c.hurt(e, Math.min(20, life / (share(e) >= 1 ? 3 : 4)))) c.fail('Falta alvo.');
+    },
+  ],
+  [
+    'EG',
+    'Aqui Estou',
+    'Ecce Adsum',
+    'Chama para si todos os inimigos a até 14 blocos e recebe Resistência conforme o número deles.',
+    'Poder amável: a força do que se põe na frente dos seus.',
+    '',
+    14,
+    24,
+    (c) => {
+      const all = c.foes(14);
+      if (all.length === 0) return c.fail('Ninguém responde ao chamado.');
+      for (const e of all) c.provoke(e, c.me);
+      c.fx(c.me, 'resistance', 12, Math.min(3, Math.ceil(all.length / 2)));
+    },
+  ],
+  [
+    'EH',
+    'De um a Outro',
+    'De Uno ad Alterum',
+    'Por 20 s, seu dano sobe 2 a cada inimigo diferente que você acerta em seguida; repetir o alvo zera.',
+    'Poder virtuoso: força que se exercita passando por todos, sem se demorar em nenhum.',
+    '',
+    15,
+    24,
+    (c) => {
+      const chain = new Set<string>();
+      c.when('strike', 20, (ev) => {
+        if (!ev.e) return;
+        if (chain.has(ev.e.id)) chain.clear();
+        ev.n += chain.size * 2;
+        chain.add(ev.e.id);
+      });
+    },
+  ],
+  [
+    'EI',
+    'Dívida Exata',
+    'Debitum Exactum',
+    'Seu próximo golpe, em 20 s, causa a mais exatamente a vida que lhe falta.',
+    'Poder verdadeiro: devolve nem mais nem menos do que foi tirado.',
+    '',
+    16,
+    18,
+    (c) =>
+      c.when(
+        'strike',
+        20,
+        (ev) => {
+          ev.n += c.maxHp - c.hp;
+        },
+        1,
+      ),
+  ],
+  [
+    'EK',
+    'Veio Obediente',
+    'Vena Oboediens',
+    'Quebra o veio inteiro do minério mirado, até 12 blocos, e gasta a ferramenta por cada um.',
+    'Poder glorioso: um só gesto completa a obra toda.',
+    '',
+    18,
+    16,
+    (c) => {
+      const n = c.is(c.spot, 'ore') ? c.vein(c.spot, 12) : 0;
+      if (n === 0) return c.fail('Mire um minério.');
+      c.wear(n);
+      c.say(`${n} bloco(s) do veio.`);
+    },
+  ],
+  [
+    'FB',
+    'Bom Conselho',
+    'Bonum Consilium',
+    'Aponta por 10 s o lado com menos inimigos e lhe dá Velocidade para tomá-lo.',
+    'Sabedoria boa: o conselho que serve a quem está em apuros.',
+    '',
+    11,
+    14,
+    (c) => {
+      const exits = ring(c.at, 10, 8);
+      const danger = (p: Vec): number => c.foes(9, p).length;
+      const best = exits.reduce((a, b) => (danger(b) < danger(a) ? b : a));
+      c.fx(c.me, 'speed', 10, 2);
+      c.every(1, 10, () => c.beam('star', c.at, best));
+    },
+  ],
+  [
+    'FC',
+    'Dar o Sinal',
+    'Signum Dare',
+    'Todos os golens, lobos e demais aliados a até 20 blocos atacam o inimigo que você mirou.',
+    'Sabedoria magna: o que um viu passa a guiar muitos.',
+    '',
+    13,
+    16,
+    (c) => {
+      const e = c.foe(16);
+      const pack = c.folk(20).filter((f) => !f.isPlayer);
+      if (!e || pack.length === 0) return c.fail('Falta alvo ou faltam companheiros.');
+      for (const f of pack) c.provoke(f, e);
+      c.beam('flame', c.at, e.location);
+    },
+  ],
+  [
+    'FD',
+    'Fio de Ariadne',
+    'Filum Ariadnae',
+    'Marca aqui a entrada. Conjurado de novo, mostra por 20 s a direção e a distância até ela; agachado, marca outra.',
+    'Sabedoria durável: a memória que não deixa o caminho se perder.',
+    '',
+    8,
+    4,
+    (c) => {
+      const saved = c.recall('fio');
+      if (typeof saved !== 'string' || c.sneak || !saved.startsWith(c.dim)) {
+        const h = cell(c.at);
+        c.store('fio', [c.dim, h.x, h.y, h.z].join(' '));
+        return c.say('Fio atado aqui.');
+      }
+      const [x = 0, y = 0, z = 0] = saved.split(' ').slice(1).map(Number);
+      const door = { x, y, z };
+      c.every(1, 20, () => {
+        const d = dist(c.at, door);
+        c.beam('star', c.at, d > 8 ? mid(c.at, door, 8 / d) : door);
+        c.say(`Entrada a ${Math.round(d)} blocos.`);
+      });
+    },
+  ],
+  [
+    'FE',
+    'Lição da Ferida',
+    'Vulnus Docet',
+    'Por 40 s, a causa do último dano sofrido não o fere outra vez nos 6 s seguintes.',
+    'Sabedoria poderosa: o que nos feriu nos ensinou.',
+    '',
+    18,
+    45,
+    (c) => {
+      let known = '';
+      let until = 0;
+      c.when('hurt', 40, (ev) => {
+        const now = c.day * 24000 + c.time;
+        if (ev.kind === known && now < until) return ev.stop();
+        known = ev.kind;
+        until = now + 120;
+      });
+    },
+  ],
+  [
+    'FG',
+    'Pelo Nome, Pelo Gosto',
+    'Nomine et Gustu',
+    'Chama de até 20 blocos só os animais que gostam do alimento na sua mão: trigo, cenoura, sementes, peixe, osso.',
+    'Sabedoria amável: conhece cada bicho pelo que ele ama.',
+    '',
+    9,
+    12,
+    (c) => {
+      const tastes: Record<string, RegExp> = {
+        wheat: /cow|sheep|goat|mooshroom|horse|donkey/,
+        carrot: /pig|rabbit/,
+        wheat_seeds: /chicken|parrot/,
+        cod: /cat|ocelot|dolphin/,
+        salmon: /cat|ocelot|dolphin/,
+        bone: /wolf/,
+        bamboo: /panda/,
+        sweet_berries: /fox/,
+        apple: /horse|donkey/,
+      };
+      const taste = tastes[bare(c.hand?.typeId ?? '')] ?? tastes[bare(c.off?.typeId ?? '')];
+      const herd = [...c.beasts(20), ...c.folk(20)].filter((e) => taste?.test(e.typeId));
+      if (herd.length === 0) return c.fail('Nenhum animal reconhece esse alimento.');
+      c.every(1, 8, () => {
+        for (const e of herd) {
+          const n = c.now(e);
+          if (n && dist(n.location, c.at) > 3) c.pull(n, c.at, 0.45, 0.15);
+        }
+      });
+    },
+  ],
+  [
+    'FH',
+    'Vigília de Estudo',
+    'Vigilia Studii',
+    'Troca 40 de mana por experiência: 10 pontos, e mais 1 para cada nível de luz do lugar.',
+    'Sabedoria virtuosa: o esforço da mente que se torna hábito de saber.',
+    '',
+    4,
+    30,
+    (c) => {
+      if (c.mana < 40) return c.fail('O estudo pede 40 de mana.');
+      c.addMana(-40);
+      c.xp(10 + c.light(c.at));
+    },
+  ],
+  [
+    'FI',
+    'Semelhante Busca Semelhante',
+    'Simile Quaerit Simile',
+    'Com um metal ou gema na mão secundária, aponta o minério igual mais próximo, a até 10 blocos.',
+    'Sabedoria verdadeira: pelo conhecido se chega ao desconhecido da mesma espécie.',
+    '',
+    11,
+    8,
+    (c) => {
+      const kind = /iron|gold|copper|diamond|emerald|lapis|redstone|coal|quartz/.exec(
+        c.off?.typeId ?? '',
+      )?.[0];
+      if (!kind) return c.fail('Segure a amostra na mão secundária.');
+      const ids = [`minecraft:${kind}_ore`, `minecraft:deepslate_${kind}_ore`];
+      const vein = c.find(ids, 10, c.at, 1)[0];
+      if (!vein) return c.fail('Nada igual a até 10 blocos.');
+      c.every(1, 6, () => c.beam('spell', c.at, vein));
+    },
+  ],
+  [
+    'FK',
+    'Entre os Livros',
+    'Inter Libros',
+    'Colhe 1 de experiência e 2 de mana por estante a até 6 blocos, até 15 estantes.',
+    'Sabedoria gloriosa: o repouso do estudioso é a própria biblioteca.',
+    '',
+    4,
+    120,
+    (c) => {
+      const shelves = c.find('book', 6, c.at, 15);
+      if (shelves.length === 0) return c.fail('Aqui não há livros.');
+      c.xp(shelves.length);
+      c.addMana(shelves.length * 2);
+      for (const s of shelves) c.beam('spell', s, c.at);
+    },
+  ],
+  [
+    'GB',
+    'Pôr-se no Lugar',
+    'Pro Altero',
+    'Por 30 s, metade de cada ferida do aliado mirado passa para você.',
+    'Vontade boa: querer o bem do outro até tomar parte no mal dele.',
+    '',
+    12,
+    30,
+    (c) => {
+      const f = c.aim && !c.aim.isHostile ? c.aim : c.folk(10)[1];
+      if (!f) return c.fail('Mire por quem você se põe.');
+      c.when('wound', 30, (ev) => {
+        if (ev.e?.id !== f.id) return;
+        const mine = c.bleed(ev.n / 2);
+        c.heal(ev.e, mine / c.k);
+        c.beam('heart', ev.e.location, c.at);
+      });
+    },
+  ],
+  [
+    'GC',
+    'Rede Lançada ao Largo',
+    'Rete in Altum',
+    'Durante 12 s, recolhe itens caídos a até 20 blocos, um por segundo, do mais longe ao mais perto.',
+    'Vontade magna: duc in altum, a rede vai ao longe primeiro.',
+    '',
+    12,
+    20,
+    (c) =>
+      c.every(1, 12, () => {
+        const far = c.drops(20).at(-1);
+        if (!far) return false;
+        c.move(far, c.at);
+        return true;
+      }),
+  ],
+  [
+    'GD',
+    'Cordão de Três Dobras',
+    'Funiculus Triplex',
+    'Ata o inimigo mirado a este ponto por 20 s: se ele passar de 5 blocos, é trazido de volta.',
+    'Vontade durável: o que ela prende não solta fácil.',
+    '',
+    15,
+    24,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('Mire a quem atar.');
+      const post = e.location;
+      c.every(0.5, 40, () => {
+        const n = c.now(e);
+        if (!n) return false;
+        if (dist(n.location, post) > 5) c.pull(n, post, 1.1, 0.2);
+        c.beam('dust', post, n.location);
+        return true;
+      });
+    },
+  ],
+  [
+    'GE',
+    'Suspenso no Olhar',
+    'Suspensus Intuitu',
+    'O inimigo mirado fica preso 5 blocos à sua frente e segue seu olhar por 5 s; agachar o solta de onde estiver.',
+    'Vontade poderosa: move com o querer o que o braço não alcança.',
+    '',
+    20,
+    24,
+    (c) => {
+      const e = c.foe(16);
+      if (!e) return c.fail('Falta a quem suspender.');
+      c.every(0.5, 10, () => {
+        if (c.sneak) return false;
+        const { x, y, z } = c.look;
+        c.move(e, { x: c.at.x + x * 5, y: c.at.y + 1.5 + y * 5, z: c.at.z + z * 5 });
+        return true;
+      });
+    },
+  ],
+  [
+    'GF',
+    'Flecha que se Corrige',
+    'Sagitta Resipiscens',
+    'Por 30 s, a flecha que errar parte de novo, do chão onde caiu, contra o inimigo mais próximo dela.',
+    'Vontade sábia: quem sabe aonde quer ir corrige o erro no caminho.',
+    '',
+    15,
+    30,
+    (c) =>
+      c.when('shot', 30, (ev) => {
+        if (ev.e) return;
+        const e = c.foes(12, ev.at)[0];
+        if (!e) return;
+        const t = up(e.location, 1);
+        const d = Math.max(1, dist(ev.at, t));
+        const v = {
+          x: ((t.x - ev.at.x) / d) * 1.6,
+          y: ((t.y - ev.at.y) / d) * 1.6 + 0.1,
+          z: ((t.z - ev.at.z) / d) * 1.6,
+        };
+        c.shoot('arrow', up(ev.at, 0.6), v);
+      }),
+  ],
+  [
+    'GH',
+    'Trégua',
+    'Treuga',
+    'O inimigo mirado se aquieta por 30 s: não consegue ferir nem correr, enquanto você também não o ferir.',
+    'Vontade virtuosa: ama até o inimigo e quer antes a paz que a vitória.',
+    '',
+    14,
+    26,
+    (c) => {
+      const e = c.foe();
+      if (!e) return c.fail('A trégua pede dois.');
+      c.fx(e, 'weakness', 30, 10);
+      c.fx(e, 'slowness', 30, 3);
+      c.when('strike', 30, (ev) => {
+        if (ev.e?.id !== e.id) return;
+        c.unfx(e, 'weakness');
+        c.unfx(e, 'slowness');
+        c.end();
+      });
+    },
+  ],
+  [
+    'GI',
+    'Trocar de Lugar',
+    'Locus pro Loco',
+    'Você e a criatura mirada trocam de lugar.',
+    'Vontade verdadeira: quem quer de fato vai até onde o outro está.',
+    '',
+    15,
+    12,
+    (c) => {
+      const e = c.aim;
+      if (!e) return c.fail('Mire com quem trocar.');
+      const mine = c.at;
+      if (c.move(e, up(mine, 0.1))) c.move(c.me, up(e.location, 0.1));
+      else c.fail('A troca não foi aceita.');
+    },
+  ],
+  [
+    'GK',
+    'Colhido na Fonte',
+    'Ex Fonte Collectum',
+    'Por 60 s, o que cair dos blocos que você quebra e dos inimigos que você derrota vai direto às suas mãos.',
+    'Vontade gloriosa: o desejo e a posse chegam juntos.',
+    '',
+    12,
+    60,
+    (c) => {
+      const gather = (at: Vec): void =>
+        c.after(0.5, () => {
+          for (const d of c.drops(2.5, at)) {
+            if (d.item && c.collect(d)) c.give(d.item.typeId, d.item.amount);
+          }
+        });
+      c.when('mine', 60, (ev) => gather(ev.at));
+      c.when('kill', 60, (ev) => gather(ev.at));
+    },
+  ],
+  [
+    'HB',
+    'Força dos Reunidos',
+    'Virtus Unita',
+    'Por 25 s, seu golpe soma 1 de dano por aliado a até 8 blocos; sozinho, nada.',
+    'Virtude boa: a força que vem de estar junto.',
+    '',
+    12,
+    25,
+    (c) =>
+      c.when('strike', 25, (ev) => {
+        ev.n += Math.min(6, c.folk(8).length - 1);
+      }),
+  ],
+  [
+    'HC',
+    'Fazer Crescer',
+    'Augere Parvulos',
+    'Os filhotes a até 8 blocos ficam adultos.',
+    'Virtude magna: a força que leva o pequeno à sua estatura.',
+    '',
+    14,
+    40,
+    (c) => {
+      const young = [...c.beasts(8), ...c.folk(8)].filter((e) => e.isBaby);
+      if (young.length === 0) return c.fail('Nenhum filhote por perto.');
+      for (const e of young) c.grow(e);
+    },
+  ],
+  [
+    'HD',
+    'Couro Curtido',
+    'Corium Induratum',
+    'Por 45 s, cada tipo de dano fere 20% menos a cada vez que se repete, até sobrar um quinto.',
+    'Virtude durável: a paciência se forma por suportar o mesmo peso muitas vezes.',
+    '',
+    18,
+    50,
+    (c) => {
+      const borne = new Map<string, number>();
+      c.when('hurt', 45, (ev) => {
+        const times = borne.get(ev.kind) ?? 0;
+        ev.n *= Math.max(0.2, 1 - times * 0.2);
+        borne.set(ev.kind, times + 1);
+      });
+    },
+  ],
+  [
+    'HE',
+    'Dar do Próprio Sangue',
+    'De Sanguine Proprio',
+    'Custa 6 de vida: o próximo golpe em 15 s soma o dobro do que foi dado.',
+    'Virtude poderosa: a força maior nasce do sacrifício.',
+    '',
+    10,
+    16,
+    (c) => {
+      const paid = c.bleed(6);
+      if (paid < 1) return c.fail('Você não tem mais o que dar.');
+      c.when(
+        'strike',
+        15,
+        (ev) => {
+          ev.n += paid * 2;
+        },
+        1,
+      );
+    },
+  ],
+  [
+    'HF',
+    'Ofício Aprendido',
+    'Ars Usu Parta',
+    'Por 90 s, a cada oitavo bloco do mesmo tipo que você quebra, ganha mais um dele.',
+    'Virtude sábia: a mão aprende repetindo a mesma obra.',
+    '',
+    12,
+    60,
+    (c) => {
+      const done = new Map<string, number>();
+      c.when('mine', 90, (ev) => {
+        const n = (done.get(ev.type) ?? 0) + 1;
+        done.set(ev.type, n);
+        if (n % 8 === 0) c.item(precious(ev.type) ? yieldOf(ev.type) || 'flint' : ev.type, ev.at);
+      });
+    },
+  ],
+  [
+    'HG',
+    'Matilha de Muitas Vozes',
+    'Grex Multivox',
+    'Cada animal domado a até 12 blocos ganha Força e Velocidade; o grau é o número de espécies diferentes.',
+    'Virtude amável: a união de naturezas diversas em um só ânimo.',
+    '',
+    14,
+    40,
+    (c) => {
+      const pets = c.folk(12).filter((f) => f.isTamed);
+      if (pets.length === 0) return c.fail('Nenhum animal seu por perto.');
+      const kinds = new Set(pets.map((p) => p.typeId)).size;
+      for (const p of pets) {
+        c.fx(p, 'strength', 30, Math.min(4, kinds));
+        c.fx(p, 'speed', 30, Math.min(3, kinds));
+      }
+    },
+  ],
+  [
+    'HI',
+    'Bolsa Comum',
+    'Omnia Communia',
+    'Soma a vida de todos os aliados a até 8 blocos, a sua inclusive, e a reparte igualmente entre todos.',
+    'Virtude verdadeira: caridade que iguala, tirando de si para completar o outro.',
+    '',
+    14,
+    24,
+    (c) => {
+      const all = c.folk(8);
+      if (all.length < 2) return c.fail('Não há com quem repartir.');
+      const mean = all.reduce((s, f) => s + share(f), 0) / all.length;
+      for (const f of all) {
+        const gap = (mean - share(f)) * (f.health?.max ?? 20);
+        if (gap > 0) c.heal(f, gap / c.k);
+      }
+      c.bleed((share(c.me) - mean) * c.maxHp);
+    },
+  ],
+  [
+    'HK',
+    'Ferro que se Afia no Ferro',
+    'Ferrum Ferro Acuitur',
+    'Por 60 s, cada inimigo derrotado conserta a arma da sua mão em 25 pontos.',
+    'Virtude gloriosa: o combate justo aperfeiçoa o instrumento.',
+    '',
+    12,
+    60,
+    (c) => c.when('kill', 60, () => c.repair(25)),
+  ],
+  [
+    'IB',
+    'Quem Precisa de Ajuda',
+    'Quis Eget',
+    'Aponta a criatura mansa ou amiga mais ferida a até 18 blocos; se você a tocar em 30 s, ela é curada por inteiro.',
+    'Verdade boa: ver a necessidade já é metade do socorro.',
+    '',
+    11,
+    20,
+    (c) => {
+      const worst = [...c.beasts(18), ...c.folk(18).slice(1)].reduce<Being | null>(
+        (a, b) => (share(b) < share(a) ? b : a),
+        null,
+      );
+      if (!worst) return c.fail('Ninguém ferido por perto.');
+      c.every(2, 15, () => c.beam('heart', c.at, c.now(worst)?.location));
+      c.when('meet', 30, (ev) => {
+        if (ev.e?.id !== worst.id) return;
+        c.heal(ev.e, 100);
+        c.end();
+      });
+    },
+  ],
+  [
+    'IC',
+    'Roda de Claridade',
+    'Rota Claritatis',
+    'Acende um anel de luz a 7 blocos de você, por 60 s, que não ocupa lugar nem queima.',
+    'Verdade magna: alarga o espaço onde se enxerga.',
+    '',
+    12,
+    20,
+    (c) => {
+      for (const p of ring(up(c.at, 2), 7, 8)) c.temp(p, 'light_block_15', 60);
+    },
+  ],
+  [
+    'ID',
+    'Sentinela, que Horas da Noite?',
+    'Custos, Quid de Nocte?',
+    'Diz a hora e a lua e, por 10 min, avisa um minuto antes de anoitecer e de amanhecer.',
+    'Verdade durável: medir o tempo para não ser surpreendido.',
+    '',
+    6,
+    20,
+    (c) => {
+      const hour = (c.time / 1000 + 6) % 24;
+      const moon = ['cheia', 'minguante', 'minguante', 'minguante', 'nova'][c.moon] ?? 'crescente';
+      c.tell(`São ${Math.floor(hour)} h, lua ${moon}.`);
+      let told = false;
+      c.every(10, 60, () => {
+        const dusk = 12500 - c.time;
+        const dawn = 23500 - c.time;
+        const near = [dusk, dawn].find((t) => t > 0 && t < 1200);
+        if (near === undefined) told = false;
+        else if (!told) {
+          told = true;
+          c.tell(near === dusk ? 'Falta um minuto para a noite.' : 'Falta um minuto para o dia.');
+        }
+      });
+    },
+  ],
+  [
+    'IE',
+    'Despir as Aparências',
+    'Species Exuere',
+    'Tira do inimigo mirado todos os reforços (força, velocidade, resistência, invisibilidade) e o mantém à vista por 15 s.',
+    'Verdade poderosa: deixa o adversário só com o que ele é.',
+    '',
+    14,
+    16,
+    (c) => {
+      const e = c.foe(16);
+      if (!e) return c.fail('Mire a quem desmascarar.');
+      const veils = [
+        'strength',
+        'speed',
+        'resistance',
+        'invisibility',
+        'regeneration',
+        'absorption',
+      ];
+      const gone = veils.filter((v) => c.unfx(e, v)).length;
+      c.title(e, `§eDesvelado (${bare(e.typeId)})`, 15);
+      c.fx(e, 'weakness', 15);
+      c.say(`${gone} véu(s) a menos.`);
+    },
+  ],
+  [
+    'IF',
+    'Saber sem Abrir',
+    'Clausa Cognoscere',
+    'Diz o que há de mais numeroso dentro de cada baú ou barril a até 8 blocos, sem abri-los.',
+    'Verdade sábia: conhece o interior pelo intelecto, não pela mão.',
+    '',
+    9,
+    8,
+    (c) => {
+      const boxes = c.find('chest', 8, c.at, 6);
+      if (boxes.length === 0) return c.fail('Nenhum baú por perto.');
+      for (const b of boxes) {
+        const best = [...c.inside(b)].sort((x, y) => y.amount - x.amount).slice(0, 3);
+        const list = best.map((i) => `${i.amount} ${bare(i.typeId)}`).join(', ');
+        c.tell(`(${b.x}, ${b.y}, ${b.z}): ${list || 'vazio'}`);
+      }
+    },
+  ],
+  [
+    'IG',
+    'Provar do Próprio Mal',
+    'Malum Suum Gustet',
+    'Por 25 s, quem o ferir recebe cópia de todos os efeitos nocivos que você tem.',
+    'Verdade amável: faz o outro sentir o que ele mesmo causa.',
+    '',
+    13,
+    25,
+    (c) =>
+      c.when('hurt', 25, (ev) => {
+        for (const f of c.effects(c.me)) {
+          if (
+            /poison|wither|slowness|weakness|blindness|darkness|fatigue|hunger|nausea/.test(f.id)
+          ) {
+            c.fx(ev.e, f.id, f.seconds, f.level);
+          }
+        }
+      }),
+  ],
+  [
+    'IH',
+    'O Último Será Cuidado',
+    'Novissimus Curabitur',
+    'Conta as plantações a até 8 blocos e amadurece por inteiro as cinco mais atrasadas.',
+    'Verdade virtuosa: vê o campo como está e ajuda onde ele mais demora.',
+    '',
+    12,
+    14,
+    (c) => {
+      const crops = c.find('crop', 8, c.at, 128);
+      const late = crops.filter((p) => !c.ripe(p)).sort((a, b) => c.growth(a) - c.growth(b));
+      if (crops.length === 0) return c.fail('Não há lavoura aqui.');
+      for (const p of late.slice(0, 5)) c.ripen(p, 7);
+      c.say(`${crops.length - late.length} de ${crops.length} já maduras.`);
+    },
+  ],
+  [
+    'IK',
+    'Luz onde Falta',
+    'Lux Ubi Deest',
+    'Procura os dez cantos mais escuros a até 8 blocos e põe ali uma luz sem chama por 2 min.',
+    'Verdade gloriosa: ilumina primeiro o que estava mais escondido.',
+    '',
+    14,
+    20,
+    (c) => {
+      const spots = square(c.at, 8)
+        .filter((p) => (p.x + p.z) % 3 === 0)
+        .flatMap((p) => c.ground(p, 3) ?? [])
+        .sort((a, b) => c.light(a) - c.light(b));
+      let lit = 0;
+      for (const p of spots) {
+        if (lit >= 10 || c.light(p) > 7) break;
+        if (c.temp(p, 'light_block_15', 120)) lit += 1;
+      }
+      if (lit === 0) c.fail('Já está tudo claro.');
+    },
+  ],
+  [
+    'KB',
+    'Taça Transbordante',
+    'Calix Inebrians',
+    'Por 40 s, enquanto sua vida estiver cheia, a cada 2 s transborda 1 para o mais ferido a até 10 blocos.',
+    'Glória boa: a plenitude que não cabe em si e passa aos outros.',
+    '',
+    12,
+    40,
+    (c) =>
+      c.every(2, 20, () => {
+        if (c.hp < c.maxHp) return;
+        const needy = [...c.folk(10).slice(1), ...c.beasts(10)].find((f) => share(f) < 1);
+        c.heal(needy, 1);
+        c.beam('heart', c.at, needy?.location);
+      }),
+  ],
+  [
+    'KC',
+    'Fama do Vencedor',
+    'Fama Victoris',
+    'Por 40 s, cada inimigo que você derrota espanta os outros a até 10 blocos dele, que fogem e enfraquecem.',
+    'Glória magna: a notícia da vitória chega antes do vencedor.',
+    '',
+    14,
+    40,
+    (c) =>
+      c.when('kill', 40, (ev) => {
+        for (const e of c.foes(10, ev.at)) {
+          c.push(e, ev.at, 1.2);
+          c.fx(e, 'weakness', 8, 2);
+        }
+      }),
+  ],
+  [
+    'KD',
+    'Memória dos Feitos',
+    'Memoria Gestorum',
+    'Conta para sempre os inimigos vencidos sob este feitiço (120 s cada vez) e lhe dá Absorção conforme o total: um grau a cada 25.',
+    'Glória durável: os feitos passam, a memória deles fica e fortalece.',
+    '',
+    14,
+    120,
+    (c) => {
+      let deeds = Number(c.recall('feitos') ?? 0);
+      const rank = Math.min(6, Math.floor(deeds / 25));
+      if (rank > 0) c.fx(c.me, 'absorption', 120, rank);
+      c.say(`${deeds} feito(s) lembrado(s).`);
+      c.when('kill', 120, () => {
+        deeds += 1;
+        c.store('feitos', deeds);
+      });
+    },
+  ],
+  [
+    'KE',
+    'Vitória que Renova',
+    'Victoria Renovans',
+    'Derrotar um inimigo nos próximos 15 s zera a espera de todos os seus outros feitiços.',
+    'Glória poderosa: o fim alcançado devolve o princípio.',
+    '',
+    16,
+    40,
+    (c) =>
+      c.when(
+        'kill',
+        15,
+        () => {
+          c.refresh();
+          c.sound('random.levelup', 1.3);
+        },
+        1,
+      ),
+  ],
+  [
+    'KF',
+    'Honra do Artífice',
+    'Honor Artificis',
+    'Por 90 s, cada objeto que você fabrica dá 2 de experiência e conserta 2 pontos de tudo que veste.',
+    'Glória sábia: a arte bem exercida honra quem a exerce.',
+    '',
+    10,
+    60,
+    (c) =>
+      c.when('craft', 90, () => {
+        c.xp(2);
+        c.repair(2, 'armor');
+      }),
+  ],
+  [
+    'KG',
+    'Dança em Roda',
+    'Chorea',
+    'Por 30 s, cada pulo seu perto de alguém (6 blocos) cura 1 de todos na roda; sozinho, a dança não rende.',
+    'Glória amável: a alegria só é festa quando é de todos.',
+    '',
+    11,
+    30,
+    (c) =>
+      c.when('jump', 30, () => {
+        const circle = c.folk(6);
+        if (circle.length < 2) return;
+        for (const f of circle) {
+          c.heal(f, 1);
+          c.spark('note', up(f.location, 2));
+        }
+      }),
+  ],
+  [
+    'KH',
+    'Mesa de Muitos Pratos',
+    'Mensa Copiosa',
+    'Por 3 min, cada alimento diferente que você come aumenta sua vida máxima em 4, até cinco pratos.',
+    'Glória virtuosa: a festa merecida, em que cada fruto tem seu lugar.',
+    '',
+    13,
+    180,
+    (c) => {
+      const plates = new Set<string>();
+      c.when('eat', 180, (ev) => {
+        plates.add(ev.type);
+        c.fx(c.me, 'health_boost', 180, Math.min(5, plates.size));
+      });
+    },
+  ],
+  [
+    'KI',
+    'Repouso',
+    'Requies',
+    'Enquanto você ficar parado, a cada 2 s recupera 6 de mana e 1 de vida; mover-se encerra.',
+    'Glória verdadeira: o descanso no bem, sem mais nada a buscar.',
+    '',
+    4,
+    30,
+    (c) => {
+      const seat = c.at;
+      c.every(2, 30, () => {
+        if (dist(c.at, seat) > 0.6) return false;
+        c.addMana(6);
+        c.heal(c.me, 1);
+        return true;
+      });
+    },
+  ],
 ];

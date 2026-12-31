@@ -12,7 +12,7 @@
     "url": "https://github.com/nicolasdpm/ars-magna-bedrock/issues"
   },
   "type": "module",
-  "description": "Add-on Minecraft Bedrock Edition — Ars Magna v3.1.2 (Raimundo Lúlio, Bernardus de Lavinheta & Athanasius Kircher): Capa de Levitação (Elytra consagrada + voo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore completa), 819 feitiços únicos, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.",
+  "description": "Add-on Minecraft Bedrock Edition — Ars Magna v3.1.2 (Raimundo Lúlio, Bernardus de Lavinheta & Athanasius Kircher): Capa de Levitação (Elytra consagrada + voo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore completa), 819 feitiços com efeito próprio, 16 Árvores e 36 partículas Molang em GPU.",
   "scripts": {
     "assets": "node tools/generate_assets.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -20,7 +20,7 @@
     "format": "biome format --write src tests tools",
     "test": "vitest run",
     "build": "node tools/build.mjs",
-    "verify": "npm run assets && npm run typecheck && npm run lint && npm test && npm run build"
+    "verify": "npm run assets && npm run typecheck && npm run lint && npm run build && npm test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

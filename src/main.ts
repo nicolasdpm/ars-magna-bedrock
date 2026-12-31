@@ -21,7 +21,6 @@ import {
   invertSpellPolarity,
 } from './engine/combinatorialEngine.js';
 import {
-  createPlayerArcaneState,
   getMaxFocus,
   markPlayerDamaged,
   type PlayerArcaneState,
@@ -37,7 +36,9 @@ import {
 import {
   assignQuickSlot,
   countDiscovered,
+  encodeArcaneState,
   type GrimoireState,
+  loadArcaneState,
   loadGrimoireState,
   loadPlayerHudPrefs,
   loadWorldConfig,
@@ -47,6 +48,8 @@ import {
   saveWorldConfig,
   toggleFavoriteSpell,
 } from './persistence/grimoireStorage.js';
+import { subscribeArcanaEvents } from './runtime/arcana/arcanaEvents.js';
+import { WardBook } from './runtime/arcana/wardBook.js';
 import {
   clearArcaneGearPlayerState,
   getCrownManaRegenBonus,
@@ -97,6 +100,7 @@ const ITEM_IDS = {
 const ARS_ITEM_SET: ReadonlySet<string> = new Set(Object.values(ITEM_IDS));
 const LOOP_INTERVAL_TICKS = 10; // Single 2 Hz budget-safe loop (never 1 tick!)
 const ACTIONBAR_CAST_GRACE_TICKS = 35;
+const ARCANE_SAVE_INTERVAL_TICKS = 20; // At most one small write per second, only when it changed
 
 interface PlayerSession {
   readonly arcane: PlayerArcaneState;
@@ -104,10 +108,13 @@ interface PlayerSession {
   readonly hudQueue: PlayerHudQueue;
   hudPrefs: PlayerHudPrefs;
   lastActionBarFeedbackTick: number;
+  lastArcaneSaveTick: number;
+  savedArcane: string;
 }
 
 const sessions = new Map<string, PlayerSession>();
 const scheduler = new WorldRuntimeScheduler();
+const wards = new WardBook();
 let cachedWorldConfig: WorldConfig = DEFAULT_WORLD_CONFIG;
 let loopHandle: number | null = null;
 
@@ -116,14 +123,28 @@ function getOrCreateSession(player: Player): PlayerSession {
   if (existing) return existing;
   const store = createPlayerPropertyStore(player);
   const created: PlayerSession = {
-    arcane: createPlayerArcaneState(),
+    arcane: loadArcaneState(store, system.currentTick),
     grimoire: loadGrimoireState(store),
     hudQueue: new PlayerHudQueue(),
     hudPrefs: loadPlayerHudPrefs(store),
     lastActionBarFeedbackTick: -100,
+    lastArcaneSaveTick: system.currentTick,
+    savedArcane: '',
   };
   sessions.set(player.id, created);
   return created;
+}
+
+function saveArcaneIfChanged(player: Player, session: PlayerSession): void {
+  session.lastArcaneSaveTick = system.currentTick;
+  const encoded = encodeArcaneState(session.arcane, system.currentTick);
+  if (encoded === session.savedArcane) return;
+  try {
+    createPlayerPropertyStore(player).set(STORAGE_KEYS.arcaneState, encoded);
+    session.savedArcane = encoded;
+  } catch (err) {
+    console.warn('[ArsMagna] Failed to save mana and cooldowns:', err);
+  }
 }
 
 function getActiveSpell(session: PlayerSession): BedrockSpellSpec {
@@ -164,6 +185,7 @@ function createUiContext(player: Player, session: PlayerSession): UiSessionConte
         config: cachedWorldConfig,
         hudPrefs: session.hudPrefs,
         hudQueue: session.hudQueue,
+        book: wards,
       });
       if (res.castOk || res.reason !== 'ok') {
         session.lastActionBarFeedbackTick = system.currentTick;
@@ -330,6 +352,7 @@ function startPeriodicLoop(): void {
   loopHandle = system.runInterval(() => {
     const nowTick = system.currentTick;
     scheduler.tick(nowTick);
+    wards.tick(nowTick);
 
     for (const player of world.getAllPlayers()) {
       if (!player.isValid) continue;
@@ -350,6 +373,9 @@ function startPeriodicLoop(): void {
         );
       }
       pruneExpiredCooldowns(session.arcane, nowTick);
+      if (nowTick - session.lastArcaneSaveTick >= ARCANE_SAVE_INTERVAL_TICKS) {
+        saveArcaneIfChanged(player, session);
+      }
 
       const heldId = getHeldItemTypeId(player);
       const holdingArtifact =
@@ -415,7 +441,12 @@ function startPeriodicLoop(): void {
 // EarlyExecution-safe event subscriptions (zero world mutations at top-level!)
 world.afterEvents.worldLoad.subscribe(() => {
   cachedWorldConfig = loadWorldConfig(createWorldPropertyStore());
+  scheduler.resumeFromPreviousSession(system.currentTick);
   startPeriodicLoop();
+});
+
+world.afterEvents.entityLoad.subscribe(({ entity }) => {
+  scheduler.reclaimAlly(entity);
 });
 
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
@@ -458,6 +489,13 @@ world.afterEvents.playerInventoryItemChange.subscribe(({ player, slot, itemStack
     console.warn('[ArsMagna:lore] Failed to update slot lore:', err);
   }
 });
+
+world.beforeEvents.playerLeave.subscribe(({ player }) => {
+  const session = sessions.get(player.id);
+  if (session) saveArcaneIfChanged(player, session);
+});
+
+subscribeArcanaEvents(wards, scheduler);
 
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
   cleanupPlayerCloak(undefined, playerId);
@@ -555,6 +593,7 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
             config: cachedWorldConfig,
             hudPrefs: session.hudPrefs,
             hudQueue: session.hudQueue,
+            book: wards,
           });
           session.lastActionBarFeedbackTick = system.currentTick;
           flushHudNow(source, session);

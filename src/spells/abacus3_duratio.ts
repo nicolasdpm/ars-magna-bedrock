@@ -1,3414 +1,2151 @@
-import type { CanonicalSpellAuthorEntry } from '../domain/spellSchema.js';
+import {
+  type Being,
+  bare,
+  cell,
+  dist,
+  mid,
+  plus,
+  precious,
+  ring,
+  SIDES,
+  type SpellScript,
+  sameCell,
+  share,
+  square,
+  up,
+  type Vec,
+  yieldOf,
+} from '../domain/arcana.js';
+
+const HARMFUL = /poison|wither|slowness|weakness|blind|dark|fatigue|hunger|nausea|levit/;
 
 /**
- * Ábaco 3 de Kircher — Duratio / Aeternitas (D··)
- * 81 feitiços ternários individuais na ordem exata DBB..DKK.
- *
- * Fontes primárias:
- * - Raimundo Lúlio, Arbor Scientiae (Arbor Coelestialis fóls. 240–255; Arbor Aeviternalis fóls. 271–285)
- * - Raimundo Lúlio, Ars Generalis Ultima (Evacuação caps. BD, CD, DE, DF, DG, DH, DI, DK; Centum Formae #1–#100)
- * - Bernardus de Lavinheta, Hortulus Medicus fól. 351 (ciclo elemental de 24h) & Alquimia Médica
- * - Athanasius Kircher, Ars Magna Sciendi Tomo I pp. 372–379 (termos redutíveis de D: eterno, eviterno,
- *   temporal, sucessivo, perpétuo, constância, fidelidade, perseverança) & Clepsidra mnemônica
+ * Abacus 3, Duratio (D··): to wait, to keep, to put off, to repeat, to remember.
+ * Middle letter: by which logic. Last letter: to whom or with what.
  */
-export const ABACUS_3_SPELLS: readonly CanonicalSpellAuthorEntry[] = [
-  // ============================================================================
-  // DB* — Duratio × Differentia / Bonitas (Evacuação cap. BD §§68–70)
-  // Contrariedade acidental nos elementata; separação entre o corruptível e o perene.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DBB',
-    letters: ['D', 'B', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Alvorada da Diferença',
-    titleLatin: 'Aurora Differentiae',
-    propositionPt:
-      'A firmeza auroral distingue a luz benéfica da treva noturna, conservando o ser sob o ciclo sanguíneo do Ar.',
-    propositionLatin:
-      'Duratio auroralis discernit lucem bonificabilem a tenebra et conservat subiectum.',
-    effectSummaryPt:
-      'Conduz o relógio solar à alvorada (hora do Ar/Sangue) e ergue santuário regenerativo ao redor.',
-    offhandHintPt: 'Relógio ou Pena: amplia a duração do santuário auroral.',
-    arborId: 'coelestialis',
-    arborPart: 'radices',
-    formaId: 64,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'time_dawn_aer' },
-    secondaryOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    polarityOp: { kind: 'life_social', variant: 'cleanse_curses' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 1,
-      glyphCol: 0,
-      arms: 7,
-      spinDeg: 46,
-      height: 3.2,
+export const ABACUS_3: readonly SpellScript[] = [
+  // ── DB·: duration by Difference: what passes and what stays ───────────────
+  [
+    'DBB',
+    'Um Dia como Mil Anos',
+    'Unus Dies Sicut Mille Anni',
+    'Por 60 s, enquanto você estiver ajoelhado (agachado), o tempo das suas bênçãos não corre.',
+    'Diante de Deus um dia é como mil anos: a oração distingue o tempo que passa do que permanece.',
+    'Ajoelhado, o tempo dos males corre em dobro: a cada 3 s, um deles acaba.',
+    12,
+    45,
+    (c) =>
+      c.every(1, 60, (beat) => {
+        if (!c.sneak) return;
+        const now = c.effects(c.me);
+        if (c.inv) {
+          const ill = now.find((x) => HARMFUL.test(x.id));
+          if (ill && beat % 3 === 0) c.unfx(c.me, ill.id);
+          return;
+        }
+        for (const x of now) if (!HARMFUL.test(x.id)) c.fx(c.me, x.id, x.seconds + 1, x.level);
+      }),
+  ],
+  [
+    'DBC',
+    'Anjo da Hora Extrema',
+    'Angelus Extremae Horae',
+    'Por 5 min, o primeiro golpe que o mataria não o toca: um anjo o detém e tira você dali, 8 blocos para trás.',
+    'O anjo distingue, entre todas as horas, a única que é a última, e não a deixa chegar.',
+    'O golpe que o mataria deixa meio coração, e quem o deu fica imóvel por 10 s.',
+    24,
+    240,
+    (c) => {
+      let spent = false;
+      c.when('hurt', 300, (ev) => {
+        if (spent || ev.n < c.hp) return;
+        spent = true;
+        if (c.inv) {
+          ev.n = Math.max(0, c.hp - 1);
+          c.fx(ev.e, 'slowness', 10, 7);
+          c.fx(ev.e, 'weakness', 10, 5);
+        } else {
+          ev.stop();
+          c.move(c.me, c.ground(c.ahead(-8), 5) ?? c.at);
+          c.fx(c.me, 'slow_falling', 6);
+        }
+      });
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.2,
+  ],
+  [
+    'DBD',
+    'Guardar o Sol',
+    'Solem Servare',
+    'De dia, guarda uma medida de sol (até cinco, mesmo saindo do mundo). De noite, gasta uma: clareia o lugar por 60 s e queima os mortos-vivos a até 10 blocos.',
+    'O céu separa o dia da noite; quem guarda do primeiro não se perde na segunda.',
+    'De noite guarda uma medida de sombra; de dia gasta uma e fica invisível por 40 s.',
+    12,
+    20,
+    (c) => {
+      const jar = c.inv ? 'sombra' : 'sol';
+      const kept = Number(c.recall(jar) ?? 0);
+      if (c.isDay !== c.inv) {
+        if (kept >= 5) return c.fail(`Já há cinco medidas de ${jar}.`);
+        c.store(jar, kept + 1);
+        return c.say(`${kept + 1} medida(s) de ${jar}.`);
+      }
+      if (kept === 0) return c.fail(`Não há ${jar} guardado.`);
+      c.store(jar, kept - 1);
+      if (c.inv) return c.fx(c.me, 'invisibility', 40);
+      for (const p of [c.at, ...ring(c.at, 6, 6)]) c.temp(up(p, 2), 'light_block_15', 60);
+      for (const e of c.foes(10)) if (e.isUndead) c.burn(e, 6);
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 54,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. BD §§68–70 e Hortulus Medicus fól. 351 (03h–09h: Aer/Sangue).',
-  },
-  {
-    figure: 'IV',
-    code: 'DBC',
-    letters: ['D', 'B', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Céu Sereno de Júpiter',
-    titleLatin: 'Caelum Serenum Iovis',
-    propositionPt:
-      'No domicílio joviano do estanho, a perseverança limpa o ar espesso e eleva o espírito sem ruptura.',
-    propositionLatin:
-      'Perseverantia sub Iove separat nebulam ab aere et sustentat ascensum angelicum.',
-    effectSummaryPt:
-      'Dissipa chuva e tempestade trazendo céu claro e impulsiona ascensão leve pelos ares.',
-    offhandHintPt: 'Pena ou Lápis-Lazúli: prolonga a queda suave após o impulso.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 49,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    secondaryOp: { kind: 'space_time', variant: 'vertical_ascend' },
-    polarityOp: { kind: 'life_social', variant: 'summon_allay' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 6,
-      spinDeg: 58,
-      height: 3.5,
+  ],
+  [
+    'DBE',
+    'Sete Anos de Fartura',
+    'Septem Anni Ubertatis',
+    'Por 10 min, o que você comer já farto não se perde: vai para o celeiro e volta quando a fome chegar à metade.',
+    'José distinguiu os anos gordos dos magros, e o povo comeu nos dois.',
+    'Antecipa a colheita: sacia tudo agora, e a dívida é paga em 60 s, um ponto a cada 5.',
+    10,
+    300,
+    (c) => {
+      if (c.inv) {
+        c.feed(20);
+        return c.every(5, 12, () => c.feed(-1));
+      }
+      let barn = 0;
+      c.when('eat', 600, () => {
+        if (c.food < 18) return;
+        barn = Math.min(40, barn + 5);
+        c.say(`Celeiro: ${barn}.`);
+      });
+      c.every(5, 120, () => {
+        if (barn <= 0 || c.food > 10) return;
+        barn -= 5;
+        c.feed(5);
+      });
     },
-    sound: {
-      primarySoundId: 'mob.enderdragon.flap',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.16,
+  ],
+  [
+    'DBF',
+    'O Antes e o Depois',
+    'Ante et Post',
+    'Grava na memória os blocos a até 3 do ponto mirado. Daqui a 60 s, ou ao agachar, aponta o que mudou ali.',
+    'A memória é o que permite distinguir o que era do que é.',
+    'Grava as criaturas a até 16 blocos e depois diz quem partiu e quem chegou.',
+    7,
+    15,
+    (c) => {
+      const centre = cell(c.spot);
+      const spots = [-2, -1, 0, 1, 2, 3].flatMap((h) => square(up(centre, h), 3));
+      const was = spots.map((p) => c.type(p));
+      const crowd = (): Map<string, string> =>
+        new Map([...c.foes(16), ...c.beasts(16)].map((e) => [e.id, bare(e.typeId)]));
+      const met = crowd();
+      let told = false;
+      const tellIt = (): void => {
+        if (told) return;
+        told = true;
+        if (c.inv) {
+          const now = crowd();
+          const gone = [...met].filter(([id]) => !now.has(id)).map(([, t]) => t);
+          const came = [...now].filter(([id]) => !met.has(id)).map(([, t]) => t);
+          c.tell(
+            `Partiram: ${gone.join(', ') || 'ninguém'}. Chegaram: ${came.join(', ') || 'ninguém'}.`,
+          );
+          return;
+        }
+        const changed = spots.filter((p, i) => c.type(p) !== was[i]);
+        c.say(`${changed.length} bloco(s) mudaram.`);
+        for (const p of changed.slice(0, 12)) c.beam('star', up(p, 2), p);
+      };
+      c.when('sneak', 60, () => {
+        tellIt();
+        c.end();
+      });
+      c.after(59, tellIt);
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Arbor Coelestialis (Júpiter/Estanho) unido à escala angélica de elevação.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBD',
-    letters: ['D', 'B', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Divisa do Gelo Sereno',
-    titleLatin: 'Limes Glaciei Serenae',
-    propositionPt:
-      'A frieza lunar detém a fluidez excessiva e fixa na água um contorno cristalino que resguarda o viajante.',
-    propositionLatin:
-      'Frigiditas lunaris terminat fluxum aquae in crystallo durabili contra periculum.',
-    effectSummaryPt:
-      'Congela água próxima em superfície firme e ergue cúpula protetora de gelo ao redor.',
-    offhandHintPt: 'Bola de Neve: expande o raio congelado e a resistência da cúpula.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 26,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    secondaryOp: { kind: 'terrain', variant: 'ice_dome' },
-    polarityOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 6,
-      spinDeg: -64,
-      height: 2.8,
+  ],
+  [
+    'DBG',
+    'Dor Passageira',
+    'Dolor Transiens',
+    'Por 30 s, as dores pequenas passam sem deixar marca: golpe de até 4 de dano não o fere. O grande fere igual.',
+    'O sentido maduro distingue a dor que passa da que fica.',
+    'A dor grande é que é contida: nenhum golpe tira mais de 6; os pequenos ferem igual.',
+    13,
+    32,
+    (c) =>
+      c.when('hurt', 30, (ev) => {
+        if (c.inv) ev.n = Math.min(6, ev.n);
+        else if (ev.n <= 4) ev.stop();
+      }),
+  ],
+  [
+    'DBH',
+    'Outono',
+    'Autumnus',
+    'As folhas a até 7 blocos que já não têm tronco por perto (4 blocos) caem todas de uma vez, e uma em cada seis dá muda ou graveto.',
+    'O tempo separa a folha viva da que só parece viva.',
+    'A copa viva se abre: por 25 s, as folhas que têm tronco ficam transparentes ao passo, como no inverno.',
+    8,
+    10,
+    (c) => {
+      const crown = c.find('leaf', 7, up(c.at, 3), 48);
+      let n = 0;
+      for (const p of crown) {
+        const alive = c.find('log', 4, p, 1).length > 0;
+        if (alive !== c.inv) continue;
+        const wood = bare(c.type(p)).replace(/_leaves.*/, '');
+        if (c.inv ? !c.dig(p) : !c.wipe(p)) continue;
+        n += 1;
+        if (c.inv) c.after(25, () => c.free(p) && c.turn(p, `${wood}_leaves`));
+        else if (n % 6 === 0) {
+          c.item(n % 12 === 0 && !wood.includes('azalea') ? `${wood}_sapling` : 'stick', p);
+        }
+      }
+      if (n === 0) c.fail(c.inv ? 'Nenhuma copa viva aqui.' : 'Nenhuma folha solta aqui.');
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: -0.1,
+  ],
+  [
+    'DBI',
+    'Ler as Camadas',
+    'Strata Legere',
+    'Diz, em ordem, de que é feito o chão mirado, camada por camada, até 24 de fundura.',
+    'Na rocha, o tempo se deposita em faixas distintas: quem desce volta aos primeiros dias.',
+    'Lê para cima: o que há entre você e o céu, até 24 blocos.',
+    6,
+    6,
+    (c) => {
+      const layers: { kind: string; n: number }[] = [];
+      for (let h = 0; h < 24; h += 1) {
+        const p = c.inv ? up(c.at, h + 2) : up(c.spot, -h);
+        const kind = c.free(p) ? 'vão' : bare(c.type(p));
+        const last = layers.at(-1);
+        if (last?.kind === kind) last.n += 1;
+        else layers.push({ kind, n: 1 });
+      }
+      c.tell(layers.map((l) => `${l.n} ${l.kind}`).join(' → '));
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt:
-      'Cap. BD: contrariedade útil entre líquido móvel e solidez preservada (Lua/Prata).',
-  },
-  {
-    figure: 'IV',
-    code: 'DBE',
-    letters: ['D', 'B', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aurora Ígnea do Trabalhador',
-    titleLatin: 'Aurora Ignis Fabrilis',
-    propositionPt:
-      'Ao raiar do dia, a constância solar separa a escória do minério e apressa a cocção no forno humano.',
-    propositionLatin: 'Constans calor aurorae separat scoriam a metallo et accelerat fornacem.',
-    effectSummaryPt:
-      'Avança o ciclo para a aurora e acelera fornalhas adjacentes com centelha combustível.',
-    offhandHintPt: 'Carvão ou Graveto: multiplica os ciclos adiantados da fornalha.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 34,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'time_dawn_aer' },
-    secondaryOp: { kind: 'alchemy', variant: 'furnace_accelerate' },
-    polarityOp: { kind: 'instrument_music', variant: 'furnace_fuel_spark' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 5,
-      spinDeg: 72,
-      height: 2.7,
+  ],
+  [
+    'DBK',
+    'Ainda Não Quebra',
+    'Nondum Frangitur',
+    'Por 10 min, a ferramenta da mão que chegar a 95% de desgaste recebe 80 pontos de sobrevida. Uma vez.',
+    'Distingue o instrumento gasto do acabado, e dá ao primeiro mais um tempo.',
+    'Vale para o que você veste: cada peça que chegar a 90% recebe 30, uma vez.',
+    13,
+    300,
+    (c) => {
+      if (c.inv) {
+        let given = 0;
+        return c.every(5, 120, () => {
+          if (!c.armor.some((a) => a.wear > 0.9) || given >= 4) return given < 4;
+          given += 1;
+          c.repair(30, 'armor');
+          return true;
+        });
+      }
+      c.every(2, 300, () => {
+        if ((c.hand?.wear ?? 0) < 0.95) return true;
+        c.repair(80);
+        c.say('Ainda não.');
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'block.furnace.lit',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 8,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Lavinheta (Digestão) e Sol/Ouro regendo o primeiro calor útil da manhã.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBF',
-    letters: ['D', 'B', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Refração da Vigília',
-    titleLatin: 'Refractio Vigiliae',
-    propositionPt:
-      'A luz fraturada separa o engodo sombrio da espécie visível, sustentando a lucidez através da noite.',
-    propositionLatin: 'Lux refracta discernit fallaciam a vera specie et servat oculum vigilem.',
-    effectSummaryPt:
-      'Abre zona refratada que desacelera projéteis/hostis e limpa cegueira ou escuridão.',
-    offhandHintPt: 'Quartzo ou Vidro: estende a visão lúcida e a área óptica.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 53,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    polarityOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 8,
-      spinDeg: -52,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.18,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Perspectiva de Lavinheta (raios fraturados) aplicada à vigilância eviterna.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBG',
-    letters: ['D', 'B', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Estiagem da Paz Pastoral',
-    titleLatin: 'Quies Tempestatis Pastoralis',
-    propositionPt:
-      'A paciência celeste afasta o trovão dos sentidos frágeis e aquieta pela voz o ímpeto das feras.',
-    propositionLatin: 'Patientia caeli depellit procellam et per affatum temperat iram sensibilem.',
-    effectSummaryPt:
-      'Estanca tempestades limpando o clima e pacifica criaturas hostis ou irritadas por Affatus.',
-    offhandHintPt: 'Trigo ou Flor: expande o raio de pacificação do rebanho.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 59,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    secondaryOp: { kind: 'life_social', variant: 'affatus_pacify' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 6,
-      spinDeg: -44,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'note.harp',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 42,
-    baseRange: 11,
-    baseRadius: 6.0,
-    basePower: 6,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Vênus/Cobre e o 6º sentido Affatus apaziguando os animais sob céu bonançoso.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBH',
-    letters: ['D', 'B', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Degelo Primaveril dos Brotos',
-    titleLatin: 'Solutio Vernalis Germinum',
-    propositionPt:
-      'O calor distinto da primavera dissolve a crosta gélida sem ferir a raiz que aguarda germinação.',
-    propositionLatin: 'Calor vernalis dissolvit glaciem sine laesione radicis vegetativae.',
-    effectSummaryPt:
-      'Derrete gelo ao redor e remove a neve que sufoca plantações e brotos delicados.',
-    offhandHintPt: 'Semente ou Farinha de Osso: estimula flores após o degelo.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 35,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'botany', variant: 'clear_crop_snow' },
-    polarityOp: { kind: 'botany', variant: 'propagate_flowers' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 5,
-      spinDeg: 62,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'liquid.water',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 12,
-    baseCooldownTicks: 38,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Signos sazonais da Arbor Coelestialis: transição do Inverno à Primavera.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBI',
-    letters: ['D', 'B', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Escudo Contra a Escória',
-    titleLatin: 'Clypeus Contra Scoriam',
-    propositionPt:
-      'A firmeza mineral desvia o projétil estranho e aparta teias, magma e resíduos que corrompem o solo.',
-    propositionLatin: 'Firmitas mineralis repellit iacula aliena et mundat materiam a scoria.',
-    effectSummaryPt:
-      'Reflete projéteis hostis e varre teias, areia das almas e magma perigoso ao redor.',
-    offhandHintPt: 'Ametista ou Escudo: reforça o arco de repulsão balística.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 10,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    secondaryOp: { kind: 'terrain', variant: 'clean_webs_magma' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 3,
-      glyphCol: 7,
-      arms: 4,
-      spinDeg: -84,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'random.fizz',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 40,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Termo redutível Firmeza (Kircher AMS I p. 374) aplicado à limpeza elemental.',
-  },
-  {
-    figure: 'IV',
-    code: 'DBK',
-    letters: ['D', 'B', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Selo da Âncora Serena',
-    titleLatin: 'Sigillum Ancorae Serenae',
-    propositionPt:
-      'A memória fiel grava este lugar na duração e restaura o instrumento empunhado na mão esquerda.',
-    propositionLatin:
-      'Memoria fidelis sigillat locum in duratione et reparat instrumentum sinistrae.',
-    effectSummaryPt:
-      'Salva a âncora espaço-temporal atual e repara parte da durabilidade do item na mão secundária.',
-    offhandHintPt: 'Ferramenta ou Relíquia danificada: alvo direto do reparo selado.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 100,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    secondaryOp: { kind: 'instrument_music', variant: 'repair_offhand' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_xp_only' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 3,
-      glyphCol: 15,
-      arms: 8,
-      spinDeg: 48,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.set_spawn',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 52,
-    baseRange: 6,
-    baseRadius: 3.5,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #100 Memoria e Saturno/Chumbo: conservação fiel do ponto de retorno.',
-  },
+  ],
 
-  // ============================================================================
-  // DC* — Duratio × Concordantia / Magnitudo (Evacuação cap. CD §§85–87)
-  // Grandeza eterna e grande contrariedade dilatando a permanência no espaço.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DCB',
-    letters: ['D', 'C', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Prorrogação da Luz Magna',
-    titleLatin: 'Prorogatio Lucis Magnae',
-    propositionPt:
-      'A grandeza durativa dilata os bens recebidos e transmuta aflições residuais em vigor dourado.',
-    propositionLatin: 'Magnitudo durativa prorogat bona accepta et convertit defectum in robur.',
-    effectSummaryPt:
-      'Estende a duração de todos os buffs ativos e purga efeitos nocivos em Absorção.',
-    offhandHintPt: 'Maçã Dourada: intensifica a reserva de Absorção concedida.',
-    arborId: 'coelestialis',
-    arborPart: 'truncus',
-    formaId: 69,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    secondaryOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    polarityOp: { kind: 'terrain', variant: 'light_beacon' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 0,
-      glyphCol: 9,
-      arms: 9,
-      spinDeg: 38,
-      height: 3.8,
+  // ── DC·: duration by Concordance: keeping time together ───────────────────
+  [
+    'DCB',
+    'Liturgia das Horas',
+    'Liturgia Horarum',
+    'Por 20 min, a cada uma das oito horas canônicas em que o dia se divide, você e os aliados a até 10 blocos recebem 4 de vida e 6 de mana.',
+    'Sete vezes ao dia e uma à noite: o tempo inteiro posto em acordo com o louvor.',
+    'Reza a sós: a cada hora, 12 de mana, só para você e só se estiver ajoelhado.',
+    16,
+    600,
+    (c) => {
+      let hour = Math.floor(c.time / 3000);
+      c.every(10, 120, () => {
+        const now = Math.floor(c.time / 3000);
+        if (now === hour) return;
+        hour = now;
+        c.sound('block.bell.hit', 1);
+        if (c.inv) return c.sneak ? c.addMana(12) : undefined;
+        for (const f of c.folk(10)) c.heal(f, 4);
+        c.addMana(6);
+      });
     },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.18,
+  ],
+  [
+    'DCC',
+    'Dois Golpes, um Tempo',
+    'Duo Ictus, Unum Tempus',
+    'Por 40 s, golpear um inimigo até 2 s depois de um aliado tê-lo ferido soma 7 de dano.',
+    'Os anjos agem juntos porque escutam o mesmo compasso.',
+    'O compasso deles se quebra: quando dois inimigos diferentes o ferirem com menos de 2 s entre um e outro, o segundo golpe não vale, e os dois sofrem 6.',
+    14,
+    36,
+    (c) => {
+      const marked = new Map<string, number>();
+      if (c.inv) {
+        let first: Being | null = null;
+        let when = -1000;
+        return c.when('hurt', 40, (ev) => {
+          const now = ev.e;
+          if (!now) return;
+          const pair =
+            first && first.id !== now.id && Math.abs(c.clock - when) <= 40 ? first : null;
+          first = now;
+          when = c.clock;
+          if (!pair) return;
+          ev.stop();
+          first = null;
+          c.after(0, () => {
+            c.hurt(c.now(pair), 6);
+            c.hurt(c.now(now), 6);
+          });
+        });
+      }
+      c.when('wound', 40, (ev) => {
+        if (ev.e?.isHostile) marked.set(ev.e.id, c.clock);
+      });
+      c.when('strike', 40, (ev) => {
+        const t = marked.get(ev.e?.id ?? '');
+        if (t !== undefined && Math.abs(c.clock - t) <= 40) ev.n += 7;
+      });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 58,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Cap. CD §§85–87: concordância entre infinita extensão e estabilidade do bem.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCC',
-    letters: ['D', 'C', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Firmamento em Concordância',
-    titleLatin: 'Firmamentum Concordiae',
-    propositionPt:
-      'No apogeu solar, a grandeza das esferas tece apoio sólido no alto para quem contempla o zênite.',
-    propositionLatin: 'Sub meridie magnitudo orbium firmans spatium erigit basim in aere.',
-    effectSummaryPt:
-      'Eleva o sol ao meio-dia (hora do Fogo/Cólera) e cristaliza plataforma aérea sob o conjurador.',
-    offhandHintPt: 'Vidro ou Pena: amplia o diâmetro da plataforma celeste.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 16,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
-    secondaryOp: { kind: 'terrain', variant: 'air_platform' },
-    polarityOp: { kind: 'instrument_music', variant: 'note_scale_fifths' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 1,
-      glyphCol: 13,
-      arms: 7,
-      spinDeg: 66,
-      height: 3.9,
+  ],
+  [
+    'DCD',
+    'Tempo Firme',
+    'Tempestas Constans',
+    'Por 10 min, o céu fica como está: se começar a chover, limpa; se estava chovendo, continua.',
+    'O céu e o tempo de acordo: nenhum muda sem o outro.',
+    'O tempo se inquieta: a cada 60 s, por 5 min, o céu muda.',
+    22,
+    400,
+    (c) => {
+      if (c.dim !== 'overworld') return c.fail('Aqui não há céu.');
+      const wanted = c.sky;
+      if (c.inv) {
+        return c.every(60, 5, (beat) => c.weather(beat % 2 === 0 ? 'Rain' : 'Clear'));
+      }
+      c.every(5, 120, () => {
+        if (c.sky !== wanted) c.weather(wanted);
+      });
+      c.weather(wanted);
     },
-    sound: {
-      primarySoundId: 'note.bell',
-      secondarySoundId: 'beacon.activate',
-      pitchOffset: 0.12,
+  ],
+  [
+    'DCE',
+    'Marcha',
+    'Iter Commune',
+    'Por 90 s, enquanto você andar com alguém a até 8 blocos, os dois ganham Velocidade e o caminho não dá fome.',
+    'Quem marcha junto, no mesmo passo, vai mais longe do que quem corre só.',
+    'Andar sozinho: sem ninguém a 16 blocos, você ganha Velocidade e Visão Noturna.',
+    10,
+    60,
+    (c) => {
+      let last = c.at;
+      c.every(2, 45, () => {
+        const walked = dist(c.at, last) > 2;
+        last = c.at;
+        const others = c.folk(c.inv ? 16 : 8).slice(1);
+        if (!walked || others.length > 0 === c.inv) return;
+        c.fx(c.me, 'speed', 3, 2);
+        if (c.inv) return c.fx(c.me, 'night_vision', 13);
+        for (const f of others) c.fx(f, 'speed', 3, 2);
+        c.feed(1);
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 56,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Dupla Concordância celestial ressoando na razão pitagórica 3:2 (diapente).',
-  },
-  {
-    figure: 'IV',
-    code: 'DCD',
-    letters: ['D', 'C', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Ponte Glacial de Saturno',
-    titleLatin: 'Pons Glacialis Saturni',
-    propositionPt:
-      'A concórdia entre o frio saturnino e o fluxo aquático estende passarela cristalina sobre as ondas.',
-    propositionLatin: 'Concordia frigoris cum fluctu extendit viam solidam super undas marinas.',
-    effectSummaryPt:
-      'Ativa caminhada sobre gelo ao tocar a água e impulsiona travessia veloz pelos mares.',
-    offhandHintPt: 'Gelo Compactado: amplia a faixa congelada sob os passos.',
-    arborId: 'aeviternalis',
-    arborPart: 'truncus',
-    formaId: 46,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    secondaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    polarityOp: { kind: 'terrain', variant: 'glass_dome' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 8,
-      spinDeg: -56,
-      height: 2.9,
+  ],
+  [
+    'DCF',
+    'Lugar Costumeiro',
+    'Locus Consuetus',
+    'Conjurado sempre no mesmo lugar (6 blocos), a cada vez dá um grau a mais de Absorção, até o quinto. Mudar de lugar recomeça.',
+    'A memória concorda com o lugar: voltar ao mesmo canto o torna seu.',
+    'Conjurado sempre longe do lugar anterior (100 blocos ou mais), dá 15 de experiência.',
+    12,
+    240,
+    (c) => {
+      const p = cell(c.at);
+      const [x = Number.NaN, z = Number.NaN, n = 0] = String(c.recall('canto') ?? '')
+        .split(' ')
+        .map(Number);
+      const away = Math.hypot(x - p.x, z - p.z);
+      const again = away <= 6 ? Math.min(5, n + 1) : 1;
+      c.store('canto', `${p.x} ${p.z} ${again}`);
+      if (c.inv) {
+        if (away >= 100) return c.xp(15);
+        return c.say(Number.isNaN(away) ? 'Primeiro lugar guardado.' : 'Vá mais longe.');
+      }
+      c.fx(c.me, 'absorption', 180, again);
+      c.say(`${again}ª vez aqui.`);
     },
-    sound: {
-      primarySoundId: 'conduit.activate',
-      secondarySoundId: 'random.glass',
-      pitchOffset: -0.06,
+  ],
+  [
+    'DCG',
+    'Golpe Compassado',
+    'Rhythmus',
+    'Por 40 s, golpear em ritmo soma dano: cada golpe dado no mesmo intervalo do anterior (diferença de até um terço de segundo) soma 2, até 10.',
+    'O sentido concorda com o tempo: o que tem ritmo pesa mais.',
+    'O contratempo: soma 4 o golpe que quebrar o ritmo do anterior.',
+    13,
+    36,
+    (c) => {
+      let last = 0;
+      let gap = 0;
+      let run = 0;
+      c.when('strike', 40, (ev) => {
+        const now = c.clock;
+        const next = Math.abs(now - last);
+        const kept = gap > 0 && Math.abs(next - gap) <= 7;
+        run = kept ? run + 1 : 0;
+        if (c.inv ? !kept && gap > 0 : kept) ev.n += c.inv ? 4 : Math.min(10, run * 2);
+        gap = last > 0 ? next : 0;
+        last = now;
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 12,
-    baseRadius: 4.0,
-    basePower: 7,
-    baseDurationTicks: 280,
-    doctrineNotePt: 'Forma #46 Circulus: movimento aquático contido em lâmina perene.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCE',
-    letters: ['D', 'C', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Calçada de Basalto Perpétuo',
-    titleLatin: 'Via Basalti Perpetui',
-    propositionPt:
-      'A perseverança da terra contém a lava ardente e pavimenta com basalto liso o passo do operário.',
-    propositionLatin: 'Perseverantia terrae coagulat ignem fluidum in viam basalticam stabilem.',
-    effectSummaryPt:
-      'Solidifica lava em passarela de basalto sob o movimento e pavimenta estrada diante do conjurador.',
-    offhandHintPt: 'Basalto ou Pedregulho: estende o comprimento da calçada.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 45,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    secondaryOp: { kind: 'terrain', variant: 'pave_road' },
-    polarityOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    visual: {
-      preset: 'ars_magna:subterranean_pillar',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 4,
-      spinDeg: 78,
-      height: 3.4,
+  ],
+  [
+    'DCH',
+    'Sentinela da Horta',
+    'Custos Horti',
+    'Enquanto você ficar a até 8 blocos da horta mirada, ela avança um estágio a cada 15 s, quatro vezes. Afastar-se encerra.',
+    'A planta cresce no tempo de quem fica ao lado dela.',
+    'Cresce enquanto ninguém olha: só avança nos momentos em que você está a mais de 12 blocos.',
+    15,
+    60,
+    (c) => {
+      const bed = c.spot;
+      const crops = (): Vec[] => c.find('crop', 6, bed, 48);
+      if (crops().length === 0) return c.fail('Mire uma horta.');
+      c.every(15, c.inv ? 8 : 4, () => {
+        const away = dist(c.at, bed);
+        if (!c.inv && away > 8) return false;
+        if (!c.inv || away > 12) for (const p of crops()) c.ripen(p, 1);
+        return true;
+      });
     },
-    sound: {
-      primarySoundId: 'liquid.lava',
-      secondarySoundId: 'random.fizz',
-      pitchOffset: -0.14,
+  ],
+  [
+    'DCI',
+    'Concórdia de Fogo e Água',
+    'Concordia Ignis et Aquae',
+    'Havendo lava e água a até 6 blocos, o encontro das duas gera um pedregulho a cada 2 s, por 40 s, que vai para sua mochila.',
+    'Os contrários, postos juntos com paciência, concordam em pedra.',
+    'Havendo as duas, a lava a até 6 blocos vira obsidiana, um bloco a cada 2 s, até cinco.',
+    12,
+    40,
+    (c) => {
+      const ready = (): boolean =>
+        c.find('lava', 6, c.at, 1).length > 0 && c.find('water', 6, c.at, 1).length > 0;
+      if (!ready()) return c.fail('Falta água ou falta lava.');
+      c.every(2, c.inv ? 5 : 20, () => {
+        if (!ready()) return false;
+        if (c.inv) return c.turn(c.find('lava', 6, c.at, 1)[0], 'obsidian');
+        c.give('cobblestone');
+        return true;
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 280,
-    doctrineNotePt: 'Arbor Aeviternalis (Infernus): lava domada em pedra durável.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCF',
-    letters: ['D', 'C', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Meridiano da Visão Concordante',
-    titleLatin: 'Meridianus Visionis',
-    propositionPt:
-      'A proporção óptica une o foco refratado à bússola mercurial para assinalar veios e rumos estáveis.',
-    propositionLatin:
-      'Proportio optica coniungit refractionem cum acu mercuriali ad metalla invenienda.',
-    effectSummaryPt:
-      'Cria zona refratada que marca a posição na bússola e alerta sobre metais próximos.',
-    offhandHintPt: 'Bússola ou Cobre: amplia o alcance da marcação e do sonar metálico.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 55,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_metals' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 5,
-      spinDeg: 88,
-      height: 2.8,
+  ],
+  [
+    'DCK',
+    'Relojoaria',
+    'Ars Horologiaria',
+    'O mecanismo mirado (alavanca, botão, porta, lâmpada) passa a bater como um relógio: um pulso a cada 2 s, por 60 s.',
+    'O relógio é o instrumento posto de acordo com o tempo.',
+    'Acerta todos por um só: daqui a 5 s, todos os mecanismos a até 6 blocos pulsam juntos.',
+    11,
+    30,
+    (c) => {
+      const works = [...c.find('switch', 6, c.spot, 12), ...c.find('door', 6, c.spot, 12)];
+      if (c.inv) {
+        if (works.length === 0) return c.fail('Não há mecanismo ali.');
+        return c.after(5, () => {
+          for (const p of works) c.pulse(p);
+        });
+      }
+      const gear = works.find((p) => dist(p, c.spot) < 1.8);
+      if (!gear) return c.fail('Mire um mecanismo.');
+      c.every(2, 30, () => c.pulse(gear));
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.resonate',
-      secondarySoundId: 'beacon.ambient',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 46,
-    baseRange: 14,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Mercúrio/Prata-Viva e Forma #55 Proportio na astronomia prática.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCG',
-    letters: ['D', 'C', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Chuva das Alianças Vivas',
-    titleLatin: 'Pluvia Foederis Vivi',
-    propositionPt:
-      'A generosidade da água celeste congrega as criaturas úteis e sacia com abundância o apetite natural.',
-    propositionLatin: 'Pluvia concordans congregat animalia et satiat appetitum sensitivum.',
-    effectSummaryPt:
-      'Convoca chuva serena, reúne o rebanho próximo e promove banquete restaurador.',
-    offhandHintPt: 'Pão ou Trigo: aumenta a saturação e o alcance da convocação.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 93,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    secondaryOp: { kind: 'life_social', variant: 'herd_gather' },
-    polarityOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 6,
-      spinDeg: -72,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.rain',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 52,
-    baseRange: 12,
-    baseRadius: 6.5,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #93 Regimen Principis e a potência apetitiva sob Júpiter.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCH',
-    letters: ['D', 'C', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Orvalho da Grande Safra',
-    titleLatin: 'Ros Magnae Messis',
-    propositionPt:
-      'A umidade retentiva unida à chuva prolongada fecunda os sulcos e apressa a maturação do grão.',
-    propositionLatin: 'Humiditas retentiva cum pluvia diuturna irrigat sulcos et maturat segetes.',
-    effectSummaryPt:
-      'Invoca chuva benéfica, irriga a terra cultivável e acelera o amadurecimento das lavouras.',
-    offhandHintPt: 'Farinha de Osso: multiplica o crescimento de colheitas em volta.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 32,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    secondaryOp: { kind: 'botany', variant: 'irrigate_soil' },
-    polarityOp: { kind: 'botany', variant: 'ripen_crops' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 7,
-      spinDeg: 40,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 48,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Lavinheta (Potência Retentiva da Água: Escorpião, Câncer, Peixes).',
-  },
-  {
-    figure: 'IV',
-    code: 'DCI',
-    letters: ['D', 'C', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Concordância da Crosta Endurecida',
-    titleLatin: 'Concordia Crustae',
-    propositionPt:
-      'A união da água com o pó terroso petrifica crateras e apaga o fluxo incandescente em bloco firme.',
-    propositionLatin: 'Concordia aquae et pulveris obdurat concretum et restituit solum fractum.',
-    effectSummaryPt:
-      'Solidifica lava vizinha, endurece pó de concreto em pedra e preenche crateras no terreno.',
-    offhandHintPt: 'Balde de Água ou Areia: alarga a área de petrificação limpa.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 11,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    secondaryOp: { kind: 'alchemy', variant: 'concrete_harden' },
-    polarityOp: { kind: 'terrain', variant: 'fill_crater' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 3,
-      glyphCol: 7,
-      arms: 4,
-      spinDeg: 94,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Lúlio: pedras são terrae congelatae et desiccatae em concórdia elemental.',
-  },
-  {
-    figure: 'IV',
-    code: 'DCK',
-    letters: ['D', 'C', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Retorno ao Átrio da Cidade',
-    titleLatin: 'Reditus ad Atrium',
-    propositionPt:
-      'A fidelidade ao marco civil reconduz o guarda ao lar e fortifica os aldeões com concórdia.',
-    propositionLatin: 'Fidelitas ad terminum civicum revocat custodem et firmat cives concordes.',
-    effectSummaryPt:
-      'Retorna à âncora salva, concede bênção cívica aos aldeões e toca o sino de guarda.',
-    offhandHintPt: 'Esmeralda: melhora o vigor e a proteção da cidadela.',
-    arborId: 'aeviternalis',
-    arborPart: 'flores',
-    formaId: 90,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'life_social', variant: 'civic_villager_bless' },
-    polarityOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 6,
-      spinDeg: -42,
-      height: 3.2,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'mob.endermen.portal',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 64,
-    baseRange: 16,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #90 Politica e termo redutível Fidelidade (Kircher AMS I p. 374).',
-  },
+  ],
 
-  // ============================================================================
-  // DD* — Duratio × Duratio / Contrarietas (DUPLICATIO; DDD = TRIPLICATIO!)
-  // Estase temporal, eviternidade, gelo eterno e contenção dos opostos radicais.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DDB',
-    letters: ['D', 'D', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Estase do Limiar Sagrado',
-    titleLatin: 'Stasis Liminis Sacri',
-    propositionPt:
-      'A eviternidade fixa a corrupção dos mortos-vivos enquanto a luz benéfica suspende seu avanço.',
-    propositionLatin: 'Aeviternitas sistit impetum corruptorum et per lucem bonam fugat umbras.',
-    effectSummaryPt:
-      'Paralisa hostis próximos em estase temporal e exorciza mortos-vivos com clarão solar.',
-    offhandHintPt: 'Relógio ou Ouro: prolonga o congelamento temporal e o dano sacro.',
-    arborId: 'aeviternalis',
-    arborPart: 'flores',
-    formaId: 65,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    secondaryOp: { kind: 'combat_moral', variant: 'exorcise_undead' },
-    polarityOp: { kind: 'combat_moral', variant: 'solar_flash_blind' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 0,
-      glyphCol: 0,
-      arms: 8,
-      spinDeg: 54,
-      height: 3.4,
+  // ── DD·: duration by Contrariety: time turned against itself ──────────────
+  [
+    'DDB',
+    'O Pranto se Fará Alegria',
+    'Tristitia in Gaudium',
+    'Por 12 s, tudo o que o ferir é anotado; no fim, volta como cura, na mesma medida.',
+    'O que se semeia entre lágrimas, colhe-se com alegria: o tempo muda um no outro.',
+    'Por 12 s nada o fere, mas tudo é anotado; no fim, você paga a conta de uma vez, sem morrer dela.',
+    16,
+    34,
+    (c) => {
+      let sum = 0;
+      c.when('hurt', 12, (ev) => {
+        sum += ev.n;
+        if (c.inv) ev.stop();
+      });
+      c.after(12, () => {
+        if (c.inv) c.bleed(sum);
+        else c.heal(c.me, sum / c.k);
+        c.say(`${Math.round(sum)} anotado(s).`);
+      });
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'beacon.activate',
-      pitchOffset: -0.04,
+  ],
+  [
+    'DDC',
+    'Ida e Volta',
+    'Itus et Reditus',
+    'Por 40 s, cada flecha sua, 1 s depois de cair, volta para você em linha reta e fere 6 em quem estiver no caminho.',
+    'O mensageiro que vai tem de voltar: a volta é o contrário da ida e serve tanto quanto ela.',
+    'A flecha volta para a aljava: o que cair é devolvido à sua mochila.',
+    14,
+    32,
+    (c) =>
+      c.when('shot', 40, (ev) => {
+        const far = ev.at;
+        if (c.inv) return c.give('arrow');
+        c.after(1, () => {
+          const home = c.at;
+          c.beam('crit', far, home);
+          const span = dist(far, home);
+          for (const e of c.foes(Math.min(24, span + 2))) {
+            const detour = dist(far, e.location) + dist(e.location, home) - span;
+            if (detour < 0.8) c.hurt(e, 6);
+          }
+        });
+      }),
+  ],
+  [
+    'DDD',
+    'Estase da Eternidade',
+    'Aeternitas Stasis',
+    'O tempo para por 6 s para os inimigos a até 12 blocos: ficam pregados onde estão, sem bater nem atirar. Você anda.',
+    'Três vezes duração: um agora que não corre, onde só você passa.',
+    'O tempo para em você: por 6 s nada o move nem o fere, você não age, e 12 de vida voltam.',
+    32,
+    60,
+    (c) => {
+      if (c.inv) {
+        const here = c.at;
+        c.when('hurt', 6, (ev) => ev.stop());
+        c.when('strike', 6, (ev) => ev.stop());
+        return c.every(0.5, 12, () => {
+          if (dist(c.at, here) > 0.3) c.move(c.me, here);
+          c.heal(c.me, 1);
+        });
+      }
+      const pinned = c.foes(12).map((e) => ({ e, at: e.location }));
+      if (pinned.length === 0) return c.fail('Não há quem parar.');
+      const ids = new Set(pinned.map((p) => p.e.id));
+      c.when('hurt', 6, (ev) => ids.has(ev.e?.id ?? '') && ev.stop());
+      c.sound('random.anvil_land', 0.5);
+      c.every(0.5, 12, () => {
+        for (const p of pinned) {
+          if (!c.now(p.e)) continue;
+          c.move(p.e, p.at);
+          c.fx(p.e, 'slowness', 1, 10);
+        }
+      });
     },
-    baseFocusCost: 20,
-    baseCooldownTicks: 62,
-    baseRange: 11,
-    baseRadius: 5.5,
-    basePower: 10,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Duplicatio DD em face do bem (B): contenção permanente das trevas.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDC',
-    letters: ['D', 'D', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Prisão Invernal das Asas',
-    titleLatin: 'Carcer Hiemalis Alarum',
-    propositionPt:
-      'A contrariedade do gelo ergue jaula geométrica que retém tanto o rastejante quanto a criatura alada.',
-    propositionLatin: 'Contrarietas glaciei figit hostilem in carcere et suspendit motum aereum.',
-    effectSummaryPt:
-      'Encarcera o alvo em gaiola de gelo, levita inimigos ao redor e atordoa com pulso sônico.',
-    offhandHintPt: 'Gelo ou Ametista: reforça a retenção da prisão térmica.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 60,
-    element: 'Aer',
-    primaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    secondaryOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    polarityOp: { kind: 'combat_moral', variant: 'sonic_daze' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 0,
-      glyphCol: 1,
-      arms: 4,
-      spinDeg: 96,
-      height: 3.1,
+  ],
+  [
+    'DDE',
+    'Cansaço Adiado',
+    'Lassitudo Dilata',
+    'Por 60 s, lentidão, fraqueza e fadiga não chegam a você: ficam na porta e entram todas juntas no fim.',
+    'O corpo pode dizer ao cansaço: agora não. Só não pode dizer: nunca.',
+    'Adia o que é bom: por 60 s os benefícios esperam, e no fim vêm juntos com o dobro do tempo.',
+    13,
+    60,
+    (c) => {
+      const door = new Map<string, number>();
+      let open = false;
+      c.when('effect', 60, (ev) => {
+        const tired = /slowness|weakness|fatigue/.test(ev.type);
+        const mine = c.inv ? !HARMFUL.test(ev.type) : tired;
+        if (!mine || open) return;
+        ev.stop();
+        door.set(ev.type, Math.max(door.get(ev.type) ?? 0, ev.n));
+      });
+      c.after(59, () => {
+        open = true;
+        for (const [id, s] of door) c.fx(c.me, id, Math.max(2, c.inv ? s * 2 : s));
+      });
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'mob.evocation_illager.cast_spell',
-      pitchOffset: 0.14,
+  ],
+  [
+    'DDF',
+    'Desfazer a Cena',
+    'Scaenam Revocare',
+    'Guarda onde está cada inimigo a até 14 blocos. Em 8 s, todos são devolvidos aos seus lugares, confusos e cegos por 4 s.',
+    'A memória puxa para trás o que o tempo levou para a frente.',
+    'Guarda onde estão os aliados: em 8 s, cada um volta ao lugar de onde saiu, com 5 de vida.',
+    18,
+    26,
+    (c) => {
+      const scene = (c.inv ? c.folk(14).slice(1) : c.foes(14)).map((e) => ({ e, at: e.location }));
+      if (scene.length === 0) return c.fail('A cena está vazia.');
+      c.after(8, () => {
+        for (const { e, at } of scene) {
+          if (!c.now(e)) continue;
+          c.move(e, at);
+          if (c.inv) c.heal(e, 5);
+          else c.fx(e, 'blindness', 4);
+        }
+      });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 58,
-    baseRange: 13,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #60 Necessitas: imobilização forçada pela oposição Ar/Gelo.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDD',
-    letters: ['D', 'D', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Estase da Eternidade',
-    titleLatin: 'Aeternitas Stasis',
-    propositionPt: 'A Duração eterna suspende os acidentes transitórios e serena a tempestade.',
-    propositionLatin:
-      'Triplicata duratio sine successione sistit fluxum contrariorum et servat vigorem permanentem.',
-    effectSummaryPt:
-      'Congelamento temporal amplo em inimigos próximos e dissipação de chuva/tempestade.',
-    offhandHintPt: 'Relógio ou Estrela do Nether: amplia o raio e a permanência da estase magna.',
-    arborId: 'aeviternalis',
-    arborPart: 'truncus',
-    formaId: 23,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    secondaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    polarityOp: { kind: 'space_time', variant: 'extend_buffs' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 0,
-      glyphCol: 15,
-      arms: 9,
-      spinDeg: -144,
-      height: 4.8,
+  ],
+  [
+    'DDG',
+    'Ferida que se Abre',
+    'Vulnus Apertum',
+    'Por 25 s, quem você ferir sangra 3 por segundo, durante 8 s, sempre que se mover; parado, não perde nada.',
+    'O corpo pede repouso; a pressa contraria a cura e reabre a ferida.',
+    'Sangra parado: quem você ferir perde 3 por segundo enquanto não se mover.',
+    15,
+    28,
+    (c) => {
+      const bleeding = new Set<string>();
+      c.when('strike', 25, (ev) => {
+        const { e } = ev;
+        if (!e || bleeding.has(e.id)) return;
+        bleeding.add(e.id);
+        let last = e.location;
+        c.every(1, 8, (beat) => {
+          const n = c.now(e);
+          if (!n) return false;
+          const moved = dist(n.location, last) > 0.6;
+          last = n.location;
+          if (moved !== c.inv) c.hurt(n, 3);
+          if (beat === 7) bleeding.delete(e.id);
+          return true;
+        });
+      });
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: -0.22,
+  ],
+  [
+    'DDH',
+    'Primavera no Inverno',
+    'Ver in Hieme',
+    'Derrete a neve e o gelo a até 6 blocos, e cada bloco derretido amadurece um estágio de uma planta ou faz nascer uma flor.',
+    'O inverno guarda a primavera que o contraria: basta apressá-la.',
+    'Inverno na primavera: cobre 5 blocos em volta do ponto mirado de neve por 20 s; os inimigos sobre ela mal andam.',
+    13,
+    20,
+    (c) => {
+      if (c.inv) {
+        const mark = c.top;
+        for (const p of square(mark, 3)) {
+          const g = c.ground(p, 2);
+          if (g) c.temp(g, 'snow_layer', 20);
+        }
+        return c.every(1, 20, () => {
+          for (const e of c.foes(4, mark)) c.fx(e, 'slowness', 2, 5);
+        });
+      }
+      const cold = [...c.find('snow', 6, c.at, 24), ...c.find('ice', 6, c.at, 24)];
+      if (cold.length === 0) return c.fail('Não há inverno aqui.');
+      const crops = c.find('crop', 8, c.at, 24).filter((p) => !c.ripe(p));
+      cold.forEach((p, i) => {
+        c.wipe(p);
+        const crop = crops[i % Math.max(1, crops.length)];
+        if (crop) c.ripen(crop, 1);
+        else if (c.is(up(p, -1), 'soil')) c.turn(p, i % 2 === 0 ? 'poppy' : 'dandelion');
+      });
     },
-    baseFocusCost: 26,
-    baseCooldownTicks: 88,
-    baseRange: 14,
-    baseRadius: 7.5,
-    basePower: 13,
-    baseDurationTicks: 320,
-    doctrineNotePt:
-      'TRIPLICATIO DDD — Ábaco 3 supremo: clepsidra imóvel sob Saturno (Kircher AMS I p. 374).',
-  },
-  {
-    figure: 'IV',
-    code: 'DDE',
-    letters: ['D', 'D', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Frio Contra o Fogo do Abismo',
-    titleLatin: 'Frigus Contra Ignem Inferni',
-    propositionPt:
-      'Fogo e Água combatem na diagonal do Quadrângulo; o gelo eviterno vence a chama líquida e apaga o risco.',
-    propositionLatin:
-      'Frigus aeviternum superat ignem per diametrum quadranguli et extinguit periculum.',
-    effectSummaryPt:
-      'Aplica calafrio elemental aos inimigos, drena lava próxima e extingue chamas ameaçadoras.',
-    offhandHintPt: 'Gelo Azul ou Balde de Água: amplia a neutralização do calor extremo.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 79,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'terrain', variant: 'drain_lava' },
-    polarityOp: { kind: 'terrain', variant: 'extinguish_hazards' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 6,
-      spinDeg: -108,
-      height: 2.9,
+  ],
+  [
+    'DDI',
+    'Choque de Têmpera',
+    'Ictus Caloris et Frigoris',
+    'A pedra do ponto mirado, 3 por 3, fica em brasa por 4 s e depois racha: cai toda, e quem estiver em cima se queima.',
+    'O quente seguido do frio quebra a rocha que o martelo não quebra.',
+    'Primeiro gela: por 4 s o chão ali é gelo, e depois estilhaça, ferindo 9 de quem estiver a até 4 blocos.',
+    18,
+    14,
+    (c) => {
+      const patch = [0, -1]
+        .flatMap((h) => square(up(c.spot, h), 1))
+        .filter((p) => c.is(p, 'stone'));
+      if (patch.length === 0) return c.fail('Mire a pedra.');
+      for (const p of patch) c.veil(p, c.inv ? 'packed_ice' : 'magma', 4);
+      const top = c.top;
+      c.after(5, () => {
+        for (const e of c.foes(c.inv ? 4 : 2.5, top)) {
+          if (c.inv) c.hurt(e, 9);
+          else c.burn(e, 5);
+        }
+        if (!c.inv) for (const p of patch) if (c.dig(p)) c.wear(1);
+        c.sound('random.glass', 0.7);
+      });
     },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'random.glass',
-      pitchOffset: -0.12,
+  ],
+  [
+    'DDK',
+    'Desfazer a Obra',
+    'Opus Retexere',
+    'Desmancha a ferramenta ou arma da mão e devolve o metal, a gema ou a madeira de que foi feita, conforme o quanto ainda resta dela.',
+    'Penélope: o tear anda para trás e devolve o fio.',
+    'Desfaz o desgaste, não a obra: gasta 1 do material de que a ferramenta é feita e devolve 90 pontos.',
+    13,
+    15,
+    (c) => {
+      const held = c.hand;
+      const m = /^(iron|golden|diamond|copper|stone|wooden)_(pickaxe|axe|sword|shovel|hoe)$/.exec(
+        bare(held?.typeId ?? ''),
+      );
+      const stuffs: Record<string, string> = {
+        iron: 'iron_ingot',
+        golden: 'gold_ingot',
+        diamond: 'diamond',
+        copper: 'copper_ingot',
+        stone: 'cobblestone',
+        wooden: 'oak_planks',
+      };
+      const stuff = stuffs[m?.[1] ?? ''];
+      if (!held || !m || !stuff) return c.fail('Segure uma ferramenta ou arma.');
+      if (c.inv) return c.take(stuff) ? void c.repair(90) : c.fail(`Falta ${stuff}.`);
+      const cost = { pickaxe: 3, axe: 3, sword: 2, hoe: 2, shovel: 1 }[m[2] ?? ''] ?? 1;
+      const left = Math.round(cost * (1 - held.wear));
+      if (!c.take(held.typeId)) return c.fail('Não pude desfazê-la.');
+      if (left > 0) c.give(stuff, left);
+      c.give('stick', m[2] === 'sword' ? 1 : 2);
+      c.say(`Restaram ${left} de ${cost}.`);
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 54,
-    baseRange: 12,
-    baseRadius: 5.5,
-    basePower: 10,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Quadrângulo elemental: bônus de Contrariedade (1.35×) Água × Fogo.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDF',
-    letters: ['D', 'D', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Celas de Gelo Imutável',
-    titleLatin: 'Cellae Glaciei Immutabilis',
-    propositionPt:
-      'A figura sólida encerra a mobilidade adversa enquanto revela as cavidades ocultas sob a camada fria.',
-    propositionLatin:
-      'Figura glacialis immobilizat oppositum et detegit cavernas latentes sub solo.',
-    effectSummaryPt:
-      'Prende o alvo em prisão de gelo, solidifica água vizinha e sonda cavernas subterrâneas.',
-    offhandHintPt: 'Bússola ou Neve: aumenta o alcance do sonar de cavidades.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 48,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    secondaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    polarityOp: { kind: 'alchemy', variant: 'sonar_cavities' },
-    visual: {
-      preset: 'ars_magna:frost_cage',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 8,
-      spinDeg: -36,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'random.glass',
-      pitchOffset: -0.16,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 52,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #48 Figura: delimitação geométrica da prisão gélida e leitura espacial.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDG',
-    letters: ['D', 'D', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vigília Gélida das Feras',
-    titleLatin: 'Vigilia Gelida Bestiarum',
-    propositionPt:
-      'A polaridade magnética atrai o perigo ao gelo enquanto desperta um sentinela de neve para a vigília.',
-    propositionLatin: 'Frigus attractivum congregat hostes et suscitat custodem nivalem.',
-    effectSummaryPt:
-      'Retarda inimigos com frio intenso, invoca um golem de neve e puxa ameaças para o centro.',
-    offhandHintPt: 'Abóbora ou Neve: prolonga a permanência do golem vigilante.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 50,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_snow_golem' },
-    polarityOp: { kind: 'combat_moral', variant: 'centripetal_vortex' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 5,
-      spinDeg: 112,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'random.glass',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 60,
-    baseRange: 11,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Magnetismo elemental (Kircher AMS I p. 209) e custódia contra desvios.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDH',
-    letters: ['D', 'D', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Solstício de Degelo Perpétuo',
-    titleLatin: 'Solstitium Liquefactionis',
-    propositionPt:
-      'A inversão sazonal aquece o gelo antigo, abriga os sulcos secos e favorece a enxertia fecunda.',
-    propositionLatin:
-      'Conversio solstitialis liquefacit glaciem veterem et disponit truncum ad insertionem.',
-    effectSummaryPt:
-      'Derrete gelo próximo, seca e protege solo agrícola e executa enxertia Insertio em flora.',
-    offhandHintPt: 'Muda ou Maçã: define o enxerto vegetativo da Insertio (#75).',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 75,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'botany', variant: 'dry_farmland_cover' },
-    polarityOp: { kind: 'botany', variant: 'graft_insertio' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 3,
-      spinDeg: -76,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #75 Insertio (oliveira em zambujeiro) sob a alternância dos solstícios.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDI',
-    letters: ['D', 'D', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Represa Negra da Contrariedade',
-    titleLatin: 'Obex Niger Contrarietatis',
-    propositionPt:
-      'O ardor vulcânico congelado em muro firme detém a avalanche e converte a rocha em estrato superior.',
-    propositionLatin:
-      'Ignis coagulatus erigit vallum immobile et transmutat petram per contrarietatem.',
-    effectSummaryPt:
-      'Solidifica lava, levanta muralha defensiva de contenção e avança rochas na escala mineral.',
-    offhandHintPt: 'Obsidiana ou Pedregulho: reforça a largura do dique rochoso.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 22,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    secondaryOp: { kind: 'terrain', variant: 'wall_shield' },
-    polarityOp: { kind: 'alchemy', variant: 'transmute_rock_forward' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 3,
-      glyphCol: 15,
-      arms: 6,
-      spinDeg: -86,
-      height: 2.3,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'liquid.lava',
-      pitchOffset: -0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #22 Situs: posição sólida nascida da oposição térmica.',
-  },
-  {
-    figure: 'IV',
-    code: 'DDK',
-    letters: ['D', 'D', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Âncora das Eras Fixadas',
-    titleLatin: 'Ancora Aetatum Fixarum',
-    propositionPt:
-      'A persistência no hábito protege o guerreiro em sua morada, conserta a armadura e compacta provisões.',
-    propositionLatin:
-      'Habitus perseverans figit domicilium, reficit arma et constringit res dispersas.',
-    effectSummaryPt:
-      'Fixa âncora espaço-temporal duradoura, repara a armadura vestida e compacta itens em blocos.',
-    offhandHintPt: 'Ferro ou Ouro: melhora a restauração da armadura.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 21,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    secondaryOp: { kind: 'instrument_music', variant: 'repair_armor' },
-    polarityOp: { kind: 'instrument_music', variant: 'compact_items' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 4,
-      spinDeg: 120,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.charge',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 60,
-    baseRange: 6,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Cista Mathematica de Kircher unida à Forma #21 Habitus.',
-  },
+  ],
 
-  // ============================================================================
-  // DE* — Duratio × Principium / Potestas (Evacuação cap. DE §§107–109)
-  // Mixtio plena e duração da oposição; inauguração de ciclos, solstícios e forja.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DEB',
-    letters: ['D', 'E', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Zênite do Sol Dourado',
-    titleLatin: 'Zenith Solis Aurei',
-    propositionPt:
-      'O princípio solar instaura o meio-dia colérico e difunde clareza capaz de cegar toda sombra adversa.',
-    propositionLatin:
-      'Principium solare inducit meridiem et illuminat spatium usque ad dissipationem umbrae.',
-    effectSummaryPt:
-      'Alça o sol ao zênite (hora do Fogo/Cólera), propaga onda luminosa e encandeia inimigos.',
-    offhandHintPt: 'Pó de Pedra Luminosa: expande o alcance da onda de iluminação.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 57,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
-    secondaryOp: { kind: 'instrument_music', variant: 'lamp_illumination_wave' },
-    polarityOp: { kind: 'combat_moral', variant: 'solar_flash_blind' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 1,
-      glyphCol: 9,
-      arms: 8,
-      spinDeg: -68,
-      height: 3.5,
+  // ── DE·: duration by the Beginning ────────────────────────────────────────
+  [
+    'DEB',
+    'Voto de Silêncio',
+    'Votum Silentii',
+    'Se você não conjurar nada durante 2 min, no fim recebe a mana inteira e todos os feitiços prontos. Conjurar quebra o voto.',
+    'O que se promete a Deus no princípio se prova na duração.',
+    'Voto de estabilidade: se por 2 min não sair 10 blocos deste lugar, recebe 25 de experiência.',
+    6,
+    240,
+    (c) => {
+      let kept = true;
+      const home = c.at;
+      if (!c.inv) {
+        c.when('cast', 120, () => {
+          kept = false;
+          c.say('O voto foi quebrado.');
+          c.end();
+        });
+      }
+      c.every(2, 60, (beat) => {
+        if (c.inv && dist(c.at, home) > 10) kept = false;
+        if (!kept) return false;
+        if (beat < 59) return true;
+        if (c.inv) c.xp(25);
+        else {
+          c.addMana(200);
+          c.refresh();
+        }
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'beacon.activate',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.24,
+  ],
+  [
+    'DEC',
+    'Antes que Cheguem',
+    'Priusquam Veniant',
+    'Por 90 s, todo inimigo que surgir a até 24 blocos já nasce com 6 de dano, lento e marcado por um fio de luz.',
+    'O anjo está no lugar desde o princípio, antes daquele que chega.',
+    'Por 90 s, a cada inimigo que surgir você é avisado do lado e recebe Velocidade por 5 s.',
+    15,
+    70,
+    (c) =>
+      c.when('spawn', 90, (ev) => {
+        if (!ev.e?.isHostile) return;
+        c.beam('star', c.at, ev.e.location);
+        if (c.inv) {
+          c.say(`Surgiu: ${bare(ev.e.typeId)} a ${Math.round(dist(ev.e.location, c.at))} m`);
+          return c.fx(c.me, 'speed', 5, 2);
+        }
+        c.hurt(ev.e, 6);
+        c.fx(ev.e, 'slowness', 15, 3);
+      }),
+  ],
+  [
+    'DED',
+    'Cometa que Retorna',
+    'Cometes Rediens',
+    'Marca uma linha de 16 blocos à sua frente. A cada 15 s, quatro vezes, um cometa passa por ela e fere 9 de quem estiver embaixo.',
+    'O astro aparece uma vez, e desde a primeira já se sabe quando volta.',
+    'O cometa passa por cima dos seus: a cada volta, quem estiver na linha cura 5.',
+    18,
+    55,
+    (c) => {
+      const line = Array.from({ length: 9 }, (_, i) => c.ahead(i * 2));
+      const near = (e: Being): boolean => line.some((p) => dist(p, e.location) < 2.4);
+      c.every(15, 4, () => {
+        c.beam('star', up(line[0] ?? c.at, 5), line.at(-1));
+        const seen = c.inv ? c.folk(20, line[4]) : c.foes(12, line[4]);
+        for (const e of seen.filter(near)) {
+          if (c.inv) c.heal(e, 5);
+          else c.hurt(e, 9);
+        }
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. DE §§107–109 e Sol/Ouro (09h–15h: Ignis/Cólera em Lavinheta).',
-  },
-  {
-    figure: 'IV',
-    code: 'DEC',
-    letters: ['D', 'E', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Trovão de Marte em Ascensão',
-    titleLatin: 'Tonitruum Martis Ascendentis',
-    propositionPt:
-      'A força marcial do ferro inflama a nuvem e dirige um único raio contínuo contra a resistência.',
-    propositionLatin: 'Potestas Martis incitat nubes et dirigit fulmen durabile in obiectum.',
-    effectSummaryPt:
-      'Convoca tempestade elétrica e desencadeia trovão focalizado com salto em cadeia.',
-    offhandHintPt: 'Barra de Ferro ou Cobre: amplia a potência da descarga.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 83,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'weather_thunder' },
-    secondaryOp: { kind: 'combat_moral', variant: 'focused_thunder' },
-    polarityOp: { kind: 'combat_moral', variant: 'chain_lightning' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 1,
-      glyphCol: 11,
-      arms: 5,
-      spinDeg: 104,
-      height: 3.6,
+  ],
+  [
+    'DEE',
+    'Começar de Novo',
+    'Iterum Incipere',
+    'Apaga todos os seus efeitos, bons e maus, e cada um apagado cura 3: você volta ao que era no começo.',
+    'O homem pode recomeçar, contanto que largue também o que lhe agradava.',
+    'Recomeça a contagem: cada efeito que você tem volta a 60 s, os bons e os maus.',
+    11,
+    26,
+    (c) => {
+      const all = c.effects(c.me);
+      if (all.length === 0) return c.fail('Você já está como no começo.');
+      for (const x of all) {
+        if (c.inv) c.fx(c.me, x.id, 60, x.level);
+        else if (c.unfx(c.me, x.id)) c.heal(c.me, 3);
+      }
     },
-    sound: {
-      primarySoundId: 'item.trident.thunder',
-      secondarySoundId: 'ambient.weather.thunder',
-      pitchOffset: 0.04,
+  ],
+  [
+    'DEF',
+    'Eco de Si Mesmo',
+    'Echo Sui',
+    'Por 8 s, seu caminho é gravado. Depois, um eco seu o percorre de novo e fere 5 dos inimigos por onde passa.',
+    'A imaginação repete, passo a passo, o que o corpo começou.',
+    'O eco anda de trás para diante e cura 3 dos aliados por onde passa.',
+    15,
+    26,
+    (c) => {
+      const path: Vec[] = [];
+      c.every(0.5, 16, () => path.push(c.at));
+      c.after(8.5, () => {
+        const way = c.inv ? [...path].reverse() : path;
+        c.every(0.5, way.length, (beat) => {
+          const p = way[beat];
+          if (!p) return false;
+          c.circle('soul', p, 1);
+          for (const e of c.inv ? c.folk(2, p).slice(1) : c.foes(2, p)) {
+            if (c.inv) c.heal(e, 3);
+            else c.hurt(e, 5);
+          }
+          return true;
+        });
+      });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 58,
-    baseRange: 15,
-    baseRadius: 4.5,
-    basePower: 11,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Marte/Ferro na Arbor Coelestialis e Forma #83 Astronomia.',
-  },
-  {
-    figure: 'IV',
-    code: 'DED',
-    letters: ['D', 'E', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vulcão Contido pelo Princípio',
-    titleLatin: 'Vulcanus Principio Coercitus',
-    propositionPt:
-      'A força inicial da mixtio domina o calor abissal, formando basalto sob o pé e abrasando o oposto.',
-    propositionLatin: 'Vis mixtionis coercet ignem abyssalem in basaltum et urit oppositum.',
-    effectSummaryPt:
-      'Converte lava sob os passos em basalto, aplica queimadura elemental e reverte rocha.',
-    offhandHintPt: 'Obsidiana ou Magma: fortalece a abrasão contra hostis do frio.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 19,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_scorch' },
-    polarityOp: { kind: 'alchemy', variant: 'transmute_rock_reverse' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 2,
-      glyphCol: 3,
-      arms: 7,
-      spinDeg: -82,
-      height: 2.8,
+  ],
+  [
+    'DEG',
+    'Sobressalto',
+    'Subita Exsilitio',
+    'Por 60 s, o primeiro golpe de cada 10 s não o acerta: o corpo salta de lado antes de você pensar.',
+    'O sentido é o começo de tudo: ele se move antes da razão.',
+    'O primeiro golpe de cada 10 s o acerta, mas quem o deu é que salta longe.',
+    15,
+    50,
+    (c) => {
+      let ready = true;
+      c.when('hurt', 60, (ev) => {
+        if (!ready || !ev.e) return;
+        ready = false;
+        c.after(10, () => {
+          ready = true;
+        });
+        if (c.inv) return c.push(ev.e, c.at, 2, 0.5);
+        ev.stop();
+        c.fling(c.me, { x: -c.look.z, y: 0, z: c.look.x }, 0.9, 0.25);
+      });
     },
-    sound: {
-      primarySoundId: 'mob.blaze.shoot',
-      secondarySoundId: 'liquid.lava',
-      pitchOffset: -0.06,
+  ],
+  [
+    'DEH',
+    'Semente à Espera',
+    'Semen Exspectans',
+    'Enterra uma semente no ponto mirado por 90 s: o primeiro inimigo que pisar a até 2 blocos dela a faz brotar, e as raízes o prendem e aos vizinhos por 7 s.',
+    'O princípio dorme na terra até que algo o desperte.',
+    'Quem desperta a semente é o aliado: ela brota em sombra e o cura 8.',
+    12,
+    20,
+    (c) => {
+      const bed = c.top;
+      let asleep = true;
+      const wake = (e: Being): void => {
+        if (!asleep || e.isHostile === c.inv || (!e.isHostile && !c.inv)) return;
+        asleep = false;
+        c.temp(bed, 'fern', 7);
+        c.circle('leaf', bed, 3);
+        if (c.inv) c.heal(e, 8);
+        else {
+          for (const f of c.foes(3, bed)) {
+            c.halt(f);
+            c.fx(f, 'slowness', 7, 7);
+          }
+        }
+        c.after(1, () => c.end());
+      };
+      c.zone(bed, 2, 90, { enter: wake });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 10,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Cap. DE: duração da oposição ígnea no interior da mistura mineral.',
-  },
-  {
-    figure: 'IV',
-    code: 'DEE',
-    letters: ['D', 'E', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Raio Inaugural da Forja',
-    titleLatin: 'Fulgur Inaugurale Fornacis',
-    propositionPt:
-      'O vigor do princípio elétrico desperta o circuito da oficina e aviva a brasa persistente no forno.',
-    propositionLatin: 'Potestas electrica excitat machinam et perpetuat flammam in fornace.',
-    effectSummaryPt:
-      'Chama trovoada, emite pulso de redstone à distância e acelera fornalhas vizinhas.',
-    offhandHintPt: 'Pó de Redstone: intensifica o pulso e o ritmo das fornalhas.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 38,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'weather_thunder' },
-    secondaryOp: { kind: 'instrument_music', variant: 'redstone_pulse' },
-    polarityOp: { kind: 'alchemy', variant: 'furnace_accelerate' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 1,
-      glyphCol: 3,
-      arms: 4,
-      spinDeg: 116,
-      height: 3.2,
+  ],
+  [
+    'DEI',
+    'Athanor Ferreiro',
+    'Athanor Ferrarius',
+    'O forno que nunca se apaga: por 60 s, a cada 3 s, um metal bruto da sua mochila (ferro, ouro, cobre) sai em barra.',
+    'O athanor começa um fogo brando e o mantém: a obra se faz enquanto você anda.',
+    'O fogo brando vai para a areia e a pedra: areia vira vidro, pedregulho vira pedra.',
+    18,
+    50,
+    (c) => {
+      const works: readonly (readonly [string, string])[] = c.inv
+        ? [
+            ['sand', 'glass'],
+            ['cobblestone', 'stone'],
+          ]
+        : [
+            ['raw_iron', 'iron_ingot'],
+            ['raw_gold', 'gold_ingot'],
+            ['raw_copper', 'copper_ingot'],
+          ];
+      const next = (): readonly [string, string] | undefined =>
+        works.find(([raw]) => c.count(`minecraft:${raw}`) > 0);
+      if (!next()) return c.fail('O athanor não tem o que cozer.');
+      c.every(3, 20, () => {
+        const job = next();
+        if (!job || !c.take(job[0])) return false;
+        c.give(job[1]);
+        c.spark('flame', up(c.at));
+        return true;
+      });
     },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'block.furnace.lit',
-      pitchOffset: 0.14,
+  ],
+  [
+    'DEK',
+    'Porteiro',
+    'Ianitor',
+    'Por 5 min, a porta mirada se abre quando você chega a 4 blocos e se fecha quando você sai.',
+    'O instrumento aprende o começo e o fim de cada passagem.',
+    'A porta se fecha sozinha quando um inimigo chega a 5 blocos e se abre quando ele se vai.',
+    8,
+    20,
+    (c) => {
+      const door = c.find('door', 2, c.spot, 1)[0];
+      if (!door) return c.fail('Mire uma porta.');
+      let open = c.state(door, 'open_bit') === true;
+      c.every(0.5, 600, () => {
+        const near = c.inv ? c.foes(5, door).length === 0 : dist(c.at, door) < 4;
+        if (near === open) return;
+        open = near;
+        c.setState(door, 'open_bit', open);
+      });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 54,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #38 Novitas: descarga motriz unindo céu tempestuoso e engenho humano.',
-  },
-  {
-    figure: 'IV',
-    code: 'DEF',
-    letters: ['D', 'E', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Meio-Dia da Vitrificação',
-    titleLatin: 'Meridies Vitrificationis',
-    propositionPt:
-      'O calor concentrado em espelho ustório funde a areia movediça em vidro lúcido e refrata o raio.',
-    propositionLatin: 'Calor speculi ustorii vitrificat arenam in lucem diaphanam et durabilem.',
-    effectSummaryPt:
-      'Fixa o relógio ao meio-dia, vitrifica areia próxima em vidro e dispara feixe catóptrico.',
-    offhandHintPt: 'Areia ou Quartzo: estende a zona de fusão vítrea.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 54,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
-    secondaryOp: { kind: 'alchemy', variant: 'vitrify_sand' },
-    polarityOp: { kind: 'combat_moral', variant: 'catoptric_beam' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 2,
-      glyphCol: 9,
-      arms: 5,
-      spinDeg: 74,
-      height: 3.1,
-    },
-    sound: {
-      primarySoundId: 'block.furnace.lit',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 13,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Catóptrica de Kircher (espelhos ustórios) aliada ao apogeu solar.',
-  },
-  {
-    figure: 'IV',
-    code: 'DEG',
-    letters: ['D', 'E', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Selo da Vulnerabilidade Astral',
-    titleLatin: 'Sigillum Vulneris Astralis',
-    propositionPt:
-      'A ação durável expõe a fraqueza da matéria corrompida, drenando seu vigor em benefício da virtude.',
-    propositionLatin: 'Actio durans aperit defectum hostis et trahit vigorem ad rectam causam.',
-    effectSummaryPt:
-      'Aplica marca de fraqueza duradoura, suga vitalidade do alvo e pune vícios capitais.',
-    offhandHintPt: 'Ouro ou Ametista: agrava a marca contra inimigos corruptos.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 28,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    secondaryOp: { kind: 'combat_moral', variant: 'vital_drain' },
-    polarityOp: { kind: 'combat_moral', variant: 'vice_strike' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 2,
-      glyphCol: 5,
-      arms: 6,
-      spinDeg: -92,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'mob.evocation_illager.cast_spell',
-      secondarySoundId: 'conduit.attack',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 50,
-    baseRange: 12,
-    baseRadius: 4.0,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #28 Appetitus e Matriz Moral 9×9 (oposição virtuosa 1.75×).',
-  },
-  {
-    figure: 'IV',
-    code: 'DEH',
-    letters: ['D', 'E', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Despertar dos Juncos ao Meio-Dia',
-    titleLatin: 'Excitatio Arundinum Meridiana',
-    propositionPt:
-      'A potência digestiva do Sol ergue os caules ocos da margem e desperta o vigor latente nas mudas.',
-    propositionLatin: 'Virtus digestiva solis extollit arundines et promovet surculum in robur.',
-    effectSummaryPt:
-      'Estabelece o meio-dia solar, acelera surto de bambu e cana e faz brotar mudas próximas.',
-    offhandHintPt: 'Farinha de Osso ou Bambu: estende a área de crescimento vertical.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 34,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
-    secondaryOp: { kind: 'botany', variant: 'bamboo_reeds_surge' },
-    polarityOp: { kind: 'botany', variant: 'grow_sapling' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 2,
-      glyphCol: 6,
-      arms: 4,
-      spinDeg: 56,
-      height: 3.3,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 160,
-    doctrineNotePt: 'Lavinheta fól. 228: potência Digestiva (Fogo/Sol: Áries, Leão, Sagitário).',
-  },
-  {
-    figure: 'IV',
-    code: 'DEI',
-    letters: ['D', 'E', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Athanor Ferreiro',
-    titleLatin: 'Athanor Ferrarius',
-    propositionPt:
-      'Inspirado na forja perpétua de Kircher (Mundus Subterraneus), extrai e funde o veio.',
-    propositionLatin: 'Calor retentus solidat lutum in laterem et disponit arcum perennem.',
-    effectSummaryPt:
-      'Mineração controlada em veio com fundição automática e atração apenas dos minérios.',
-    offhandHintPt: 'Argila ou Tijolo: aumenta o rendimento da cocção construtiva.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 68,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'vein_mine_smelt' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    polarityOp: { kind: 'alchemy', variant: 'vein_mine_raw' },
-    visual: {
-      preset: 'ars_magna:athanor_furnace',
-      glyphRow: 3,
-      glyphCol: 3,
-      arms: 6,
-      spinDeg: -64,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'mob.blaze.shoot',
-      pitchOffset: -0.06,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #68 Alteratio e Ars Fabrilis & Architectura (Lavinheta fóls. 340–344).',
-  },
-  {
-    figure: 'IV',
-    code: 'DEK',
-    letters: ['D', 'E', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Marco Primeiro do Viajante',
-    titleLatin: 'Terminus Primus Viatoris',
-    propositionPt:
-      'O começo eficaz assenta o ponto de partida na memória e projeta o corpo num salto ágil à frente.',
-    propositionLatin: 'Principium efficax firmat originem in memoria et proicit viatorem ante.',
-    effectSummaryPt:
-      'Registra âncora espaço-temporal inicial e executa translocação rápida seguida de investida.',
-    offhandHintPt: 'Pérola do Ender ou Pena: estende a distância do avanço inicial.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 73,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    secondaryOp: { kind: 'space_time', variant: 'blink_forward' },
-    polarityOp: { kind: 'space_time', variant: 'dash_front' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 3,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 102,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.set_spawn',
-      secondarySoundId: 'mob.endermen.portal',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 46,
-    baseRange: 14,
-    baseRadius: 3.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #73 Existentia et Agentia: partida firme antes da travessia.',
-  },
+  ],
 
-  // ============================================================================
-  // DF* — Duratio × Medium / Sapientia (Evacuação cap. DF §§110–111)
-  // Durare, coniungere et mensurare dos contrários; óptica, crepúsculo e cômputo.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DFB',
-    letters: ['D', 'F', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Crepúsculo da Claridade Interior',
-    titleLatin: 'Crepusculum Claritatis',
-    propositionPt:
-      'No termo médio do poente, a sabedoria distingue os espíritos ocultos mesmo quando a sombra avança.',
-    propositionLatin:
-      'In medio vespertino sapientia discernit spiritus occultos inter umbras crescente nocte.',
-    effectSummaryPt:
-      'Conduz ao crepúsculo (hora da Terra/Melancolia), revela entidades ocultas e aclara a vista.',
-    offhandHintPt: 'Ametista ou Olho de Aranha Fermentado: amplia o raio de discernimento.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 52,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    secondaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    polarityOp: { kind: 'life_social', variant: 'aqua_fatua_clear_sight' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 2,
-      glyphCol: 15,
-      arms: 3,
-      spinDeg: -58,
-      height: 2.8,
+  // ── DF·: duration in the Middle: the interval, the right moment ───────────
+  [
+    'DFB',
+    'Enquanto é Tempo',
+    'Dum Tempus Habemus',
+    'Por 40 s, o golpe seu que mataria é contido: o inimigo fica com o resto de vida, fraco e lento por 20 s, e você cura 5. Uma vez para cada um.',
+    'Entre a falta e a sentença há um intervalo, e nele cabe a misericórdia.',
+    'O tempo acabou: quem já estiver abaixo de um quarto da vida recebe o dobro do seu golpe.',
+    13,
+    36,
+    (c) => {
+      const spared = new Set<string>();
+      c.when('strike', 40, (ev) => {
+        const { e } = ev;
+        if (!e?.health) return;
+        if (c.inv) {
+          if (share(e) < 0.25) ev.n *= 2;
+          return;
+        }
+        if (ev.n < e.health.current || spared.has(e.id)) return;
+        spared.add(e.id);
+        ev.stop();
+        c.fx(e, 'weakness', 20, 4);
+        c.fx(e, 'slowness', 20, 4);
+        c.heal(c.me, 5);
+      });
     },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'block.amethyst_block.resonate',
-      pitchOffset: 0.04,
+  ],
+  [
+    'DFC',
+    'Escudo Intermitente',
+    'Scutum Intermittens',
+    'Por 32 s, o anjo bate as asas: 4 s nada o fere, 4 s você está exposto, e assim por diante. Um anel de luz mostra quando.',
+    'O bater da asa tem um meio: ora cobre, ora descobre.',
+    'Espada intermitente: 4 s seu golpe soma 6, 4 s vale a metade.',
+    16,
+    34,
+    (c) => {
+      let on = true;
+      c.every(1, 32, (beat) => {
+        on = Math.floor((beat + 1) / 4) % 2 === 0;
+        if (on) c.circle('star', c.at, 1.2);
+      });
+      c.when(c.inv ? 'strike' : 'hurt', 32, (ev) => {
+        if (c.inv) ev.n = on ? ev.n + 6 : ev.n / 2;
+        else if (on) ev.stop();
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 46,
-    baseRange: 13,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. DF §§110–111 e Hortulus Medicus (15h–21h: Terra/Melancolia).',
-  },
-  {
-    figure: 'IV',
-    code: 'DFC',
-    letters: ['D', 'F', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Prisma do Horologium Celeste',
-    titleLatin: 'Prisma Horologii Caelestis',
-    propositionPt:
-      'A medida geométrica refrata o impulso contrário e assegura um salto preciso entre os raios.',
-    propositionLatin: 'Mensura geometrica refringit impetum adversum et dirigit saltum exactum.',
-    effectSummaryPt:
-      'Abre campo refratado que desvia projéteis e permite salto geométrico de precisão.',
-    offhandHintPt: 'Vidro ou Quartzo: estende a estabilidade do prisma defensivo.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 82,
-    element: 'Aer',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    polarityOp: { kind: 'space_time', variant: 'precision_leap' },
-    visual: {
-      preset: 'ars_magna:optical_prism_fan',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 7,
-      spinDeg: -96,
-      height: 3.0,
+  ],
+  [
+    'DFD',
+    'Sol, Detém-te',
+    'Sol, ne Movearis',
+    'Por 2 min, o sol e a lua param onde estão.',
+    'Josué pediu ao sol que parasse no meio do céu, e o dia durou o que era preciso.',
+    'O sol se apressa: em 60 s passa meio dia.',
+    40,
+    400,
+    (c) => {
+      if (c.dim !== 'overworld') return c.fail('Aqui não há sol.');
+      const held = c.time;
+      if (c.inv) return c.every(2, 30, () => c.hour((c.time + 360) % 24000));
+      c.hour(held);
+      c.every(2, 60, () => c.hour(held));
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.14,
+  ],
+  [
+    'DFE',
+    'No Tempo Certo',
+    'Opportune',
+    'Por 40 s, agachar no máximo 1 s antes de um golpe o apara por inteiro e devolve metade.',
+    'Nem cedo demais, nem tarde demais: a perícia do homem está no meio.',
+    'Pular no máximo 1 s antes de um golpe o evita e põe você às costas de quem o deu.',
+    12,
+    32,
+    (c) => {
+      let mark = -1000;
+      c.when(c.inv ? 'jump' : 'sneak', 40, () => {
+        mark = c.clock;
+      });
+      c.when('hurt', 40, (ev) => {
+        const late = c.clock - mark;
+        if (!ev.e || late < 0 || late > 20) return;
+        mark = -1000;
+        ev.stop();
+        c.sound('random.anvil_land', 1.8);
+        if (c.inv) {
+          const back = plus(ev.e.location, ev.e.location.x - c.at.x, 0, ev.e.location.z - c.at.z);
+          c.move(c.me, c.ground(back, 3));
+        } else c.hurt(ev.e, ev.n / 2);
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 44,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #82 Geometria: quadratura e desvio de flechas pelo meio refrativo.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFD',
-    letters: ['D', 'F', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Geada Mensurada no Canal',
-    titleLatin: 'Pruina Mensurata Alvei',
-    propositionPt:
-      'A prudência náutica dosa o frio no rio, congelando a superfície na exata medida da travessia.',
-    propositionLatin: 'Prudentia nautica mensurat frigus in alveo ad transitum tutum super aquas.',
-    effectSummaryPt:
-      'Congela água em trilha segura, habilita passo de gelo e drena excesso de água em brechas.',
-    offhandHintPt: 'Esponja ou Gelo: controla melhor o raio de drenagem e gelo.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 96,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    secondaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    polarityOp: { kind: 'terrain', variant: 'drain_water' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 5,
-      spinDeg: 70,
-      height: 2.7,
+  ],
+  [
+    'DFF',
+    'Rascunho',
+    'Adumbratio',
+    'Por 2 min, tudo o que você construir é rascunho: no fim, ou ao conjurar de novo, os blocos somem e voltam à sua mochila.',
+    'Entre a ideia e a obra há o esboço, que se apaga sem perda.',
+    'Passar a limpo: o que você construir fica, e de cada quatro blocos postos um lhe é devolvido.',
+    10,
+    5,
+    (c) => {
+      const drawn: { at: Vec; type: string }[] = [];
+      if (c.inv) {
+        let n = 0;
+        return c.when('place', 120, (ev) => {
+          n += 1;
+          if (n % 4 === 0 && !precious(ev.type)) c.give(ev.type);
+        });
+      }
+      if (c.prior) {
+        c.bag.close = true;
+        c.say('Rascunho apagado.');
+        return;
+      }
+      c.when('place', 120, (ev) => {
+        if (drawn.length < 64) drawn.push({ at: ev.at, type: ev.type });
+      });
+      c.last(() => {
+        for (const d of drawn) if (c.type(d.at) === d.type && c.wipe(d.at)) c.give(d.type);
+      });
     },
-    sound: {
-      primarySoundId: 'random.splash',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.08,
+  ],
+  [
+    'DFG',
+    'Gelo Eterno',
+    'Glacies Aeterna',
+    'Encerra o inimigo mirado em gelo por 10 s: ele não anda nem bate. O primeiro golpe seu quebra o gelo e soma 10.',
+    'O gelo suspende a vida sensível no meio do gesto, sem apagá-la.',
+    'O gelo passa adiante: a cada 2 s prende por 2 s o inimigo mais próximo do último, até cinco.',
+    20,
+    20,
+    (c) => {
+      let e = c.foe();
+      if (!e) return c.fail('Mire a quem gelar.');
+      if (c.inv) {
+        const done = new Set<string>();
+        return c.every(2, 5, () => {
+          const n = c.now(e);
+          if (!n) return false;
+          done.add(n.id);
+          c.halt(n);
+          c.fx(n, 'slowness', 2, 9);
+          c.circle('snow', n.location, 1);
+          e = c.foes(8, n.location).find((f) => !done.has(f.id)) ?? null;
+          return e !== null;
+        });
+      }
+      const stone = e;
+      c.halt(stone);
+      c.fx(stone, 'slowness', 10, 9);
+      c.fx(stone, 'weakness', 10, 9);
+      for (const s of SIDES) c.temp(plus(stone.location, s.x, 0, s.z), 'packed_ice', 10);
+      c.when('strike', 10, (ev) => {
+        if (ev.e?.id !== stone.id) return;
+        ev.n += 10;
+        c.unfx(stone, 'slowness');
+        c.sound('random.glass');
+        c.end();
+      });
     },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 4.5,
-    basePower: 7,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #96 Navigatio (razão 4:3 exaloch) regendo canais congelados.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFE',
-    letters: ['D', 'F', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sondagem do Crepúsculo Férreo',
-    titleLatin: 'Indago Crepusculi Ferrei',
-    propositionPt:
-      'No cair da tarde, quando a Terra predomina, o discernimento localiza gemas ocultas e abre o veio.',
-    propositionLatin:
-      'Sub dominio terrae vespertino intellectus detegit gemmas et educit venam crudam.',
-    effectSummaryPt:
-      'Ajusta o tempo ao crepúsculo, aciona sonar de gemas preciosas e minera veios brutos.',
-    offhandHintPt: 'Picareta ou Lápis-Lazúli: amplia o raio da leitura de gemas.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 63,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_gems' },
-    polarityOp: { kind: 'alchemy', variant: 'vein_mine_raw' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 8,
-      spinDeg: -50,
-      height: 2.6,
+  ],
+  [
+    'DFH',
+    'Rodízio de Culturas',
+    'Vices Agrorum',
+    'Colhe o que está maduro a até 5 blocos e planta no lugar a cultura seguinte: trigo, cenoura, batata, beterraba, trigo. A nova já nasce crescida pela metade.',
+    'A terra descansa mudando de fruto: no meio de uma colheita começa a outra.',
+    'Pousio: a terra arada vazia a até 5 blocos volta a ser relva e rende um pó de osso a cada duas.',
+    14,
+    14,
+    (c) => {
+      if (c.inv) {
+        const idle = c.find('farmland', 5, c.at, 40).filter((p) => c.free(up(p)));
+        if (idle.length === 0) return c.fail('Não há terra arada vazia.');
+        for (const p of idle) c.turn(p, 'grass_block');
+        return idle.length > 1 ? c.give('bone_meal', Math.floor(idle.length / 2)) : undefined;
+      }
+      const wheel = ['wheat', 'carrots', 'potatoes', 'beetroot'];
+      const ripe = c.find('crop', 5, c.at, 30).filter((p) => c.ripe(p));
+      let n = 0;
+      for (const p of ripe) {
+        const i = wheel.indexOf(bare(c.type(p)));
+        if (i < 0 || !c.reap(p)) continue;
+        n += 1;
+        c.turn(p, wheel[(i + 1) % 4] ?? 'wheat');
+        c.after(0.5, () => c.ripen(p, 3));
+      }
+      if (n === 0) c.fail('Nada maduro para trocar.');
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.chime',
-      secondarySoundId: 'beacon.ambient',
-      pitchOffset: -0.06,
+  ],
+  [
+    'DFI',
+    'Areia que Escorre',
+    'Arena Fluens',
+    'Por 20 s, o chão sob os pés dos inimigos a até 6 blocos do ponto mirado vira areia das almas, a cada passo que dão.',
+    'Entre o firme e o líquido está a areia, e nela o tempo pesa.',
+    'Sob os pés dos aliados, o chão vira gelo liso, e eles deslizam mais rápido.',
+    16,
+    24,
+    (c) => {
+      const bed = c.top;
+      c.every(0.5, 40, () => {
+        for (const e of c.inv ? c.folk(6, bed) : c.foes(6, bed).slice(0, 5)) {
+          c.veil(up(cell(e.location), -1), c.inv ? 'packed_ice' : 'soul_sand', 5);
+          if (!c.inv) c.fx(e, 'slowness', 1, 2);
+        }
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 14,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Hora da Terra (Lavinheta) unindo meditação crepuscular e extração mineral.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFF',
-    letters: ['D', 'F', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Lente do Tempo Intermediário',
-    titleLatin: 'Lens Temporis Medii',
-    propositionPt:
-      'O duplo meio matemático une a refração óptica à inspeção profunda das espécies e direções.',
-    propositionLatin:
-      'Duplex medium mathematicum coniungit refractionem cum inspectione profunda locorum.',
-    effectSummaryPt:
-      'Instaura campo refratado, executa varredura profunda da Lente e fixa direção na bússola.',
-    offhandHintPt: 'Luneta ou Bússola: amplia o alcance analítico da varredura.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 40,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    secondaryOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    polarityOp: { kind: 'instrument_music', variant: 'compass_mark' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 3,
-      glyphCol: 4,
-      arms: 9,
-      spinDeg: 44,
-      height: 3.3,
+  ],
+  [
+    'DFK',
+    'Pausa do Artesão',
+    'Requies Fabri',
+    'Por 6 min, trabalhe e pare: quem fica 12 s sem quebrar nem golpear ganha Pressa forte pelos 40 s seguintes.',
+    'O arco sempre tenso se quebra: o descanso está no meio do trabalho.',
+    'Hora extra: por 3 min, Pressa forte sem parar, e cada 20 s custam 1 de fome.',
+    11,
+    240,
+    (c) => {
+      if (c.inv) {
+        return c.every(20, 9, () => {
+          if (c.food < 2) return false;
+          c.fx(c.me, 'haste', 21, 3);
+          c.feed(-1);
+          return true;
+        });
+      }
+      let idle = 0;
+      const work = (): void => {
+        idle = 0;
+      };
+      c.when('mine', 360, work);
+      c.when('strike', 360, work);
+      c.every(1, 360, () => {
+        idle += 1;
+        if (idle !== 12) return;
+        c.fx(c.me, 'haste', 40, 3);
+        c.say('Descansado.');
+      });
     },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'note.chime',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 42,
-    baseRange: 15,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Organum Mathematicum (Kircher) e Forma #40 Mathematica em duplo meio.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFG',
-    letters: ['D', 'F', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Gelo Eterno',
-    titleLatin: 'Glacies Aeterna',
-    propositionPt: 'Prevalência do Frio (Aqua) sobre o Calor (Ignis) por Contrariedade elemental.',
-    propositionLatin:
-      'Pluvia temperata mensurat humores, purificat cibum et educit virtutes herbarum.',
-    effectSummaryPt: 'Solidifica água em gelo compacto e lava em obsidiana em área.',
-    offhandHintPt: 'Comida crua ou Erva: alvo imediato da purificação nutritiva.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 86,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    secondaryOp: { kind: 'alchemy', variant: 'solidify_lava' },
-    polarityOp: { kind: 'alchemy', variant: 'melt_ice' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 3,
-      glyphCol: 14,
-      arms: 5,
-      spinDeg: -62,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'bucket.empty_water',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 44,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Quatro Digestões (Lavinheta fól. 229) e 21 regras farmacológicas temperadas.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFH',
-    letters: ['D', 'F', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Penumbra dos Fungos do Abismo',
-    titleLatin: 'Penumbra Fungorum Inferni',
-    propositionPt:
-      'A sombra crepuscular modera o ardor do abismo e desperta em potência o jardim de fungos duráveis.',
-    propositionLatin:
-      'Umbra vespertina temperat infernum et excitat fungos in potentia vegetativa.',
-    effectSummaryPt:
-      'Recolhe o dia ao crepúsculo, cultiva fungos do Nether e esporula micélio pelo solo.',
-    offhandHintPt: 'Fungo Carmesim ou Distorcido: orienta a flora do subsolo.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 41,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    secondaryOp: { kind: 'botany', variant: 'nether_fungus_garden' },
-    polarityOp: { kind: 'botany', variant: 'sporulate_mycelium' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 2,
-      glyphCol: 7,
-      arms: 6,
-      spinDeg: 84,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'block.sculk_sensor.clicking',
-      pitchOffset: -0.08,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 7,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #41 Ens in potentia: germinação em ambiente crepuscular e úmido.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFI',
-    letters: ['D', 'F', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Medição dos Sais na Garoa',
-    titleLatin: 'Mensura Salium in Pluvia',
-    propositionPt:
-      'A água pluvial revela sais solúveis no estrato e acelera com medida a pátina verde no cobre.',
-    propositionLatin: 'Aqua pluvialis detegit sales terrae et mensurat oxidationem cupri.',
-    effectSummaryPt:
-      'Convoca chuva leve, detecta sais e minérios terrosos e oxida blocos de cobre vizinhos.',
-    offhandHintPt: 'Bloco de Cobre: recebe a aceleração sazonal da oxidação.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 45,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_salts' },
-    polarityOp: { kind: 'alchemy', variant: 'copper_oxidize' },
-    visual: {
-      preset: 'ars_magna:quadrature_squares',
-      glyphRow: 3,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: -74,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'liquid.water',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.02,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 11,
-    baseRadius: 5.5,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt:
-      'Mineralogia de Kircher (AMS I pp. 85–87): Sais, Sucos e pátina de Vênus/Cobre.',
-  },
-  {
-    figure: 'IV',
-    code: 'DFK',
-    letters: ['D', 'F', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Baliza do Pêndulo Preciso',
-    titleLatin: 'Index Penduli Exacti',
-    propositionPt:
-      'A aritmética temporal reconduz o viajante ao marco certo, recolhe minérios e desfaz fardos.',
-    propositionLatin:
-      'Arithmetica temporis revocat viatorem, colligit metallica et solvit fasciculos.',
-    effectSummaryPt:
-      'Retorna à âncora registrada, atrai apenas minérios caídos e desempacota blocos compactados.',
-    offhandHintPt: 'Minério ou Bloco Compacto: prioridade na separação aritmética.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 84,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'instrument_music', variant: 'magnet_ores_only' },
-    polarityOp: { kind: 'instrument_music', variant: 'unpack_items' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 5,
-      spinDeg: -110,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 60,
-    baseRange: 16,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #84 Arithmetica: cômputo exato no retorno e triagem dos frutos da mina.',
-  },
+  ],
 
-  // ============================================================================
-  // DG* — Duratio × Finis / Voluntas (Evacuação cap. DG §§112–113)
-  // Species peregrinae e fim que sacia o apetite; noite lunar, marés e descanso.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DGB',
-    letters: ['D', 'G', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Noite de Prata e Repouso',
-    titleLatin: 'Nox Argentea Quietis',
-    propositionPt:
-      'Na vigília prateada da Lua, o fim bem ordenado repousa as feridas e fortalece o escudo vital.',
-    propositionLatin: 'Sub argentea Luna finis ordinatus reficit vulnera et roborat scutum vitae.',
-    effectSummaryPt:
-      'Conduz o céu à noite (hora da Água/Fleuma), dispara cura imediata e regenera proteção.',
-    offhandHintPt: 'Prata ou Lágrima de Ghast: intensifica a onda curativa noturna.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 58,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'time_night_aqua' },
-    secondaryOp: { kind: 'life_social', variant: 'heal_burst' },
-    polarityOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    visual: {
-      preset: 'ars_magna:seraphic_vortex',
-      glyphRow: 0,
-      glyphCol: 10,
-      arms: 8,
-      spinDeg: 48,
-      height: 3.4,
+  // ── DG·: duration by the End: what is reached at the term ─────────────────
+  [
+    'DGB',
+    'Novena',
+    'Novena',
+    'Conjurada em nove dias seguidos. Cada dia dá 2 de vida por dia já rezado; no nono, Regeneração, Resistência e Força por 10 min. Faltar um dia recomeça.',
+    'A oração perseverante chega ao fim que pediu.',
+    'Tríduo: basta três dias seguidos, e o dom é para os aliados a até 10 blocos, por 3 min.',
+    15,
+    60,
+    (c) => {
+      const [day = -9, count = 0] = String(c.recall('dias') ?? '')
+        .split(' ')
+        .map(Number);
+      if (c.day === day) return c.fail(`Hoje já foi rezada: dia ${count}.`);
+      const goal = c.inv ? 3 : 9;
+      const n = c.day === day + 1 && count < goal ? count + 1 : 1;
+      c.store('dias', `${c.day} ${n}`);
+      c.say(`Dia ${n} de ${goal}.`);
+      if (n < goal) return c.heal(c.me, n * 2);
+      for (const f of c.inv ? c.folk(10) : [c.me]) {
+        for (const gift of ['regeneration', 'resistance', 'strength']) {
+          c.fx(f, gift, c.inv ? 180 : 600);
+        }
+      }
     },
-    sound: {
-      primarySoundId: 'random.orb',
-      secondarySoundId: 'note.chime',
-      pitchOffset: 0.16,
+  ],
+  [
+    'DGC',
+    'Rumo Traçado',
+    'Cursus Directus',
+    'Marca o ponto mirado como destino: por 40 s, cada passo que o aproxima dele dá Velocidade; o que o afasta, não.',
+    'O anjo não vagueia: move-se para o fim.',
+    'O ponto mirado é o perigo: a velocidade vem de cada passo que o afasta dele.',
+    8,
+    18,
+    (c) => {
+      const goal = c.top;
+      let last = dist(c.at, goal);
+      c.every(0.5, 80, () => {
+        const now = dist(c.at, goal);
+        const good = c.inv ? now > last + 0.3 : now < last - 0.3;
+        last = now;
+        if (good) c.fx(c.me, 'speed', 1.5, 4);
+        return c.inv ? now < 48 : now > 2;
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 54,
-    baseRange: 8,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. DG §§112–113 e Hortulus Medicus (21h–03h: Aqua/Fleuma, Lua/Prata).',
-  },
-  {
-    figure: 'IV',
-    code: 'DGC',
-    letters: ['D', 'G', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Maré Lunar da Passagem',
-    titleLatin: 'Aestus Lunaris Transitus',
-    propositionPt:
-      'O apetite das águas segue o passo da Lua, erguendo marés velozes e algas nutritivas no fundo.',
-    propositionLatin: 'Appetitus aquarum sequitur Lunam, excitans aestum velocem et algas maris.',
-    effectSummaryPt:
-      'Chama a noite lunar, impulsiona nado veloz na correnteza e cultiva algas subaquáticas.',
-    offhandHintPt: 'Alga ou Prisma: amplia o impulso e a vegetação marinha.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 96,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'time_night_aqua' },
-    secondaryOp: { kind: 'space_time', variant: 'aquatic_surge' },
-    polarityOp: { kind: 'botany', variant: 'aquatic_kelp' },
-    visual: {
-      preset: 'ars_magna:tidal_surge',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 4,
-      spinDeg: 86,
-      height: 3.2,
+  ],
+  [
+    'DGD',
+    'Eclipse',
+    'Eclipsis',
+    'Cega os inimigos a até 14 blocos por 8 s; quando a luz volta, ela os fere 8, e aos mortos-vivos o dobro.',
+    'O eclipse assusta enquanto dura e se cumpre no fim, quando o sol reaparece.',
+    'A sombra cobre os seus: por 8 s você e os aliados a até 8 blocos somem; no fim, a luz os cura 6.',
+    18,
+    30,
+    (c) => {
+      const under = c.inv ? c.folk(8) : c.foes(14);
+      if (under.length === 0) return c.fail('O eclipse não cobre ninguém.');
+      for (const e of under) c.fx(e, c.inv ? 'invisibility' : 'blindness', 8);
+      c.after(8, () => {
+        c.circle('star', c.at, 8);
+        for (const e of under) {
+          const n = c.now(e);
+          if (c.inv) c.heal(n, 6);
+          else c.hurt(n, n?.isUndead ? 16 : 8, 'fire');
+        }
+      });
     },
-    sound: {
-      primarySoundId: 'conduit.activate',
-      secondarySoundId: 'random.splash',
-      pitchOffset: 0.08,
+  ],
+  [
+    'DGE',
+    'Bom Ladrão',
+    'Bonus Latro',
+    'Só vale na última hora: com 5 de vida ou menos, cura 14, limpa os males e aquieta os inimigos a até 6 blocos.',
+    'No fim de tudo ainda houve tempo, e foi ouvido no mesmo dia.',
+    'Vale para o aliado mais próximo que estiver abaixo de um quarto da vida.',
+    14,
+    90,
+    (c) => {
+      const who = c.inv
+        ? c
+            .folk(14)
+            .slice(1)
+            .find((f) => share(f) <= 0.25)
+        : c.me;
+      if (!who || (!c.inv && c.hp > 5)) return c.fail('Ainda não é a última hora.');
+      c.heal(who, 14);
+      c.cleanse(who);
+      for (const e of c.foes(6, who.location)) {
+        c.fx(e, 'weakness', 6, 5);
+        c.fx(e, 'slowness', 6, 5);
+      }
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Arbor Coelestialis: influência da Lua/Prata sobre marés e navegação.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGD',
-    letters: ['D', 'G', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Mortalha Glacial do Fim',
-    titleLatin: 'Velum Glaciale Finis',
-    propositionPt:
-      'O fim privativo encerra a soberba do inimigo num casulo de gelo que racha toda armadura.',
-    propositionLatin: 'Finis privationis claudit hostilem in glacie et frangit munimen durabile.',
-    effectSummaryPt:
-      'Prende o alvo em prisão glacial, aplica marca de fraqueza e estilhaça sua defesa.',
-    offhandHintPt: 'Gelo Compactado: aprofunda o tempo de aprisionamento e vulnerabilidade.',
-    arborId: 'aeviternalis',
-    arborPart: 'branchae',
-    formaId: 17,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    secondaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    polarityOp: { kind: 'combat_moral', variant: 'armor_shatter' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 0,
-      glyphCol: 2,
-      arms: 7,
-      spinDeg: -124,
-      height: 2.9,
+  ],
+  [
+    'DGF',
+    'Último Pensamento',
+    'Ultima Cogitatio',
+    'Por 90 s, cada inimigo que você derrota revela, ao morrer, onde estão os outros da sua espécie a até 32 blocos.',
+    'No fim, a imaginação volta aos seus.',
+    'Revela onde está o baú mais próximo a até 10 blocos do lugar em que ele caiu.',
+    11,
+    60,
+    (c) =>
+      c.when('kill', 90, (ev) => {
+        const seen = c.inv
+          ? c.find('chest', 10, ev.at, 1)
+          : c
+              .foes(32)
+              .filter((e) => e.typeId === ev.e?.typeId && e.id !== ev.e.id)
+              .slice(0, 4)
+              .map((e) => e.location);
+        if (seen.length === 0) return;
+        c.say(`${seen.length} à vista.`);
+        c.every(1, 6, () => {
+          for (const p of seen) c.beam('soul', ev.at, p);
+        });
+      }),
+  ],
+  [
+    'DGG',
+    'Argos à Espera',
+    'Argus Exspectans',
+    'O animal domado mais próximo fica aqui, guardado, por até 10 min. Se você se afastar 25 blocos e voltar, ele e você se curam por inteiro.',
+    'Argos esperou vinte anos por Ulisses, e o reconheceu antes de todos.',
+    'O animal não espera: sempre que ficar a mais de 20 blocos de você, aparece ao seu lado.',
+    11,
+    90,
+    (c) => {
+      const pet = c.folk(6).find((f) => f.isTamed);
+      if (!pet) return c.fail('Falta um companheiro domado a 6 blocos.');
+      const home = pet.location;
+      let far = false;
+      c.every(c.inv ? 3 : 1, c.inv ? 200 : 600, () => {
+        const n = c.now(pet);
+        if (c.inv) {
+          if (n && dist(n.location, c.at) > 20) c.move(n, c.ground(c.ahead(-2), 3));
+          return true;
+        }
+        if (n && dist(n.location, home) > 2) c.move(n, home);
+        c.fx(n, 'resistance', 2, 4);
+        const away = dist(c.at, home);
+        if (away > 25) far = true;
+        if (!far || away > 5) return true;
+        c.heal(pet, 40);
+        c.heal(c.me, 40);
+        c.circle('heart', home, 1.5);
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.18,
+  ],
+  [
+    'DGH',
+    'Colher na Hora',
+    'Suo Tempore Metere',
+    'Por 8 min, toda planta a até 6 blocos daqui que ficar madura é colhida e replantada na mesma hora, sem você por perto.',
+    'Cada fruto tem seu fim, e a boa colheita não chega antes nem depois.',
+    'Só avisa: por 8 min, diz quando a horta estiver toda madura.',
+    16,
+    200,
+    (c) => {
+      const field = c.at;
+      const crops = (): Vec[] => c.find('crop', 6, field, 60);
+      if (crops().length === 0) return c.fail('Não há horta aqui.');
+      c.every(10, 48, () => {
+        const all = crops();
+        if (!c.inv) {
+          for (const p of all) c.reap(p);
+          return true;
+        }
+        if (!all.every((p) => c.ripe(p))) return true;
+        c.say('A horta está madura.');
+        c.sound('random.levelup', 1.2);
+        return false;
+      });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 56,
-    baseRange: 12,
-    baseRadius: 4.0,
-    basePower: 11,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Cap. EG/DG: fim de privação encerrando a resistência do adversário.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGE',
-    letters: ['D', 'G', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sentença do Frio Atraente',
-    titleLatin: 'Sententia Frigoris Attrahentis',
-    propositionPt:
-      'A atração orientada ao fim congrega o inimigo enfraquecido para receber golpe conclusivo.',
-    propositionLatin: 'Attractio ad finem congregat debilem et perficit sententiam durabilem.',
-    effectSummaryPt:
-      'Marca inimigos com fraqueza, puxa-os em vórtice centrípeto e executa alvos debilitados.',
-    offhandHintPt: 'Lágrima de Ghast ou Ferro: reforça o vórtice e o limiar de execução.',
-    arborId: 'aeviternalis',
-    arborPart: 'flores',
-    formaId: 29,
-    element: 'Ignis',
-    primaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    secondaryOp: { kind: 'combat_moral', variant: 'centripetal_vortex' },
-    polarityOp: { kind: 'combat_moral', variant: 'teleologic_execute' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 2,
-      glyphCol: 11,
-      arms: 6,
-      spinDeg: -118,
-      height: 2.8,
+  ],
+  [
+    'DGI',
+    'O Tempo sobre a Pedra',
+    'Tempus super Lapidem',
+    'Envelhece a construção a até 4 blocos do ponto mirado: tijolos racham e criam musgo, pedregulho fica musgoso.',
+    'Toda pedra lavrada vai para o seu fim, que é a ruína, e a ruína tem beleza.',
+    'Rejuvenesce: tira o musgo e fecha as rachaduras.',
+    9,
+    5,
+    (c) => {
+      const age: readonly (readonly [string, string])[] = [
+        ['stone_bricks', 'mossy_stone_bricks'],
+        ['cobblestone', 'mossy_cobblestone'],
+        ['deepslate_bricks', 'cracked_deepslate_bricks'],
+        ['deepslate_tiles', 'cracked_deepslate_tiles'],
+      ];
+      const table = c.inv
+        ? [
+            ...age.map(([a, b]) => [b, a] as const),
+            ['cracked_stone_bricks', 'stone_bricks'] as const,
+          ]
+        : age;
+      const works = c.find(
+        table.map(([a]) => `minecraft:${a}`),
+        4,
+        c.spot,
+        48,
+      );
+      if (works.length === 0) return c.fail('Não há obra de pedra ali.');
+      works.forEach((p, i) => {
+        const kind = bare(c.type(p));
+        const to = table.find(([a]) => a === kind)?.[1];
+        if (!to || (!c.inv && i % 3 === 2)) return;
+        c.turn(p, !c.inv && kind === 'stone_bricks' && i % 2 === 0 ? 'cracked_stone_bricks' : to);
+      });
     },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'beacon.power',
-      pitchOffset: -0.14,
+  ],
+  [
+    'DGK',
+    'Eixo Transversal da Ordem (DGK)',
+    'Triangulum Transversum DGK',
+    'Por 60 s, vale a ordem dos atos: agachar, depois pular, depois golpear, em até 4 s. O golpe em ordem fere o triplo e alcança 3 blocos em volta.',
+    'Duração, fim e o mínimo: cada ato no seu lugar, e o último colhe os primeiros.',
+    'A ordem inversa: golpear, pular, agachar, em até 4 s, cura 8 e tira um mal.',
+    20,
+    45,
+    (c) => {
+      const order = c.inv
+        ? (['strike', 'jump', 'sneak'] as const)
+        : (['sneak', 'jump', 'strike'] as const);
+      let step = 0;
+      let since = 0;
+      order.forEach((deed, i) => {
+        c.when(deed, 60, (ev) => {
+          const late = Math.abs(c.clock - since) > 80;
+          if (i === 0) {
+            step = 1;
+            since = c.clock;
+            return;
+          }
+          if (step !== i || late) {
+            step = 0;
+            return;
+          }
+          step += 1;
+          if (step < 3) return;
+          step = 0;
+          c.circle('star', c.at, 2);
+          if (c.inv) {
+            c.heal(c.me, 8);
+            const ill = c.effects(c.me).find((x) => HARMFUL.test(x.id));
+            if (ill) c.unfx(c.me, ill.id);
+            return;
+          }
+          ev.n *= 3;
+          for (const e of c.foes(3, ev.at)) if (e.id !== ev.e?.id) c.hurt(e, ev.n / 2);
+        });
+      });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 56,
-    baseRange: 12,
-    baseRadius: 5.5,
-    basePower: 11,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Arbor Aeviternalis: complementa finium na consumação do combate.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGF',
-    letters: ['D', 'G', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vigília Noturna da Lua',
-    titleLatin: 'Vigilia Nocturna Lunae',
-    propositionPt:
-      'A imaginação noturna percebe o oco oculto sob a pedra e recua a salvo antes da emboscada.',
-    propositionLatin:
-      'Imaginatio lunaris cognoscit cavernas latentes et retrahit corpus a periculo.',
-    effectSummaryPt:
-      'Convoca a noite, realiza sonar de cavernas subterrâneas e prepara recuo evasivo ágil.',
-    offhandHintPt: 'Quartzo ou Bússola: amplia o alcance da detecção de fendas.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 31,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'time_night_aqua' },
-    secondaryOp: { kind: 'alchemy', variant: 'sonar_cavities' },
-    polarityOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 1,
-      glyphCol: 10,
-      arms: 5,
-      spinDeg: -66,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'block.sculk_sensor.clicking',
-      secondarySoundId: 'mob.phantom.flap',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 46,
-    baseRange: 13,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #31 Phantasma e faculdade imaginativa regida pela Lua.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGG',
-    letters: ['D', 'G', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Retorno ao Lar Desejado',
-    titleLatin: 'Reditus ad Domum Optatam',
-    propositionPt:
-      'O apetite satisfeito descansa no lugar amado, onde o banquete restaura forças sob abrigo.',
-    propositionLatin: 'Appetitus satiatus quiescit in loco dilecto cum refectione et pace.',
-    effectSummaryPt:
-      'Teleporta de volta à âncora, concede banquete de saciedade e abre santuário acolhedor.',
-    offhandHintPt: 'Pão Dourado ou Bolo: intensifica a saciedade ao retornar.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'life_social', variant: 'satiety_banquet' },
-    polarityOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 0,
-      glyphCol: 14,
-      arms: 7,
-      spinDeg: -54,
-      height: 3.6,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 64,
-    baseRange: 16,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. DG: fim último que aquieta a vontade em repouso seguro.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGH',
-    letters: ['D', 'G', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Frio do Pomar Serôdio',
-    titleLatin: 'Frigus Pomarii Serotini',
-    propositionPt:
-      'A aragem outonal retarda pragas vorazes enquanto colhe e replanta os frutos amadurecidos.',
-    propositionLatin: 'Aura serotina refrenat noxia et ordinat messem bacarum cum renovatione.',
-    effectSummaryPt:
-      'Esfria e retarda hostis no campo, faz florescer arbustos de bagas e colhe replantando.',
-    offhandHintPt: 'Baga Doce ou Enxada: amplia a área colhida e renovada.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 78,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'botany', variant: 'berry_bloom' },
-    polarityOp: { kind: 'botany', variant: 'harvest_replant' },
-    visual: {
-      preset: 'ars_magna:botanical_spiral',
-      glyphRow: 2,
-      glyphCol: 13,
-      arms: 6,
-      spinDeg: -80,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #78 Potentia, Obiectum, Actus no ciclo outonal de colheita.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGI',
-    letters: ['D', 'G', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Cálice do Basalto Pacificado',
-    titleLatin: 'Calix Basalti Pacati',
-    propositionPt:
-      'O fluxo ígneo acolhe a forma de degraus estáveis, guiando a descida firme rumo ao estrato.',
-    propositionLatin: 'Fluxus igneus recipit formam graduum stabilium ad descensum securum.',
-    effectSummaryPt:
-      'Solidifica lava em basalto sob os pés, esculpe terraços escalonados e abre escada abaixo.',
-    offhandHintPt: 'Basalto ou Pedra Lisa: estabiliza a largura dos terraços esculpidos.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 30,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    secondaryOp: { kind: 'terrain', variant: 'step_terrace' },
-    polarityOp: { kind: 'terrain', variant: 'stair_down' },
-    visual: {
-      preset: 'ars_magna:seismic_ring',
-      glyphRow: 3,
-      glyphCol: 3,
-      arms: 8,
-      spinDeg: 52,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'liquid.lava',
-      pitchOffset: -0.1,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #30 Receptio: a matéria incandescente acolhendo traçado geométrico.',
-  },
-  {
-    figure: 'IV',
-    code: 'DGK',
-    letters: ['D', 'G', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Eixo Transversal da Ordem (DGK)',
-    titleLatin: 'Triangulum Transversum DGK',
-    propositionPt:
-      'Corda transversal de Duração, Vontade e Glória que preserva o instrumento e o lugar.',
-    propositionLatin:
-      'Sub nocte lunari instinctus fidelis excitat custodes vigiles usque ad auroram.',
-    effectSummaryPt:
-      'Repara o equipamento principal e grava a Âncora Cartográfica na posição atual.',
-    offhandHintPt: 'Osso ou Flor: reforça a lealdade e a permanência da escolta.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 99,
-    element: 'Aqua',
-    primaryOp: { kind: 'instrument_music', variant: 'repair_mainhand' },
-    secondaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    polarityOp: { kind: 'space_time', variant: 'recall_anchor' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 3,
-      glyphCol: 10,
-      arms: 7,
-      spinDeg: 64,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 62,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 8,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Forma #99 Oratio: velar na noite acompanhado por criaturas aliadas.',
-  },
+  ],
 
-  // ============================================================================
-  // DH* — Duratio × Virtus / Maioritas (Evacuação cap. DH §§114–115)
-  // Augmentativum / maiorativum na geração e corrupção; crescimento, vigor e resistência.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DHB',
-    letters: ['D', 'H', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Robustez das Horas Sagradas',
-    titleLatin: 'Robur Horarum Sacrarum',
-    propositionPt:
-      'O vigor maiorativo multiplica a permanência da graça protetora e converte o cansaço em escudo.',
-    propositionLatin: 'Virtus maiorativa auget durationem gratiae et mutat lassitudinem in scutum.',
-    effectSummaryPt:
-      'Prolonga buffs ativos, regenera proteção vital e purga debuffs em Absorção dourada.',
-    offhandHintPt: 'Maçã Dourada ou Estrela: amplifica a duração e a Absorção.',
-    arborId: 'aeviternalis',
-    arborPart: 'truncus',
-    formaId: 64,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    secondaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    polarityOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    visual: {
-      preset: 'ars_magna:solar_sanctuary',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 5,
-      spinDeg: 76,
-      height: 3.7,
+  // ── DH·: duration by the Greater: what grows with time ────────────────────
+  [
+    'DHB',
+    'Talentos Rendidos',
+    'Talenta Reddita',
+    'Você entrega 20 de experiência; em 4 min, se tiver trabalhado (quebrado 30 blocos ou vencido 5 inimigos), recebe 50.',
+    'O senhor voltou depois de muito tempo e pediu contas do que confiou.',
+    'O talento enterrado: guarda 30 de experiência em lugar seguro, sem render; conjurar de novo devolve os 30.',
+    8,
+    240,
+    (c) => {
+      if (c.inv) {
+        if (Number(c.recall('cova') ?? 0) > 0) {
+          c.store('cova', null);
+          return c.xp(30);
+        }
+        if (c.level < 4) return c.fail('Falta experiência para enterrar.');
+        c.xp(-30);
+        c.store('cova', 30);
+        return c.say('Enterrado: 30.');
+      }
+      if (c.level < 3) return c.fail('Falta experiência para confiar.');
+      c.xp(-20);
+      let work = 0;
+      c.when('mine', 240, () => {
+        work += 1;
+      });
+      c.when('kill', 240, () => {
+        work += 6;
+      });
+      c.after(239, () => {
+        if (work >= 30) c.xp(50);
+        c.say(work >= 30 ? 'Servo bom e fiel.' : 'O talento não rendeu.');
+      });
     },
-    sound: {
-      primarySoundId: 'beacon.power',
-      secondarySoundId: 'block.amethyst_block.chime',
-      pitchOffset: 0.2,
+  ],
+  [
+    'DHC',
+    'Peso da Altura',
+    'Pondus Altitudinis',
+    'Por 60 s, cada segundo que você passa no ar soma 3 ao próximo golpe, até 18, e a queda não fere.',
+    'Quanto mais tempo no alto, com mais força se desce.',
+    'Cada segundo no ar vira 2 de cura ao tocar o chão, até 12.',
+    15,
+    50,
+    (c) => {
+      let air = 0;
+      c.every(0.5, 120, () => {
+        if (c.me.onGround === false) air = Math.min(12, air + 1);
+        else if (c.inv && air > 1) {
+          c.heal(c.me, air);
+          air = 0;
+        }
+      });
+      c.when('hurt', 60, (ev) => ev.kind === 'fall' && ev.stop());
+      if (!c.inv)
+        c.when('strike', 60, (ev) => {
+          ev.n += air * 1.5;
+          air = 0;
+        });
     },
-    baseFocusCost: 19,
-    baseCooldownTicks: 60,
-    baseRange: 8,
-    baseRadius: 5.5,
-    basePower: 10,
-    baseDurationTicks: 280,
-    doctrineNotePt: 'Cap. DH §§114–115: augmentativum sustentando a virtude vital.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHC',
-    letters: ['D', 'H', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sopro da Aurora Dilatada',
-    titleLatin: 'Flatus Aurorae Dilatatae',
-    propositionPt:
-      'Na hora sanguínea do Ar, o acorde harmônico acelera o braço operário e facilita passos etéreos.',
-    propositionLatin:
-      'In hora sanguinea concentus musicus auget celeritatem operis et gressum levem.',
-    effectSummaryPt:
-      'Avança para a alvorada, entoa acorde de Pressa (Musurgia) e executa micro-passo de fase.',
-    offhandHintPt: 'Pena ou Bloco de Nota: amplia o vigor da Pressa harmônica.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 92,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'time_dawn_aer' },
-    secondaryOp: { kind: 'instrument_music', variant: 'musurgia_haste_chord' },
-    polarityOp: { kind: 'space_time', variant: 'micro_step_phase' },
-    visual: {
-      preset: 'ars_magna:angelic_wings',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 8,
-      spinDeg: -52,
-      height: 3.3,
+  ],
+  [
+    'DHD',
+    'Idade do Mundo',
+    'Aetas Mundi',
+    'Dá Absorção por 2 min conforme a idade deste mundo: um grau a cada 10 dias vividos nele, até oito.',
+    'Os céus contam os dias, e o que é antigo cresce em peso.',
+    'A juventude do mundo: nos primeiros 20 dias, Velocidade e Pressa por 2 min; depois, nada.',
+    13,
+    120,
+    (c) => {
+      if (c.inv) {
+        if (c.day > 20) return c.fail('O mundo já não é jovem.');
+        c.fx(c.me, 'speed', 120, 2);
+        return c.fx(c.me, 'haste', 120, 2);
+      }
+      c.fx(c.me, 'absorption', 120, Math.max(1, Math.min(8, Math.floor(c.day / 10))));
+      c.say(`Dia ${c.day}.`);
     },
-    sound: {
-      primarySoundId: 'note.chime',
-      secondarySoundId: 'mob.enderdragon.flap',
-      pitchOffset: 0.18,
+  ],
+  [
+    'DHE',
+    'Fermento na Massa',
+    'Fermentum',
+    'Por 60 s, a cada 6 s, dois trigos da sua mochila crescem em um pão.',
+    'Um pouco de fermento leveda a massa toda, contanto que se espere.',
+    'Curtume: a cada 6 s, três carnes podres viram um couro.',
+    9,
+    45,
+    (c) => {
+      const [from, n, to] = c.inv
+        ? (['rotten_flesh', 3, 'leather'] as const)
+        : (['wheat', 2, 'bread'] as const);
+      if (c.count(`minecraft:${from}`) < n)
+        return c.fail(c.inv ? 'Falta carne podre.' : 'Falta trigo.');
+      c.every(6, 10, () => {
+        if (!c.take(from, n)) return false;
+        c.give(to);
+        return true;
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Arca Musarithmica de Kircher e hora do Sangue (Lavinheta fól. 351).',
-  },
-  {
-    figure: 'IV',
-    code: 'DHD',
-    letters: ['D', 'H', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Glaciação Maiorativa',
-    titleLatin: 'Glaciatio Maiorativa',
-    propositionPt:
-      'A substância fria expandida cristaliza águas em torno e fecha em redoma imóvel o inimigo audaz.',
-    propositionLatin:
-      'Substantia frigoris ampliata congelat aquam et claudit hostem in immobilitate.',
-    effectSummaryPt:
-      'Congela ampla área aquática, ergue redoma translúcida e suspende hostis em estase.',
-    offhandHintPt: 'Gelo Azul ou Vidro: estende o raio do domo e da estase.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 14,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'freeze_water' },
-    secondaryOp: { kind: 'terrain', variant: 'glass_dome' },
-    polarityOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    visual: {
-      preset: 'ars_magna:aquatic_gyre',
-      glyphRow: 0,
-      glyphCol: 15,
-      arms: 6,
-      spinDeg: 98,
-      height: 3.1,
+  ],
+  [
+    'DHF',
+    'Saudade',
+    'Desiderium Patriae',
+    'Quanto mais longe da sua âncora (o lugar gravado), mais Regeneração: um grau a cada 150 blocos, até três, por 20 s.',
+    'A lembrança cresce com a distância, e sustenta.',
+    'A alegria de voltar: a menos de 40 blocos da âncora, Velocidade, Pressa e 8 de vida.',
+    13,
+    40,
+    (c) => {
+      const home = c.anchor;
+      if (!home) return c.fail('Você ainda não gravou um lugar.');
+      const away = home.dim === c.dim ? dist(home, c.at) : 450;
+      if (c.inv) {
+        if (away > 40) return c.fail(`Faltam ${Math.round(away)} blocos para casa.`);
+        c.fx(c.me, 'speed', 40, 2);
+        c.fx(c.me, 'haste', 40, 2);
+        return c.heal(c.me, 8);
+      }
+      const grade = Math.min(3, Math.floor(away / 150));
+      if (grade === 0) return c.fail('Perto demais para a saudade.');
+      c.fx(c.me, 'regeneration', 20, grade);
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'block.bell.hit',
-      pitchOffset: -0.14,
+  ],
+  [
+    'DHG',
+    'Paciência do Caçador',
+    'Patientia Venatoris',
+    'Por 60 s, cada segundo que você mantém um inimigo na mira sem atirar soma 3 à próxima flecha contra ele, até 24.',
+    'O sentido se aguça quanto mais tempo se detém num só objeto.',
+    'Manter um animal na mira o amansa: a cada segundo ele cura 1; aos 10 s, vem até você.',
+    13,
+    45,
+    (c) => {
+      let prey = '';
+      let gaze = 0;
+      c.every(1, 60, () => {
+        const e = c.sight(32);
+        if (!e || e.isHostile === c.inv) return;
+        gaze = e.id === prey ? gaze + 1 : 1;
+        prey = e.id;
+        if (!c.inv) return;
+        c.heal(e, 1);
+        if (gaze === 10) c.pull(e, c.at, 1.4);
+      });
+      if (!c.inv)
+        c.when('shot', 60, (ev) => {
+          if (ev.e?.id !== prey) return;
+          c.hurt(ev.e, Math.min(24, gaze * 3));
+          gaze = 0;
+        });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 54,
-    baseRange: 11,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #14 Substantia: ampliação da qualidade fria em redoma durável.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHE',
-    letters: ['D', 'H', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Tempestade Crescente de Ferro',
-    titleLatin: 'Procella Crescens Ferri',
-    propositionPt:
-      'O trovão maiorativo desperta a força férrea de Marte, erguendo colosso que repele a invasão.',
-    propositionLatin: 'Tonitruum maiorativum excitat robur ferri et repellit impetum adversantium.',
-    effectSummaryPt:
-      'Convoca tempestade elétrica, invoca golem de ferro aliado e afasta inimigos em onda radial.',
-    offhandHintPt: 'Bloco ou Barra de Ferro: fortalece a resistência do colosso convocado.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 73,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'weather_thunder' },
-    secondaryOp: { kind: 'life_social', variant: 'summon_iron_golem' },
-    polarityOp: { kind: 'combat_moral', variant: 'centrifugal_push' },
-    visual: {
-      preset: 'ars_magna:thunder_lance',
-      glyphRow: 1,
-      glyphCol: 7,
-      arms: 7,
-      spinDeg: -114,
-      height: 3.4,
+  ],
+  [
+    'DHH',
+    'Árvore do Avô',
+    'Arbor Avi',
+    'Mire uma árvore e entregue-lhe o dia de hoje. Voltando a ela noutro dia, ela dá uma maçã por dia passado, até vinte, e recomeça.',
+    'Planta-se a árvore para quem virá depois: ela cresce enquanto a vida passa.',
+    'Dá sombra em vez de fruto: 1 de vida por dia passado, a todos os que estiverem a até 6 blocos.',
+    10,
+    20,
+    (c) => {
+      const trunk = c.is(c.spot, 'log') ? c.spot : c.find('log', 3, c.spot, 1)[0];
+      if (!trunk) return c.fail('Mire uma árvore.');
+      const [x = 0, z = 0, day = -1] = String(c.recall('tronco') ?? '0 0 -1')
+        .split(' ')
+        .map(Number);
+      const same = day >= 0 && Math.hypot(x - trunk.x, z - trunk.z) <= 4;
+      const gone = same ? Math.min(20, c.day - day) : 0;
+      if (same && gone <= 0) return c.fail('Ainda é o mesmo dia. Volte amanhã.');
+      c.store('tronco', `${trunk.x} ${trunk.z} ${c.day}`);
+      if (!same) return c.say('A árvore guardou o dia de hoje.');
+      if (c.inv) for (const f of c.folk(6)) c.heal(f, gone);
+      else c.item('apple', plus(trunk, 1, 1, 0), gone);
+      c.say(`${gone} dia(s) passados.`);
     },
-    sound: {
-      primarySoundId: 'item.trident.thunder',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.1,
+  ],
+  [
+    'DHI',
+    'Água Mole em Pedra Dura',
+    'Gutta Cavat Lapidem',
+    'Havendo água a até 6 blocos, ela cava a pedra mirada: a cada 2 s caem as pedras mais próximas, num buraco que vai crescendo, por 24 s.',
+    'A gota fura a pedra não pela força, mas por cair muitas vezes.',
+    'A água é que endurece: a cada 2 s, dois blocos de água a até 6 viram pedra.',
+    14,
+    26,
+    (c) => {
+      if (c.find('water', 6, c.spot, 1).length === 0) return c.fail('Falta água por perto.');
+      if (!c.inv && !c.is(c.spot, 'stone')) return c.fail('Mire a pedra.');
+      const heart = c.spot;
+      c.every(2, 12, (beat) => {
+        if (c.inv) {
+          const wet = c.find('water', 6, heart, 2);
+          for (const p of wet) c.turn(p, 'cobblestone');
+          return wet.length > 0;
+        }
+        for (const p of c.find('stone', 4, heart, 2 + Math.floor(beat / 3))) c.dig(p);
+        c.spark('drop', heart);
+        return true;
+      });
     },
-    baseFocusCost: 22,
-    baseCooldownTicks: 76,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 11,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Marte/Ferro em maioridade gerando proteção cívica e repulsão física.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHF',
-    letters: ['D', 'H', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Degelo Fecundo das Águas',
-    titleLatin: 'Solutio Fecunda Aquarum',
-    propositionPt:
-      'O gelo fundido por virtude crescente multiplica as ervas marinhas e refina a quinta essência.',
-    propositionLatin:
-      'Glacies soluta maiori virtute alit plantas marinas et educit quintam essentiam.',
-    effectSummaryPt:
-      'Derrete gelo próximo, propaga algas nos fundos líquidos e extrai quinta essência alquímica.',
-    offhandHintPt: 'Frasco de Vidro ou Alga: maximiza a extração destilada.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 76,
-    element: 'Aqua',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'botany', variant: 'aquatic_kelp' },
-    polarityOp: { kind: 'alchemy', variant: 'extract_quintessence' },
-    visual: {
-      preset: 'ars_magna:alchemical_prism',
-      glyphRow: 2,
-      glyphCol: 10,
-      arms: 8,
-      spinDeg: 60,
-      height: 2.8,
+  ],
+  [
+    'DHK',
+    'Relógio da Vida',
+    'Horologium Vitae',
+    'Um relógio de quatro horas bate por 60 s, uma a cada 3 s: vida, saciedade, mana, conserto, e de novo, cada volta um pouco mais.',
+    'A roda do tempo, bem ajustada, dá a cada hora o seu bem.',
+    'O relógio anda ao contrário no inimigo mirado: a cada batida perde vida, passo, força, vista.',
+    24,
+    60,
+    (c) => {
+      const e = c.foe();
+      if (c.inv && !e) return c.fail('Mire de quem é o relógio.');
+      c.every(3, 20, (beat) => {
+        const hour = beat % 4;
+        const round = 1 + Math.floor(beat / 4);
+        if (c.inv) {
+          const n = c.now(e);
+          if (hour === 0) c.hurt(n, 2 + round);
+          else c.fx(n, ['slowness', 'weakness', 'blindness'][hour - 1] ?? 'slowness', 3, round);
+          return n !== null;
+        }
+        if (hour === 0) c.heal(c.me, round);
+        else if (hour === 1) c.feed(round);
+        else if (hour === 2) c.addMana(round);
+        else c.repair(round * 2, 'all');
+        return true;
+      });
     },
-    sound: {
-      primarySoundId: 'liquid.water',
-      secondarySoundId: 'block.enchanting_table.use',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Rupescissa & Lavinheta: Quinta Essentia colhida da transição gelo→água.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHG',
-    letters: ['D', 'H', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Chuva Nutritiva das Raízes',
-    titleLatin: 'Pluvia Nutritiva Radicum',
-    propositionPt:
-      'A difusão das águas expande tapetes de musgo vivo e auxilia a colheita ordenada da mata.',
-    propositionLatin:
-      'Diffusio pluviae dilatat muscum virentem et facilitat caedem ordinatam silvae.',
-    effectSummaryPt:
-      'Invoca chuva, esporula musgo sobre pedras úmidas e derruba árvores em cadeia BFS.',
-    offhandHintPt: 'Machado ou Musgo: amplia a cobertura de musgo ou corte limpo.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 33,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'weather_rain' },
-    secondaryOp: { kind: 'botany', variant: 'sporulate_moss' },
-    polarityOp: { kind: 'botany', variant: 'fell_tree_bfs' },
-    visual: {
-      preset: 'ars_magna:arbor_canopy',
-      glyphRow: 2,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: -68,
-      height: 3.5,
-    },
-    sound: {
-      primarySoundId: 'ambient.weather.rain',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.04,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 12,
-    baseRadius: 6.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #33 Diffusio: nutrição pluvial servindo à silvicultura racional.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHH',
-    letters: ['D', 'H', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Longevidade da Seiva Astral',
-    titleLatin: 'Longaevitas Suci Astralis',
-    propositionPt:
-      'A dupla virtude estende o vigor corporal, apressa a colheita inteira e expurga venenos.',
-    propositionLatin:
-      'Duplex virtus protrahit vigorem, maturat fructus et expellit venenum corpori.',
-    effectSummaryPt:
-      'Amplia todos os buffs ativos, amadurece safras em larga área e cura Veneno ou Wither.',
-    offhandHintPt: 'Mel ou Leite: reforça a purgação de toxinas e debilidade.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 69,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'extend_buffs' },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops' },
-    polarityOp: { kind: 'life_social', variant: 'mend_poison_wither' },
-    visual: {
-      preset: 'ars_magna:verdant_canopy',
-      glyphRow: 2,
-      glyphCol: 13,
-      arms: 9,
-      spinDeg: -48,
-      height: 3.7,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 56,
-    baseRange: 12,
-    baseRadius: 6.5,
-    basePower: 10,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Potência Expulsiva e Retentiva combinadas em longevidade agrícola.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHI',
-    letters: ['D', 'H', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Vigor do Caminho Elevado',
-    titleLatin: 'Vigor Viae Elevatae',
-    propositionPt:
-      'A virtude corporal ergue colunas sólidas sobre a lava petrificada e abre escada ascendente.',
-    propositionLatin: 'Virtus corporea erigit columnas supra basaltum et format ascensum firmum.',
-    effectSummaryPt:
-      'Transforma lava em passarela de basalto, eleva pilar defensivo e projeta escada acima.',
-    offhandHintPt: 'Pedregulho ou Basalto: aumenta a altura do pilar erguido.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 47,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'lava_walk_basalt' },
-    secondaryOp: { kind: 'terrain', variant: 'elevate_pillar' },
-    polarityOp: { kind: 'terrain', variant: 'stair_up' },
-    visual: {
-      preset: 'ars_magna:epilogism_wave',
-      glyphRow: 3,
-      glyphCol: 11,
-      arms: 7,
-      spinDeg: -90,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'random.fizz',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Forma #47 Corpus: extensão vertical sobre o substrato do Nether.',
-  },
-  {
-    figure: 'IV',
-    code: 'DHK',
-    letters: ['D', 'H', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Relógio da Vida',
-    titleLatin: 'Horologium Vitae',
-    propositionPt:
-      'A roda do tempo em harmonia com a virtude vegetativa renova o corpo e a colheita.',
-    propositionLatin: 'Proportio diatonica prolongat dona et restituit integritatem instrumenti.',
-    effectSummaryPt: 'Concede Regeneração/escudo vital e acelera a maturação agrícola ao redor.',
-    offhandHintPt: 'Ferro ou Ouro: amplia a recuperação do equipamento principal.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 85,
-    element: 'Aer',
-    primaryOp: { kind: 'life_social', variant: 'vital_shield_regen' },
-    secondaryOp: { kind: 'botany', variant: 'ripen_crops' },
-    polarityOp: { kind: 'space_time', variant: 'extend_buffs' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 3,
-      glyphCol: 8,
-      arms: 6,
-      spinDeg: 58,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'item.bone_meal.use',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 54,
-    baseRange: 8,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Forma #85 Musica (ut–la = 6 rectitudines) restaurando a obra manual.',
-  },
+  ],
 
-  // ============================================================================
-  // DI* — Duratio × Veritas / Aequalitas (Evacuação cap. DI §§116–117)
-  // Igualdade na modalidade e disputatio; equilíbrio climático, espelhamento e defesa justa.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DIB',
-    letters: ['D', 'I', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Balança que Desvia a Flecha',
-    titleLatin: 'Libra Avertens Sagittam',
-    propositionPt:
-      'A justiça equilibrada devolve o dardo violento ao ar e cerca o justo de abrigo e muralha.',
-    propositionLatin: 'Aequalitas iustitiae reflectit telum hostile et munit locum muro firmo.',
-    effectSummaryPt:
-      'Desvia projéteis hostis, abre aura de santuário e levanta muralha de proteção.',
-    offhandHintPt: 'Escudo ou Ametista: reforça a duração da defesa equilibrada.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 91,
-    element: 'Caelum',
-    primaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    secondaryOp: { kind: 'life_social', variant: 'sanctuary_aura' },
-    polarityOp: { kind: 'terrain', variant: 'wall_shield' },
-    visual: {
-      preset: 'ars_magna:hermetic_polygon',
-      glyphRow: 3,
-      glyphCol: 0,
-      arms: 6,
-      spinDeg: 66,
-      height: 2.8,
+  // ── DI·: duration by Equality: as much here as there ──────────────────────
+  [
+    'DIB',
+    'Medida por Medida',
+    'Mensura pro Mensura',
+    'Ajoelhe-se (agachado) por até 15 s: ao se levantar, recebe Regeneração por tempo igual ao dobro do que ficou.',
+    'Com a medida com que medirdes sereis medidos: tanto de oração, tanto de graça.',
+    'Ao se levantar, recebe Resistência forte por tempo igual ao que ficou.',
+    9,
+    30,
+    (c) => {
+      let knelt = 0;
+      c.every(1, 40, () => {
+        if (c.sneak) {
+          knelt = Math.min(15, knelt + 1);
+          return true;
+        }
+        if (knelt === 0) return true;
+        c.fx(c.me, c.inv ? 'resistance' : 'regeneration', c.inv ? knelt : knelt * 2, c.inv ? 3 : 2);
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: 0.14,
+  ],
+  [
+    'DIC',
+    'Troca da Guarda',
+    'Vices Custodum',
+    'Por 40 s, você e o aliado mais próximo se revezam a cada 5 s: um tem Força, o outro Resistência, e trocam.',
+    'As sentinelas se rendem em turnos iguais, e a guarda nunca dorme.',
+    'O que se troca é o posto: a cada 5 s vocês dois mudam de lugar um com o outro.',
+    14,
+    38,
+    (c) => {
+      const f = c.folk(12)[1];
+      if (!f) return c.fail('Falta com quem revezar.');
+      c.every(5, 8, (beat) => {
+        const n = c.now(f);
+        if (!n) return false;
+        if (c.inv) {
+          const here = c.at;
+          if (c.move(n, here)) c.move(c.me, n.location);
+          return true;
+        }
+        const [strong, firm] = beat % 2 === 0 ? [c.me, n] : [n, c.me];
+        c.fx(strong, 'strength', 5, 2);
+        c.fx(firm, 'resistance', 5, 2);
+        return true;
+      });
     },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 9,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Cap. DI §§116–117, Forma #91 Ius e hieróglifo da Balança (Kircher).',
-  },
-  {
-    figure: 'IV',
-    code: 'DIC',
-    letters: ['D', 'I', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Céu Espelhado em Igualdade',
-    titleLatin: 'Caelum Speculatum',
-    propositionPt:
-      'A verdade iguala céu e terra em transparência harmônica, encerrando tempestades em abóbada clara.',
-    propositionLatin:
-      'Aequalitas veritatis serenat caelum in concentu et claudit locum vitro puro.',
-    effectSummaryPt:
-      'Dissipa mau tempo com céu limpo, entoa escala diatônica e forma cúpula de vidro.',
-    offhandHintPt: 'Vidro ou Quartzo: amplia o diâmetro da abóbada translúcida.',
-    arborId: 'coelestialis',
-    arborPart: 'branchae',
-    formaId: 37,
-    element: 'Aer',
-    primaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    secondaryOp: { kind: 'instrument_music', variant: 'note_scale_diatonic' },
-    polarityOp: { kind: 'terrain', variant: 'glass_dome' },
-    visual: {
-      preset: 'ars_magna:planetary_orrery',
-      glyphRow: 1,
-      glyphCol: 14,
-      arms: 9,
-      spinDeg: 34,
-      height: 3.8,
+  ],
+  [
+    'DID',
+    'Primeiro a Luz, Depois o Trovão',
+    'Prius Fulgur, Deinde Tonitrus',
+    'Um clarão no ponto mirado cega por 3 s quem está a 5 blocos dele; o trovão chega depois, 1 s a cada 4 blocos de distância, e fere 12.',
+    'O raio e o trovão são um só: o tempo entre eles é igual à distância.',
+    'O trovão vem antes e empurra para longe; o raio cai depois, onde todos já não estão, e só acende o lugar.',
+    18,
+    15,
+    (c) => {
+      const mark = c.top;
+      const wait = Math.max(1, dist(c.at, mark) / 4);
+      c.beam('star', up(mark, 10), mark);
+      for (const e of c.foes(5, mark)) {
+        if (c.inv) c.push(e, mark, 1.8, 0.4);
+        else c.fx(e, 'blindness', 3);
+      }
+      c.after(wait, () => {
+        if (c.inv) return void c.temp(mark, 'light_block_15', 60);
+        c.sound('ambient.weather.thunder', 1);
+        for (const e of c.foes(5, mark)) c.hurt(e, 12, 'lightning');
+      });
     },
-    sound: {
-      primarySoundId: 'note.chime',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.22,
+  ],
+  [
+    'DIE',
+    'A Obra Continua Sozinha',
+    'Opus per Se Pergit',
+    'Quebre um bloco: por 20 s, enquanto você ficar parado, os blocos iguais seguintes em linha reta vão caindo, um por segundo.',
+    'O gesto bem começado se repete igual, e o homem descansa olhando.',
+    'A linha segue para cima, em poço, e não para a frente.',
+    13,
+    20,
+    (c) => {
+      c.when(
+        'mine',
+        20,
+        (ev) => {
+          const { x, z } = c.look;
+          const step = c.inv
+            ? { x: 0, y: 1, z: 0 }
+            : Math.abs(x) > Math.abs(z)
+              ? { x: Math.sign(x), y: 0, z: 0 }
+              : { x: 0, y: 0, z: Math.sign(z) || 1 };
+          const here = c.at;
+          c.every(1, 18, (beat) => {
+            const n = beat + 1;
+            const p = plus(ev.at, step.x * n, step.y * n, step.z * n);
+            if (dist(c.at, here) > 1.5 || c.type(p) !== ev.type || !c.dig(p)) return false;
+            c.wear(1);
+            return true;
+          });
+        },
+        1,
+      );
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #37 Pulchritudo: esplendor proporcional das esferas serenas.',
-  },
-  {
-    figure: 'IV',
-    code: 'DID',
-    letters: ['D', 'I', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equilíbrio da Estase Frígida',
-    titleLatin: 'Aequilibrium Stasis Frigidae',
-    propositionPt:
-      'Em igualdade de polos contrários, o frio fixa o instante e devolve toda flecha ao remetente.',
-    propositionLatin: 'In aequalitate contrariorum frigus sistit momentum et repellit iacula.',
-    effectSummaryPt:
-      'Imobiliza inimigos em estase temporal, inflige calafrio elemental e reflete projéteis.',
-    offhandHintPt: 'Relógio ou Gelo: reforça a duração da suspensão equilibrada.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 18,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    secondaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    polarityOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    visual: {
-      preset: 'ars_magna:temporal_astrolabe',
-      glyphRow: 0,
-      glyphCol: 10,
-      arms: 6,
-      spinDeg: 82,
-      height: 3.2,
+  ],
+  [
+    'DIF',
+    'Esconde-Esconde',
+    'Ludus Latendi',
+    'Você fecha os olhos e conta até oito; os inimigos também não veem. Depois, por 25 s, todos os que estão a até 32 blocos ficam à mostra.',
+    'O jogo tem regra igual para os dois lados: contar, e só então procurar.',
+    'Eles é que contam: por 8 s você vê e some da vista; depois, por 25 s, quem estiver a 6 blocos o acha.',
+    9,
+    35,
+    (c) => {
+      for (const e of c.foes(16)) c.fx(e, 'blindness', 8);
+      c.fx(c.me, c.inv ? 'invisibility' : 'blindness', 8);
+      c.after(8, () => {
+        c.say('Lá vou eu!');
+        c.every(2, 12, () => {
+          for (const e of c.foes(c.inv ? 6 : 32).slice(0, 8)) {
+            if (c.inv) c.provoke(e, c.me);
+            else c.beam('note', c.at, mid(c.at, e.location, 0.6));
+          }
+        });
+      });
     },
-    sound: {
-      primarySoundId: 'block.amethyst_block.resonate',
-      secondarySoundId: 'random.glass',
-      pitchOffset: -0.1,
+  ],
+  [
+    'DIG',
+    'Bocejo',
+    'Oscitatio',
+    'O inimigo mirado boceja e fica quase parado por 4 s; o bocejo passa ao mais próximo dele, e assim por diante, sete vezes, podendo voltar.',
+    'O que um sente, o outro sente igual: o sono pega.',
+    'O susto é que pega: cada um salta para longe do anterior.',
+    13,
+    18,
+    (c) => {
+      let e = c.foe();
+      if (!e) return c.fail('Falta quem comece a bocejar.');
+      c.every(1.5, 7, () => {
+        const n = c.now(e);
+        if (!n) return false;
+        if (c.inv) c.fling(n, c.look, 0.4, 0.7);
+        else c.fx(n, 'slowness', 4, 6);
+        const next = c.foes(7, n.location).find((f) => f.id !== n.id) ?? null;
+        if (c.inv && next) c.push(next, n.location, 0.6);
+        c.beam('note', n.location, next?.location);
+        e = next;
+        return next !== null;
+      });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 54,
-    baseRange: 11,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #18 Relatio: tensão simétrica entre repouso temporal e frio.',
-  },
-  {
-    figure: 'IV',
-    code: 'DIE',
-    letters: ['D', 'I', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Equação do Fogo e Cobre',
-    titleLatin: 'Aequatio Ignis et Cupri',
-    propositionPt:
-      'Sob o sol exato do meio-dia, a verdade metálica devolve o brilho ao cobre e funde o veio.',
-    propositionLatin: 'Sub luce meridiana veritas metallica purgat cuprum et fundit venam ferri.',
-    effectSummaryPt:
-      'Conduz ao meio-dia solar, remove oxidação do cobre próximo e minera veios já fundidos.',
-    offhandHintPt: 'Lingote de Cobre ou Carvão: melhora a restauração e a fundição.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 67,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'time_noon_ignis' },
-    secondaryOp: { kind: 'alchemy', variant: 'copper_deoxidize' },
-    polarityOp: { kind: 'alchemy', variant: 'vein_mine_smelt' },
-    visual: {
-      preset: 'ars_magna:kircher_beam',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 7,
-      spinDeg: -76,
-      height: 3.0,
+  ],
+  [
+    'DIH',
+    'Arrancou, Replantou',
+    'Evulsum, Replantatum',
+    'Por 3 min, toda plantação madura que você colher com a mão se replanta sozinha no mesmo lugar.',
+    'A semente repõe exatamente o que o fruto tirou.',
+    'Por 3 min, cada muda ou semente que você plantar faz nascer outra igual no bloco livre ao lado.',
+    11,
+    90,
+    (c) => {
+      if (c.inv) {
+        return c.when('place', 180, (ev) => {
+          if (!/sapling|wheat|carrots|potatoes|beetroot/.test(ev.type)) return;
+          const base = c.type(up(ev.at, -1));
+          const spot = SIDES.map((s) => plus(ev.at, s.x, 0, s.z)).find(
+            (p) => c.free(p) && c.type(up(p, -1)) === base,
+          );
+          if (spot) c.turn(spot, bare(ev.type));
+        });
+      }
+      c.when('mine', 180, (ev) => {
+        const kind = bare(ev.type);
+        if (!['wheat', 'carrots', 'potatoes', 'beetroot', 'nether_wart'].includes(kind)) return;
+        c.after(0.5, () => c.free(ev.at) && c.turn(ev.at, kind));
+      });
     },
-    sound: {
-      primarySoundId: 'block.furnace.lit',
-      secondarySoundId: 'random.orb',
-      pitchOffset: 0.14,
+  ],
+  [
+    'DII',
+    'Bloco Inesgotável',
+    'Lapis Inexhaustus',
+    'Por 90 s, o bloco mirado (pedra, terra, areia ou madeira) volta ao lugar 1 s depois de cada vez que você o quebra.',
+    'Igual a si mesmo no tempo: tira-se dele, e ele está lá.',
+    'Outro toma o lugar: ao quebrá-lo, o bloco igual mais próximo, a até 6, vem ocupar o vazio.',
+    16,
+    70,
+    (c) => {
+      const spot = c.spot;
+      const kind = c.type(spot);
+      const plain = (['stone', 'soil', 'sand', 'log'] as const).some((g) => c.is(spot, g));
+      if (!plain) return c.fail('Mire pedra, terra, areia ou madeira.');
+      c.circle('star', c.top, 1);
+      c.when('mine', 90, (ev) => {
+        if (!sameCell(ev.at, spot)) return;
+        c.after(1, () => {
+          if (!c.free(spot)) return;
+          const twin = c.inv ? c.find([kind], 6, spot, 1)[0] : undefined;
+          if (c.inv && !(twin && c.wipe(twin))) return;
+          c.turn(spot, bare(kind));
+        });
+      });
     },
-    baseFocusCost: 17,
-    baseCooldownTicks: 52,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #67 Transubstantiatio: restauração do cobre venusiano ao brilho puro.',
-  },
-  {
-    figure: 'IV',
-    code: 'DIF',
-    letters: ['D', 'I', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Marca da Fraqueza Igualada',
-    titleLatin: 'Nota Infirmitatis Aequatae',
-    propositionPt:
-      'A lógica esclarece o ponto fraco do oponente, revela presenças ocultas e registra sua índole.',
-    propositionLatin: 'Logica indicat defectum adversarii, detegit occulta et examinat naturas.',
-    effectSummaryPt:
-      'Marca alvos com fraqueza, discerne espíritos ocultos e realiza varredura profunda da Lente.',
-    offhandHintPt: 'Luneta ou Quartzo: amplia o alcance analítico e a duração da marca.',
-    arborId: 'coelestialis',
-    arborPart: 'folia',
-    formaId: 87,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    secondaryOp: { kind: 'life_social', variant: 'discern_spirits' },
-    polarityOp: { kind: 'instrument_music', variant: 'lens_deep_scan' },
-    visual: {
-      preset: 'ars_magna:catoptric_mirror',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 6,
-      spinDeg: -104,
-      height: 2.9,
+  ],
+  [
+    'DIK',
+    'Ferramenta Emprestada',
+    'Commodatum',
+    'Empresta-lhe uma picareta de diamante por 90 s. Findo o prazo, ela volta ao dono; se não estiver com você, custa 40 de experiência.',
+    'Empréstimo é tempo e medida: o que se recebe, devolve-se igual.',
+    'Você é que empresta: entrega 4 barras de ferro e, em 3 min, recebe 6.',
+    18,
+    240,
+    (c) => {
+      if (c.inv) {
+        if (!c.take('iron_ingot', 4)) return c.fail('Faltam 4 barras de ferro.');
+        c.say('Emprestado: 4 barras.');
+        return c.last(() => c.give('iron_ingot', 6)) ?? c.after(180, () => undefined);
+      }
+      c.give('diamond_pickaxe');
+      c.after(90, () => undefined);
+      c.last(() => {
+        if (!c.take('diamond_pickaxe')) c.xp(-40);
+        c.say('O prazo acabou.');
+      });
     },
-    sound: {
-      primarySoundId: 'block.enchanting_table.use',
-      secondarySoundId: 'block.sculk_sensor.clicking',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 44,
-    baseRange: 14,
-    baseRadius: 6.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #87 Logica: refutação da falácia através da adequação real.',
-  },
-  {
-    figure: 'IV',
-    code: 'DIG',
-    letters: ['D', 'I', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Alvorada do Pastoreio Fiel',
-    titleLatin: 'Aurora Pastoris Fidi',
-    propositionPt:
-      'No alvorecer, o cuidado fiel atende cada ovelha e aquieta abelhas e lobos sem violência.',
-    propositionLatin: 'Sub aurora cura fidelis tondet pecora et temperat apes luposque in pace.',
-    effectSummaryPt:
-      'Fixa o amanhecer, realiza cuidado pastoral/tosquia suave e acalma abelhas e lobos.',
-    offhandHintPt: 'Tesoura ou Trigo: melhora o rendimento pastoral do rebanho.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 27,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'time_dawn_aer' },
-    secondaryOp: { kind: 'life_social', variant: 'pastoral_care_shear' },
-    polarityOp: { kind: 'life_social', variant: 'calm_bees_wolves' },
-    visual: {
-      preset: 'ars_magna:graft_helix',
-      glyphRow: 1,
-      glyphCol: 5,
-      arms: 7,
-      spinDeg: 50,
-      height: 2.8,
-    },
-    sound: {
-      primarySoundId: 'note.flute',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 13,
-    baseCooldownTicks: 42,
-    baseRange: 10,
-    baseRadius: 6.0,
-    basePower: 7,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #27 Instinctus: harmonia fiel entre o pastor e a criatura sensível.',
-  },
-  {
-    figure: 'IV',
-    code: 'DIH',
-    letters: ['D', 'I', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Planície do Sol Nivelado',
-    titleLatin: 'Planities Solis Aequati',
-    propositionPt:
-      'O céu limpo prepara a boa disposição da gleba, nivelando saliências e lavrando o sulco reto.',
-    propositionLatin: 'Caelum serenum disponit agrum aequando tumulos et sulcando terram rectam.',
-    effectSummaryPt:
-      'Estabiliza clima limpo, aplana o terreno ao redor e ara a terra para plantio imediato.',
-    offhandHintPt: 'Enxada ou Pá: amplia a faixa nivelada e arada.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 56,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'weather_clear' },
-    secondaryOp: { kind: 'terrain', variant: 'flatten_ground' },
-    polarityOp: { kind: 'botany', variant: 'till_soil' },
-    visual: {
-      preset: 'ars_magna:sylvan_cyclone',
-      glyphRow: 1,
-      glyphCol: 6,
-      arms: 8,
-      spinDeg: -62,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'random.orb',
-      pitchOffset: -0.04,
-    },
-    baseFocusCost: 14,
-    baseCooldownTicks: 46,
-    baseRange: 10,
-    baseRadius: 5.5,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #56 Dispositio: preparo nivelado antes da recepção da semente.',
-  },
-  {
-    figure: 'IV',
-    code: 'DII',
-    letters: ['D', 'I', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Aegis da Verdade Estável',
-    titleLatin: 'Aegis Veritatis Stabilis',
-    propositionPt:
-      'A dupla adequação resguarda o corpo do fogo e do afogamento, reflete dardos e preserva o arnés.',
-    propositionLatin:
-      'Duplex adaequatio custodit corpus ab elementis, avertit tela et reficit arma.',
-    effectSummaryPt:
-      'Desvia projéteis, concede proteção térmica e aquática e repara a armadura vestida.',
-    offhandHintPt: 'Barra de Ferro ou Escudo: prolonga a guarda elemental.',
-    arborId: 'aeviternalis',
-    arborPart: 'truncus',
-    formaId: 66,
-    element: 'Terra',
-    primaryOp: { kind: 'combat_moral', variant: 'deflect_projectiles' },
-    secondaryOp: { kind: 'life_social', variant: 'thermal_aquatic_ward' },
-    polarityOp: { kind: 'instrument_music', variant: 'repair_armor' },
-    visual: {
-      preset: 'ars_magna:point_line_plane',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 5,
-      spinDeg: 72,
-      height: 2.6,
-    },
-    sound: {
-      primarySoundId: 'random.anvil_use',
-      secondarySoundId: 'beacon.ambient',
-      pitchOffset: 0.08,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 52,
-    baseRange: 9,
-    baseRadius: 4.5,
-    basePower: 9,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Forma #66 Declaratio e Scientia Puncti: defesa firme de superfície e plano.',
-  },
-  {
-    figure: 'IV',
-    code: 'DIK',
-    letters: ['D', 'I', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Âncora da Igualdade Guardada',
-    titleLatin: 'Ancora Aequalitatis',
-    propositionPt:
-      'A justa permuta reconduz o mercador à sua âncora sem perder um só fruto caído no caminho.',
-    propositionLatin:
-      'Aequalitas mercaturae revocat viatorem ad ancoram sine iactura rerum collectarum.',
-    effectSummaryPt:
-      'Retorna à âncora salva, recolhe itens ao inventário e atrai todos os espólios ao redor.',
-    offhandHintPt: 'Esmeralda ou Baú: expande a coleta magnética antes do retorno.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 95,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'instrument_music', variant: 'collect_to_inventory' },
-    polarityOp: { kind: 'instrument_music', variant: 'magnet_all_drops' },
-    visual: {
-      preset: 'ars_magna:compass_rose',
-      glyphRow: 3,
-      glyphCol: 1,
-      arms: 6,
-      spinDeg: -88,
-      height: 2.5,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'random.pop',
-      pitchOffset: 0.14,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 60,
-    baseRange: 16,
-    baseRadius: 6.5,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #95 Mercatura: conservação íntegra dos bens ao retornar ao posto.',
-  },
+  ],
 
-  // ============================================================================
-  // DK* — Duratio × Gloria / Minoritas (Evacuação cap. DK §§118–119)
-  // Modos ativo, passivo e neutro; minorativum, condensação e repouso glorioso.
-  // ============================================================================
-  {
-    figure: 'IV',
-    code: 'DKB',
-    letters: ['D', 'K', 'B'],
-    defaultPolarity: 'forward',
-    titlePt: 'Marca da Glória Vespertina',
-    titleLatin: 'Nota Gloriae Vespertinae',
-    propositionPt:
-      'No fim honroso da tarde, uma chama segura espanta a sombra e converte aflição em repouso.',
-    propositionLatin:
-      'In honore vespertino lux stabilis pellit umbras et convertit dolorem in quietem.',
-    effectSummaryPt:
-      'Ajusta o céu ao crepúsculo, acende farol luminoso seguro e converte debuffs em Absorção.',
-    offhandHintPt: 'Tocha ou Ouro: amplia o vigor dourado e o brilho do farol.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 71,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'time_dusk_terra' },
-    secondaryOp: { kind: 'terrain', variant: 'light_beacon' },
-    polarityOp: { kind: 'life_social', variant: 'purge_to_absorption' },
-    visual: {
-      preset: 'ars_magna:gloria_crown',
-      glyphRow: 0,
-      glyphCol: 0,
-      arms: 5,
-      spinDeg: 92,
-      height: 3.5,
+  // ── DK·: duration by the Least: the instant ───────────────────────────────
+  [
+    'DKB',
+    'Jaculatória',
+    'Oratio Iaculatoria',
+    'Uma oração de um instante: cura 2 e quase não custa nem espera. A décima dentro de 60 s dá Absorção.',
+    'A oração mais breve sobe mais depressa.',
+    'Pelo outro: cura 2 do aliado mais ferido a até 12 blocos.',
+    3,
+    1,
+    (c) => {
+      const said = Number(c.prior?.said ?? 0) + 1;
+      c.bag.said = said;
+      c.after(60, () => undefined);
+      const others = c.folk(12).slice(1);
+      if (c.inv && others.length === 0) return c.fail('Não há por quem rezar.');
+      c.heal(c.inv ? others.reduce((a, b) => (share(b) < share(a) ? b : a)) : c.me, 2);
+      if (said % 10 === 0) c.fx(c.me, 'absorption', 60, 2);
     },
-    sound: {
-      primarySoundId: 'block.lantern.place',
-      secondarySoundId: 'random.levelup',
-      pitchOffset: 0.16,
+  ],
+  [
+    'DKC',
+    'Num Piscar de Olhos',
+    'In Ictu Oculi',
+    'Por 12 s, cada gesto (golpe no ar) põe você 5 blocos adiante, num instante; seis vezes.',
+    'O anjo não atravessa o meio: está aqui e, no mesmo piscar, ali.',
+    'Cada gesto põe você 5 blocos atrás.',
+    15,
+    18,
+    (c) =>
+      c.when(
+        'swing',
+        12,
+        () => {
+          const way = c.inv ? -1 : 1;
+          const goal = [5, 4, 3, 2]
+            .map((d) => c.ahead(d * way, 0.1))
+            .find((p) => c.free(p) && c.free(up(p)));
+          if (goal) c.move(c.me, goal);
+        },
+        6,
+      ),
+  ],
+  [
+    'DKD',
+    'Vela que se Consome',
+    'Candela Consumens',
+    'Acende no ponto mirado uma vela que dura 60 s e vai minguando: nenhum inimigo fica na luz dela, que começa em 9 blocos e acaba em 2.',
+    'A luz pequena luta contra a noite pelo tempo que tem.',
+    'A vela cresce: começa em 2 blocos e chega a 9, e quem de vocês estiver na luz cura 1 a cada 4 s.',
+    14,
+    50,
+    (c) => {
+      const wick = c.top;
+      if (!c.temp(wick, 'light_block_15', 60)) return c.fail('Falta espaço para a vela.');
+      c.every(1, 60, (beat) => {
+        const r = 2 + 7 * (c.inv ? beat / 60 : 1 - beat / 60);
+        if (beat % 4 === 0) c.circle('flame', wick, r);
+        if (!c.inv) for (const e of c.foes(r, wick)) c.push(e, wick, 0.7, 0.15);
+        else if (beat % 4 === 0) {
+          for (const f of c.folk(r, wick)) if (dist(f.location, wick) <= r) c.heal(f, 1);
+        }
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 48,
-    baseRange: 10,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 240,
-    doctrineNotePt: 'Cap. DK §§118–119 e Forma #71 Honor: recolhimento luminoso ao pôr do sol.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKC',
-    letters: ['D', 'K', 'C'],
-    defaultPolarity: 'forward',
-    titlePt: 'Sino da Quietude Angélica',
-    titleLatin: 'Campana Quietis Angelicae',
-    propositionPt:
-      'O badalo sereno reduz o tumulto a silêncio imóvel enquanto convoca um Allay prestativo.',
-    propositionLatin: 'Sonus serenus minuit tumultum in quietem et convocat spiritum ministrantem.',
-    effectSummaryPt:
-      'Paralisa hostis próximos em estase, toca sino de vigília protetora e invoca um Allay.',
-    offhandHintPt: 'Fragmento de Ametista: prolonga a vigília do sino e do Allay.',
-    arborId: 'aeviternalis',
-    arborPart: 'flores',
-    formaId: 80,
-    element: 'Aer',
-    primaryOp: { kind: 'combat_moral', variant: 'chronos_stasis' },
-    secondaryOp: { kind: 'instrument_music', variant: 'bell_rally_ward' },
-    polarityOp: { kind: 'life_social', variant: 'summon_allay' },
-    visual: {
-      preset: 'ars_magna:bell_resonance',
-      glyphRow: 0,
-      glyphCol: 13,
-      arms: 4,
-      spinDeg: -46,
-      height: 3.1,
+  ],
+  [
+    'DKE',
+    'Cochilo',
+    'Somnus Brevis',
+    'Agache-se e fique quieto por 5 s, de olhos fechados: recupera 8 de vida, 25 de mana e 2 de fome. Um golpe o acorda sem nada.',
+    'Ao homem basta às vezes um instante de sono para um dia de trabalho.',
+    'Vigília: por 3 min o sono não pesa, com Visão Noturna e Pressa, e no fim 4 de fome.',
+    5,
+    60,
+    (c) => {
+      if (c.inv) {
+        c.fx(c.me, 'night_vision', 180);
+        c.fx(c.me, 'haste', 180);
+        return c.after(180, () => c.feed(-4));
+      }
+      const bed = c.at;
+      c.fx(c.me, 'blindness', 5);
+      c.when('hurt', 5, () => {
+        c.say('Acordado antes da hora.');
+        c.end();
+      });
+      c.every(1, 5, (beat) => {
+        if (beat > 0 && (!c.sneak || dist(c.at, bed) > 0.5)) return false;
+        if (beat < 4) return true;
+        c.heal(c.me, 8);
+        c.addMana(25);
+        c.feed(2);
+        return false;
+      });
     },
-    sound: {
-      primarySoundId: 'block.bell.hit',
-      secondarySoundId: 'mob.allay.ambient',
-      pitchOffset: 0.18,
+  ],
+  [
+    'DKF',
+    'Segundo Suspenso',
+    'Momentum Suspensum',
+    'Por 40 s, a cada inimigo que você derrota, os outros a até 10 blocos ficam suspensos por 2 s.',
+    'Num instante a imaginação para e mede o próximo passo.',
+    'A cada ferida que você sofre, todos os inimigos a até 6 blocos ficam suspensos por 1 s.',
+    15,
+    38,
+    (c) =>
+      c.when(c.inv ? 'hurt' : 'kill', 40, () => {
+        for (const e of c.foes(c.inv ? 6 : 10)) {
+          c.halt(e);
+          c.fx(e, 'slowness', c.inv ? 1 : 2, 10);
+          c.fx(e, 'weakness', c.inv ? 1 : 2, 10);
+        }
+      }),
+  ],
+  [
+    'DKG',
+    'Carrapato',
+    'Ricinus',
+    'Um carrapato se prende ao inimigo mirado e tira 1 por segundo, por 40 s; se ele morrer, salta ao mais próximo, a até 8 blocos.',
+    'A dor mínima, repetida, derruba o boi.',
+    'O carrapato leva a você o que tira: cura meio ponto por picada, e a picada é a cada 2 s.',
+    13,
+    30,
+    (c) => {
+      let host = c.foe();
+      if (!host) return c.fail('Falta em quem prender.');
+      let last = host.location;
+      c.every(c.inv ? 2 : 1, c.inv ? 20 : 40, () => {
+        const n = c.now(host) ?? c.foes(8, last)[0] ?? null;
+        if (!n) return false;
+        host = n;
+        last = n.location;
+        c.hurt(n, 1);
+        if (c.inv) c.heal(c.me, 0.5);
+        return true;
+      });
     },
-    baseFocusCost: 18,
-    baseCooldownTicks: 60,
-    baseRange: 12,
-    baseRadius: 5.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #80 Theologia: quietude superior servida por ordem angélica.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKD',
-    letters: ['D', 'K', 'D'],
-    defaultPolarity: 'forward',
-    titlePt: 'Gelo Menor da Passarela',
-    titleLatin: 'Glacies Minor Transitus',
-    propositionPt:
-      'A arte minorativa usa o frio na dose exata: firma o passo, contém o inimigo e descongela depois.',
-    propositionLatin:
-      'Minoratio frigoris firmat gressum, claudit hostilem et postea resolvit glaciem.',
-    effectSummaryPt:
-      'Ativa passo sobre gelo, arma gaiola glacial no alvo e reverte excessos derretendo gelo.',
-    offhandHintPt: 'Bola de Neve: prolonga a passarela ou o aprisionamento.',
-    arborId: 'aeviternalis',
-    arborPart: 'rami',
-    formaId: 51,
-    element: 'Aqua',
-    primaryOp: { kind: 'space_time', variant: 'water_walk_ice' },
-    secondaryOp: { kind: 'combat_moral', variant: 'frost_cage_trap' },
-    polarityOp: { kind: 'alchemy', variant: 'melt_ice' },
-    visual: {
-      preset: 'ars_magna:double_helix',
-      glyphRow: 2,
-      glyphCol: 2,
-      arms: 4,
-      spinDeg: 110,
-      height: 2.7,
+  ],
+  [
+    'DKH',
+    'Flor de Um Dia',
+    'Flos Unius Diei',
+    'Nasce no ponto mirado uma flor que vive 60 s e cura 1 a cada 2 s de quem estiver a 5 blocos. Se um inimigo chegar a 2 blocos dela, a pisa.',
+    'A erva do campo, que hoje existe e amanhã seca: por isso mesmo se guarda.',
+    'Flor venenosa: definha os inimigos a 5 blocos, e murcha se um de vocês a pisar.',
+    13,
+    40,
+    (c) => {
+      const bed = c.top;
+      if (!c.temp(bed, 'fern', 60)) return c.fail('A flor não pega ali.');
+      c.every(2, 30, () => {
+        const near = c.inv
+          ? c.folk(2, bed).filter((f) => dist(f.location, bed) < 2)
+          : c.foes(2, bed);
+        if (near.length > 0) {
+          c.wipe(bed);
+          c.say('A flor foi pisada.');
+          return false;
+        }
+        c.circle('leaf', bed, 1);
+        if (c.inv) for (const e of c.foes(5, bed)) c.fx(e, 'poison', 4);
+        else for (const f of c.folk(5, bed)) if (dist(f.location, bed) <= 5) c.heal(f, 1);
+        return true;
+      });
     },
-    sound: {
-      primarySoundId: 'random.glass',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.06,
+  ],
+  [
+    'DKI',
+    'Pavio',
+    'Stuppa',
+    'Um pavio de fogo corre de você ao ponto mirado, 4 blocos por segundo, queimando quem cruzar, e estoura no fim: 12 a até 3 blocos, sem quebrar nada.',
+    'A menor faísca, dado o tempo, chega ao barril.',
+    'O pavio vai deixando tochas suas pelo caminho, uma a cada 5 blocos, e não estoura.',
+    16,
+    12,
+    (c) => {
+      const from = c.at;
+      const goal = c.top;
+      const length = Math.max(2, dist(from, goal));
+      const beats = Math.ceil(length / 2);
+      let lit = 0;
+      c.every(0.5, beats + 1, (beat) => {
+        const p = mid(from, goal, Math.min(1, (beat + 1) / beats));
+        c.spark('flame', p);
+        if (c.inv) {
+          const g = c.ground(p, 3);
+          if ((beat * 2) / 5 >= lit && g && c.take('torch') && c.turn(g, 'torch')) lit += 1;
+          return true;
+        }
+        for (const e of c.foes(1.6, p)) c.burn(e, 3);
+        if (beat < beats) return true;
+        c.sound('random.explode', 1.2);
+        c.circle('smoke', goal, 3);
+        for (const e of c.foes(3, goal)) {
+          c.hurt(e, 12, 'fire');
+          c.push(e, goal, 1);
+        }
+        return false;
+      });
     },
-    baseFocusCost: 15,
-    baseCooldownTicks: 46,
-    baseRange: 11,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #51 Derivatio: modos ativo, passivo e neutro do frio (cap. DK).',
-  },
-  {
-    figure: 'IV',
-    code: 'DKE',
-    letters: ['D', 'K', 'E'],
-    defaultPolarity: 'forward',
-    titlePt: 'Centelha do Trovão Ordenado',
-    titleLatin: 'Scintilla Tonitrui Ordinati',
-    propositionPt:
-      'A ordenação reduz a fúria do céu a uma faísca útil capaz de destilar o frasco na mão esquerda.',
-    propositionLatin: 'Ordinatio redigit fulmen in scintillam utilem quae destillat vas in manu.',
-    effectSummaryPt:
-      'Convoca trovoada, destila o item da mão secundária e dissipa hostis com eco sônico.',
-    offhandHintPt: 'Minério bruto, Areia ou Vidro: matéria destilada pela descarga.',
-    arborId: 'coelestialis',
-    arborPart: 'rami',
-    formaId: 62,
-    element: 'Ignis',
-    primaryOp: { kind: 'space_time', variant: 'weather_thunder' },
-    secondaryOp: { kind: 'alchemy', variant: 'distill_offhand' },
-    polarityOp: { kind: 'instrument_music', variant: 'musurgia_sonic_disrupt' },
-    visual: {
-      preset: 'ars_magna:mineral_sonar',
-      glyphRow: 2,
-      glyphCol: 12,
-      arms: 5,
-      spinDeg: 94,
-      height: 2.8,
+  ],
+  [
+    'DKK',
+    'Uma Só Vez',
+    'Semel Tantum',
+    'O próximo minério que você quebrar, em 60 s, rende três vezes. Só um.',
+    'O menor número é um; o que se faz uma vez só, faz-se inteiro.',
+    'Uma vez na vida: conserta por inteiro tudo o que você segura e veste, enche vida, fome e mana e dá 100 de experiência. Neste mundo, nunca mais.',
+    17,
+    45,
+    (c) => {
+      if (c.inv) {
+        if (c.recall('vida') !== null) return c.fail('Era uma vez só, e já foi.');
+        c.store('vida', c.day);
+        c.repair(5000, 'all');
+        c.heal(c.me, 200);
+        c.feed(20);
+        c.addMana(100);
+        return c.xp(100);
+      }
+      let used = false;
+      c.when('mine', 60, (ev) => {
+        const gift = yieldOf(ev.type);
+        if (used || !gift) return;
+        used = true;
+        c.item(gift, ev.at, 2);
+        c.end();
+      });
     },
-    sound: {
-      primarySoundId: 'ambient.weather.thunder',
-      secondarySoundId: 'block.amethyst_block.resonate',
-      pitchOffset: 0.12,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 54,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #62 Ordinatio: economia da energia celeste em destilação concisa.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKF',
-    letters: ['D', 'K', 'F'],
-    defaultPolarity: 'forward',
-    titlePt: 'Calafrio que Reduz a Soberba',
-    titleLatin: 'Frigus Minuens Superbiam',
-    propositionPt:
-      'Desfeita a ilusão do adversário, o ar gélido aquieta seu ímpeto e o eleva fora do chão.',
-    propositionLatin:
-      'Deceptione soluta frigus minuit superbiam hostis et tollit eum sine pondere.',
-    effectSummaryPt:
-      'Resfria e desacelera inimigos, abre campo refratado e levita o agressor para fora do combate.',
-    offhandHintPt: 'Gelo ou Pena: estende o efeito combinado de frio e suspensão.',
-    arborId: 'aeviternalis',
-    arborPart: 'folia',
-    formaId: 70,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'elemental_chill' },
-    secondaryOp: { kind: 'combat_moral', variant: 'refraction_zone' },
-    polarityOp: { kind: 'combat_moral', variant: 'hostile_levitate' },
-    visual: {
-      preset: 'ars_magna:magnetic_dipole',
-      glyphRow: 2,
-      glyphCol: 4,
-      arms: 8,
-      spinDeg: -128,
-      height: 2.7,
-    },
-    sound: {
-      primarySoundId: 'mob.evocation_illager.cast_spell',
-      secondarySoundId: 'random.glass',
-      pitchOffset: 0.1,
-    },
-    baseFocusCost: 17,
-    baseCooldownTicks: 52,
-    baseRange: 12,
-    baseRadius: 5.0,
-    basePower: 9,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #70 Deceptio e oposição moral contra a soberba.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKG',
-    letters: ['D', 'K', 'G'],
-    defaultPolarity: 'forward',
-    titlePt: 'Marca da Retirada Gloriosa',
-    titleLatin: 'Signum Receptus Gloriosi',
-    propositionPt:
-      'A prudência militar marca o perseguidor com fraqueza enquanto afasta ou permuta a posição.',
-    propositionLatin:
-      'Prudentia militaris notat hostem et servat ducem per recessum vel commutationem.',
-    effectSummaryPt:
-      'Aplica fraqueza no agressor, dispara recuo evasivo e permuta posição com o alvo focado.',
-    offhandHintPt: 'Pérola do Ender: estende o alcance da permuta estratégica.',
-    arborId: 'coelestialis',
-    arborPart: 'fructus',
-    formaId: 94,
-    element: 'Aqua',
-    primaryOp: { kind: 'combat_moral', variant: 'weakness_mark' },
-    secondaryOp: { kind: 'space_time', variant: 'evasive_retreat' },
-    polarityOp: { kind: 'space_time', variant: 'swap_position' },
-    visual: {
-      preset: 'ars_magna:magnetic_well',
-      glyphRow: 1,
-      glyphCol: 1,
-      arms: 4,
-      spinDeg: 106,
-      height: 2.9,
-    },
-    sound: {
-      primarySoundId: 'mob.endermen.portal',
-      secondarySoundId: 'mob.phantom.flap',
-      pitchOffset: 0.16,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 48,
-    baseRange: 13,
-    baseRadius: 4.0,
-    basePower: 8,
-    baseDurationTicks: 180,
-    doctrineNotePt: 'Forma #94 Militia: retirada ordenada e troca geométrica de lugares.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKH',
-    letters: ['D', 'K', 'H'],
-    defaultPolarity: 'forward',
-    titlePt: 'Último Degelo da Colheita',
-    titleLatin: 'Ultima Solutio Messis',
-    propositionPt:
-      'A marca final do inverno recolhe o gelo restante em cerca viva e ponte firme para a lavoura.',
-    propositionLatin:
-      'Signum ultimum hiemis resolvit glaciem, saepit hortum et iungit pontem agricolae.',
-    effectSummaryPt:
-      'Derrete gelo residual, faz brotar cerca viva protetora e estende ponte com o bloco auxiliar.',
-    offhandHintPt: 'Bloco construtivo ou Folhas: material da ponte ou extensão da sebe.',
-    arborId: 'coelestialis',
-    arborPart: 'flores',
-    formaId: 36,
-    element: 'Terra',
-    primaryOp: { kind: 'alchemy', variant: 'melt_ice' },
-    secondaryOp: { kind: 'botany', variant: 'living_hedge' },
-    polarityOp: { kind: 'terrain', variant: 'bridge_offhand' },
-    visual: {
-      preset: 'ars_magna:lullian_wheel',
-      glyphRow: 2,
-      glyphCol: 14,
-      arms: 6,
-      spinDeg: -56,
-      height: 3.0,
-    },
-    sound: {
-      primarySoundId: 'item.bone_meal.use',
-      secondarySoundId: 'liquid.water',
-      pitchOffset: 0.06,
-    },
-    baseFocusCost: 15,
-    baseCooldownTicks: 48,
-    baseRange: 11,
-    baseRadius: 5.0,
-    basePower: 8,
-    baseDurationTicks: 200,
-    doctrineNotePt: 'Forma #36 Significatio: sinal do encerramento do gelo e guarda do pomar.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKI',
-    letters: ['D', 'K', 'I'],
-    defaultPolarity: 'forward',
-    titlePt: 'Selo da Cripta Durável',
-    titleLatin: 'Sigillum Cryptae Durabilis',
-    propositionPt:
-      'O lugar reservado fica gravado na memória antes de abrir galeria estreita ou salão na rocha.',
-    propositionLatin:
-      'Locus reservatus signatur memoriae priusquam aperiatur cuniculus durabilis in petra.',
-    effectSummaryPt:
-      'Salva âncora espaço-temporal na entrada e escava túnel reto (1×2 ou 3×3 invertido).',
-    offhandHintPt: 'Picareta ou Tocha: facilita a progressão segura pela galeria.',
-    arborId: 'aeviternalis',
-    arborPart: 'radices',
-    formaId: 24,
-    element: 'Terra',
-    primaryOp: { kind: 'space_time', variant: 'save_anchor' },
-    secondaryOp: { kind: 'terrain', variant: 'tunnel_1x2' },
-    polarityOp: { kind: 'terrain', variant: 'tunnel_3x3' },
-    visual: {
-      preset: 'ars_magna:glyph_sigil_burst',
-      glyphRow: 3,
-      glyphCol: 15,
-      arms: 5,
-      spinDeg: 132,
-      height: 2.4,
-    },
-    sound: {
-      primarySoundId: 'block.respawn_anchor.set_spawn',
-      secondarySoundId: 'random.anvil_use',
-      pitchOffset: -0.14,
-    },
-    baseFocusCost: 16,
-    baseCooldownTicks: 50,
-    baseRange: 10,
-    baseRadius: 3.5,
-    basePower: 9,
-    baseDurationTicks: 220,
-    doctrineNotePt: 'Forma #24 Locus: delimitação segura do abrigo subterrâneo.',
-  },
-  {
-    figure: 'IV',
-    code: 'DKK',
-    letters: ['D', 'K', 'K'],
-    defaultPolarity: 'forward',
-    titlePt: 'Consumações da Glória Perene',
-    titleLatin: 'Consummationes Gloriae Perennis',
-    propositionPt:
-      'No duplo repouso da glória, o peregrino retorna ao marco seguro, condensa provisões e refaz a relíquia.',
-    propositionLatin:
-      'In duplici quiete gloriae peregrinus redit ad terminum, colligit cibum et reparat vas.',
-    effectSummaryPt:
-      'Retorna à âncora salva, condensa alimentos no inventário e repara o item da mão secundária.',
-    offhandHintPt: 'Relíquia ou Ferramenta auxiliar: restaurada ao concluir o ciclo.',
-    arborId: 'aeviternalis',
-    arborPart: 'fructus',
-    formaId: 65,
-    element: 'Caelum',
-    primaryOp: { kind: 'space_time', variant: 'recall_anchor' },
-    secondaryOp: { kind: 'instrument_music', variant: 'inventory_condense_food' },
-    polarityOp: { kind: 'instrument_music', variant: 'repair_offhand' },
-    visual: {
-      preset: 'ars_magna:cista_matrix',
-      glyphRow: 3,
-      glyphCol: 0,
-      arms: 9,
-      spinDeg: -40,
-      height: 3.4,
-    },
-    sound: {
-      primarySoundId: 'random.levelup',
-      secondarySoundId: 'block.respawn_anchor.charge',
-      pitchOffset: 0.2,
-    },
-    baseFocusCost: 18,
-    baseCooldownTicks: 64,
-    baseRange: 16,
-    baseRadius: 5.0,
-    basePower: 10,
-    baseDurationTicks: 260,
-    doctrineNotePt: 'Fecho do Ábaco 3 (Epizeucticon D→E): repouso glorioso preparando a Potestas.',
-  },
+  ],
 ];

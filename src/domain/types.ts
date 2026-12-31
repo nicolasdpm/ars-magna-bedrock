@@ -14,39 +14,6 @@ export type LullElement = 'Ignis' | 'Aer' | 'Aqua' | 'Terra' | 'Caelum';
 
 export type PrimaryElement = 'Ignis' | 'Aer' | 'Aqua' | 'Terra';
 
-export type DomainOperation =
-  | 'sanctify_heal'
-  | 'aer_mobility'
-  | 'chronos_stasis'
-  | 'potestas_mining_strike'
-  | 'sapientia_alchemy'
-  | 'voluntas_gravity_aqua'
-  | 'virtus_flora_drain'
-  | 'veritas_summon_prospect'
-  | 'gloria_utility_nova';
-
-export type DeliveryTopology =
-  | 'trident_split'
-  | 'harmonic_chain'
-  | 'radial_repulsor'
-  | 'kircher_beam'
-  | 'refraction_field'
-  | 'focal_detonation'
-  | 'amplified_dome'
-  | 'mirror_self'
-  | 'precision_siphon';
-
-export type TargetConsequence =
-  | 'purify_undead'
-  | 'aerial_haste'
-  | 'temporal_extend'
-  | 'impact_stagger'
-  | 'epistemic_scan'
-  | 'magnetic_pull'
-  | 'vital_bloom'
-  | 'terrain_focus'
-  | 'artifact_construct';
-
 export type MolangPresetId =
   | 'ars_magna:lullian_wheel'
   | 'ars_magna:hermetic_polygon'
@@ -254,12 +221,10 @@ export interface AlphabetEntry {
   readonly principleDef: string;
   readonly element: LullElement;
   readonly correlatives: LullCorrelatives;
-  readonly domainOp: DomainOperation;
-  readonly delivery: DeliveryTopology;
-  readonly targetMod: TargetConsequence;
-  readonly domainSummary: string;
-  readonly deliverySummary: string;
-  readonly targetSummary: string;
+  /** What the letter does to a spell when it comes first, second and third. */
+  readonly deedPt: string;
+  readonly relationPt: string;
+  readonly subjectRolePt: string;
   readonly primaryRgb: RgbColor;
   readonly secondaryRgb: RgbColor;
   readonly particlePreset: MolangPresetId;
@@ -380,22 +345,13 @@ export interface SynergyOverride {
   readonly code: string;
   readonly latinTitle: string;
   readonly ptTitle: string;
-  readonly description: string;
   readonly doctrineNotePt: string;
-  readonly particlePreset: MolangPresetId;
   readonly soundId: string;
   readonly secondarySoundId: string;
-  readonly powerMultiplier: number;
-  readonly radiusBonus: number;
-  readonly focusDiscount: number;
 }
 
 export type BedrockSpellSpec = import('./spellSchema.js').BedrockSpellSpecV3 & {
   readonly glyphCellIndex: number;
-  readonly domainOp: DomainOperation;
-  readonly delivery: DeliveryTopology;
-  readonly targetMod: TargetConsequence;
-  readonly mechanicalSignature: string;
 };
 
 export const TOTAL_SPELL_COUNT = 819;

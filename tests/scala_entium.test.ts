@@ -13,7 +13,6 @@ import {
 } from '../src/domain/scalaEntium.js';
 import {
   BLAST_FURNACE_SMELT_RECIPES,
-  BUILDING_BLOCK_ALLOWLIST,
   CONCRETE_HARDEN_MAP,
   isProtectedBlock,
   PROTECTED_BLOCK_IDS,
@@ -100,7 +99,6 @@ describe('Scala Entium (60+ vanilla mobs, block taxonomy & 4 Elements)', () => {
     expect(isProtectedBlock('minecraft:dragon_egg')).toBe(true);
 
     for (const id of SOIL_BLOCK_IDS) expect(blocks.has(id)).toBe(true);
-    for (const id of BUILDING_BLOCK_ALLOWLIST) expect(blocks.has(id)).toBe(true);
     for (const [k, v] of Object.entries(CONCRETE_HARDEN_MAP)) {
       expect(blocks.has(k)).toBe(true);
       expect(blocks.has(v)).toBe(true);

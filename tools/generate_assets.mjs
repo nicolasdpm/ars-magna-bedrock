@@ -1121,7 +1121,7 @@ function buildItemTextureAtlas() {
 function buildLangFiles() {
   const ptBr = [
     'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
-    'pack.description=Edição Comercial v3.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens), 819 feitiços únicos, 16 Árvores, 140 primitivas e 36 partículas Molang em GPU.',
+    'pack.description=Edição Comercial v3.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens), 819 feitiços com efeito próprio, 16 Árvores e 36 partículas Molang em GPU.',
     'item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano',
     'item.ars_magna:kircher_codex.name=Códice de Kircher',
     'item.ars_magna:focus_wand.name=Cajado de Foco Hermético',
@@ -1134,7 +1134,7 @@ function buildLangFiles() {
 
   const enUs = [
     'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
-    'pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 unique spells, 16 Trees, 140 primitives, and 36 GPU Molang particles.',
+    'pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 spells with an effect of their own, 16 Trees, and 36 GPU Molang particles.',
     'item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe',
     'item.ars_magna:kircher_codex.name=Codex of Kircher',
     'item.ars_magna:focus_wand.name=Hermetic Focus Wand',

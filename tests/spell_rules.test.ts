@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import type { Being } from '../src/domain/arcana.js';
+import type { WorldConfig } from '../src/domain/types.js';
+import { getSpellById } from '../src/engine/combinatorialEngine.js';
+import { createPlayerArcaneState, MAX_FOCUS } from '../src/engine/focusSystem.js';
+import { DEFAULT_WORLD_CONFIG } from '../src/engine/worldConfig.js';
+import { loadGrimoireState } from '../src/persistence/grimoireStorage.js';
+import { WardBook } from '../src/runtime/arcana/wardBook.js';
+import { executeSpell } from '../src/runtime/spellExecutor.js';
+import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
+
+function caster(port: MockWorldPort, config: Partial<WorldConfig> = {}) {
+  const store = new InMemoryPropertyStore();
+  const state = createPlayerArcaneState();
+  const grimoire = loadGrimoireState(store);
+  const book = new WardBook();
+  port.openAir = true;
+  return {
+    state,
+    book,
+    cast(id: string) {
+      const spell = getSpellById(id);
+      if (!spell) throw new Error(`Missing ${id}`);
+      port.currentTick += 20;
+      return executeSpell(spell, state, grimoire, store, port, {
+        config: { ...DEFAULT_WORLD_CONFIG, ...config },
+        book,
+      });
+    },
+  };
+}
+
+function aimedAt(typeId: string, families: readonly string[]): Being {
+  return {
+    id: 'aimed',
+    typeId,
+    location: { x: 0, y: 64, z: 6 },
+    isPlayer: typeId === 'minecraft:player',
+    isHostile: families.includes('monster'),
+    isUndead: false,
+    isItem: false,
+    health: { current: 20, max: 20 },
+    typeFamilies: families,
+  };
+}
+
+describe('Spells obey the rules of the world', () => {
+  it.each([
+    ['minecraft:player', ['player'], false, false],
+    ['minecraft:player', ['player'], true, true],
+    ['minecraft:cow', ['cow'], false, true],
+  ])(
+    'changing places with %s (%s) while allowPvP=%s works: %s',
+    (typeId, families, allowPvP, swaps) => {
+      const port = new MockWorldPort();
+      port.entities = [aimedAt(typeId, families)];
+      caster(port, { allowPvP }).cast('III:GI:F');
+      expect(port.teleportedEntities.includes('aimed')).toBe(swaps);
+    },
+  );
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('another player is wounded only when allowPvP=%s', (allowPvP, wounded) => {
+    const port = new MockWorldPort();
+    port.blocks.clear();
+    port.entities = [aimedAt('minecraft:player', ['player'])];
+    caster(port, { allowPvP }).cast('IV:EEE');
+    expect(port.damagedEntities.includes('aimed')).toBe(wounded);
+    expect(port.damagedEntities).not.toContain(port.getPlayerId());
+  });
+
+  it('never wounds villagers', () => {
+    const port = new MockWorldPort();
+    port.entities = [aimedAt('minecraft:villager_v2', ['villager'])];
+    caster(port, { allowPvP: true }).cast('IV:EEE');
+    expect(port.damagedEntities).toEqual([]);
+  });
+
+  it('changes no block when the world forbids it', () => {
+    for (const allowed of [false, true]) {
+      const port = new MockWorldPort();
+      port.setSeedBlock({ x: 0, y: 64, z: 4 }, 'minecraft:oak_sapling');
+      for (let y = 65; y < 72; y += 1) port.setSeedBlock({ x: 0, y, z: 4 }, 'minecraft:air');
+      port.raycastBlock = () => port.getBlock({ x: 0, y: 64, z: 4 });
+      port.entities = [];
+      caster(port, { allowTerrainModification: allowed }).cast('IV:GEH');
+      expect(port.getBlock({ x: 0, y: 64, z: 4 })?.typeId).toBe(
+        allowed ? 'minecraft:oak_log' : 'minecraft:oak_sapling',
+      );
+    }
+  });
+
+  it('speeds up furnaces only when the world allows it', () => {
+    for (const allowed of [false, true]) {
+      const port = new MockWorldPort();
+      port.seedFurnace({ x: 0, y: 64, z: 4 }, { typeId: 'minecraft:raw_iron', amount: 8 });
+      caster(port, { allowFurnaceAcceleration: allowed }).cast('IV:EEF');
+      expect(port.furnaces.get('0,64,4')?.output?.amount ?? 0).toBe(allowed ? 8 : 0);
+    }
+  });
+
+  it('gives mana and waiting time back when there was nothing to act on', () => {
+    const port = new MockWorldPort();
+    port.entities = [];
+    port.raycastEntity = () => null;
+    const { cast, state } = caster(port);
+    const res = cast('III:CE:F');
+    expect(res.fizzled).toBe(true);
+    expect(state.focus).toBe(MAX_FOCUS);
+    expect(state.cooldowns.size).toBe(0);
+  });
+});

@@ -30,13 +30,16 @@ describe('Ars Magna v3.0.0 — Permanent Anti-Shortcut Uniqueness Audit (819/819
     expect(all.filter((s) => s.figure === 'IV')).toHaveLength(729);
   });
 
-  it('guarantees 819/819 unique id, ordinalIndex, chamberCode, ptName, latinName, and behavioralSignature', () => {
+  it('guarantees 819/819 unique id, ordinalIndex, chamberCode, ptName, latinName, effect and reason', () => {
     expect(new Set(all.map((s) => s.id)).size).toBe(819);
     expect(new Set(all.map((s) => s.ordinalIndex)).size).toBe(819);
     expect(new Set(all.map((s) => s.chamberCode)).size).toBe(819);
     expect(new Set(all.map((s) => s.ptName)).size).toBe(819);
     expect(new Set(all.map((s) => s.latinName)).size).toBe(819);
-    expect(new Set(all.map((s) => s.behavioralSignature)).size).toBe(819);
+    expect(new Set(all.map((s) => s.effectSummary)).size).toBe(819);
+    expect(new Set(all.map((s) => s.propositionPt)).size).toBe(819);
+    const inversions = all.filter((s) => s.figure !== 'III').map((s) => s.inversePt);
+    expect(new Set([...inversions, ...all.map((s) => s.effectSummary)]).size).toBe(819 + 747);
   });
 
   it('contains zero forbidden shortcut/placeholder strings in any spell text', () => {

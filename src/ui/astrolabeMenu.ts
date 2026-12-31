@@ -14,7 +14,9 @@ import {
   getAllSpells,
   getSpellById,
   invertSpellPolarity,
+  isInverted,
   parseSpellCode,
+  resolveFigureIV,
   synthesizeBedrockSpell,
 } from '../engine/combinatorialEngine.js';
 import { isBitSet, MAX_QUICK_SLOTS } from '../persistence/grimoireStorage.js';
@@ -112,9 +114,10 @@ export async function openSpellPreview(
     '',
     `§eProposição: §f"${spell.propositionPt}"`,
     `§bEfeito: §f${spell.effectSummary}`,
+    `§5Invertido: §f${spell.inversePt}`,
     `§dCatalisador (mão sec.): §f${spell.offhandHintPt}`,
     '',
-    `§eRecarga: §f${cooldownSeconds}s  §7|  §ePotência: §f${spell.power}  §7|  §eRaio: §f${spell.radius}m  §7|  §eAlcance: §f${spell.range}m`,
+    `§eMana: §f${spell.focusCost}  §7|  §eRecarga: §f${cooldownSeconds}s`,
     `§dEpizeucticon → Próximo: §f${epizeucticon.nextAbacusLetter} §7(${epizeucticon.latinFormula})`,
   );
 
@@ -200,8 +203,8 @@ async function openFigureIVDisks(player: Player, ctx: UiSessionContext): Promise
     .dropdown('Anel Interno (Consequência & Alvo)', [...PRINCIPLE_DROPDOWN_ITEMS], {
       defaultValueIndex: innerDefault,
     })
-    .toggle('Inverter Evacuação (Polaridade Reversa)', {
-      defaultValue: active.polarity === 'reverse',
+    .toggle('Inverter Evacuação (Polaridade Contrária)', {
+      defaultValue: isInverted(active),
     })
     .dropdown(
       'Modo de Leitura Kircheriano',
@@ -221,12 +224,12 @@ async function openFigureIVDisks(player: Player, ctx: UiSessionContext): Promise
   const readingModeEntry =
     READING_MODE_OPTIONS[readDropdownIndex(response.formValues[4], READING_MODE_OPTIONS.length)];
   const readingMode: KircherReadingMode = readingModeEntry?.value ?? 'perpendiculariter';
-  const polarity: EvacuationPolarity = invertPolarity ? 'reverse' : 'forward';
-
+  const chamber = resolveFigureIV(outerLetter, mediumLetter, innerLetter);
+  if (chamber === null) return;
   const spell = synthesizeBedrockSpell({
     figure: 'IV',
-    letters: [outerLetter, mediumLetter, innerLetter],
-    polarity,
+    letters: chamber.letters,
+    polarity: invertPolarity ? invertSpellPolarity(chamber).polarity : chamber.polarity,
     readingMode,
   });
 

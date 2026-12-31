@@ -1,5 +1,7 @@
+import type { ActiveEffect, Being, HeldItem, SparkKind, Vec } from '../src/domain/arcana.js';
 import type { MolangPresetId } from '../src/domain/types.js';
 import type { PropertyStore } from '../src/persistence/grimoireStorage.js';
+import type { ArcanaPort, EquipSlot } from '../src/runtime/arcana/arcanaPort.js';
 import type { ParticleVariables } from '../src/runtime/particleBridge.js';
 import {
   type BlockSnapshot,
@@ -10,9 +12,7 @@ import {
   type FurnaceAccelerationResult,
   type ItemSnapshot,
   isProtectedBlock,
-  type RefractionZoneRequest,
   type Vec3,
-  type WorldActionPort,
 } from '../src/runtime/worldTables.js';
 
 export class InMemoryPropertyStore implements PropertyStore {
@@ -42,7 +42,7 @@ export interface FurnaceState {
   output: ItemSnapshot | null;
 }
 
-export class MockWorldPort implements WorldActionPort {
+export class MockWorldPort implements ArcanaPort {
   currentTick = 100;
   playerLocation: Vec3 = { x: 0, y: 64, z: 0 };
   viewDirection: Vec3 = { x: 0, y: 0, z: 1 };
@@ -55,6 +55,8 @@ export class MockWorldPort implements WorldActionPort {
   timeOfDay = 6000;
   itemDamage = 40;
   offhandItem: ItemSnapshot | null = null;
+  /** Cells nobody seeded are open air over earth, instead of unloaded. */
+  openAir = false;
   furnaces = new Map<string, FurnaceState>();
   blocks = new Map<string, BlockSnapshot>();
   entities: EntitySnapshot[] = [];
@@ -64,7 +66,6 @@ export class MockWorldPort implements WorldActionPort {
   subtitles: string[] = [];
   messages: string[] = [];
   sounds: Array<{ id: string; pitch: number }> = [];
-  refractionZones: RefractionZoneRequest[] = [];
   tempBlocks: Array<{
     location: Vec3;
     previousTypeId: string;
@@ -79,6 +80,7 @@ export class MockWorldPort implements WorldActionPort {
   damagedEntities: string[] = [];
   damageAmounts: Array<{ id: string; amount: number }> = [];
   dropsSpawned: string[] = [];
+  teleportedEntities: string[] = [];
   playerEffects: string[] = [];
   private allyCounter = 0;
 
@@ -169,9 +171,6 @@ export class MockWorldPort implements WorldActionPort {
   getPlayerId(): string {
     return 'player_mock_1';
   }
-  getPlayerName(): string {
-    return 'Raimundus';
-  }
   getDimensionId(): string {
     return this.dimensionId;
   }
@@ -215,7 +214,9 @@ export class MockWorldPort implements WorldActionPort {
     return this.entities[0] ?? null;
   }
   getBlock(location: Vec3): BlockSnapshot | null {
-    return this.blocks.get(this.blockKey(location)) ?? null;
+    const known = this.blocks.get(this.blockKey(location));
+    if (known || !this.openAir) return known ?? null;
+    return { typeId: location.y >= 64 ? 'minecraft:air' : 'minecraft:dirt', location };
   }
   setBlockType(location: Vec3, typeId: string): boolean {
     const existing = this.blocks.get(this.blockKey(location));
@@ -269,23 +270,14 @@ export class MockWorldPort implements WorldActionPort {
   clearNegativePlayerEffects(): number {
     return 1;
   }
-  addPlayerEffect(effectId: string): boolean {
-    this.playerEffects.push(effectId);
-    return true;
-  }
   addEntityEffect(): boolean {
     return true;
   }
   igniteEntity(): boolean {
     return true;
   }
-  applyEntityImpulse(): boolean {
-    return true;
-  }
-  applyPlayerKnockback(): boolean {
-    return true;
-  }
-  teleportEntity(): boolean {
+  teleportEntity(entityId: string): boolean {
+    this.teleportedEntities.push(entityId);
     return true;
   }
   teleportPlayer(location: Vec3): boolean {
@@ -306,19 +298,14 @@ export class MockWorldPort implements WorldActionPort {
     return true;
   }
   shiftTimeOfDay(deltaTicks: number): boolean {
-    this.timeOfDay = (((this.timeOfDay + deltaTicks) % 24000) + 24000) % 24000;
+    return this.setTimeOfDay(this.timeOfDay + deltaTicks);
+  }
+  setTimeOfDay(timeOfDayTicks: number): boolean {
+    this.timeOfDay = ((timeOfDayTicks % 24000) + 24000) % 24000;
     return true;
   }
   getTimeOfDay(): number {
     return this.timeOfDay;
-  }
-  repairEquippedItem(amount: number): boolean {
-    const before = this.itemDamage;
-    this.itemDamage = Math.max(0, this.itemDamage - amount);
-    return this.itemDamage < before;
-  }
-  getPlayerEffectsSummary(): readonly string[] {
-    return this.playerEffects;
   }
   getOffhandItem(): ItemSnapshot | null {
     return this.offhandItem;
@@ -371,9 +358,6 @@ export class MockWorldPort implements WorldActionPort {
       task();
     }
   }
-  registerRefractionZone(zone: RefractionZoneRequest): void {
-    this.refractionZones.push(zone);
-  }
   registerTempBlock(
     location: Vec3,
     previousTypeId: string,
@@ -381,5 +365,154 @@ export class MockWorldPort implements WorldActionPort {
     ttlTicks: number,
   ): void {
     this.tempBlocks.push({ location, previousTypeId, expectedTypeId, ttlTicks });
+  }
+
+  // ── ArcanaPort: still answers, enough for the executor tests (see arcanaSim.ts) ──
+  snapshot(entityId: string): Being | null {
+    if (entityId === this.getPlayerId()) {
+      return {
+        id: entityId,
+        typeId: 'minecraft:player',
+        location: this.playerLocation,
+        isPlayer: true,
+        isHostile: false,
+        isUndead: false,
+        isItem: false,
+        typeFamilies: ['player'],
+        health: { current: this.playerHp, max: 20 },
+        sneaking: this.sneaking,
+      };
+    }
+    return this.entities.find((e) => e.id === entityId) ?? null;
+  }
+  beingsNear(center: Vec, radius: number): readonly Being[] {
+    const me = this.snapshot(this.getPlayerId());
+    return [...(me ? [me] : []), ...this.entities].filter(
+      (e) => distanceVec3(e.location, center) <= radius,
+    );
+  }
+  aimedBeing(maxDistance: number): Being | null {
+    return this.raycastEntity(maxDistance);
+  }
+  findBlocks(center: Vec, radius: number, typeIds: readonly string[], max: number): Vec[] {
+    return [...this.blocks.values()]
+      .filter((b) => typeIds.includes(b.typeId))
+      .map((b) => b.location)
+      .filter(
+        (l) =>
+          Math.max(Math.abs(l.x - center.x), Math.abs(l.y - center.y), Math.abs(l.z - center.z)) <=
+          radius,
+      )
+      .slice(0, max);
+  }
+  lightAt(_at: Vec): number {
+    return 10;
+  }
+  skyLightAt(_at: Vec): number {
+    return 15;
+  }
+  moonPhase(): number {
+    return 0;
+  }
+  dayNumber(): number {
+    return 7;
+  }
+  currentWeather(): 'Clear' | 'Rain' | 'Thunder' {
+    return this.weather;
+  }
+  blockState(_at: Vec, _name: string): string | number | boolean | undefined {
+    return undefined;
+  }
+  setBlockState(_at: Vec, _name: string, _value: string | number | boolean): boolean {
+    return false;
+  }
+  containerItems(_at: Vec): readonly ItemSnapshot[] {
+    return [];
+  }
+  transfer(_at: Vec, _typeId: string, _amount: number): number {
+    return 0;
+  }
+  effectsOf(_entityId: string): readonly ActiveEffect[] {
+    return [];
+  }
+  applyEffect(entityId: string, effect: string, _ticks: number, _amplifier: number): void {
+    if (entityId === this.getPlayerId()) this.playerEffects.push(effect);
+  }
+  removeEffect(_entityId: string, _effect: string): boolean {
+    return false;
+  }
+  setHealth(entityId: string, value: number): void {
+    if (entityId === this.getPlayerId()) this.playerHp = value;
+  }
+  extinguish(_entityId: string): void {
+    // Not simulated.
+  }
+  knock(_entityId: string, _velocity: Vec): void {
+    // Not simulated.
+  }
+  clearVelocity(_entityId: string): void {
+    // Not simulated.
+  }
+  lookAt(_entityId: string, _at: Vec): void {
+    // Not simulated.
+  }
+  provoke(_entityId: string, _byId: string): void {
+    // Not simulated.
+  }
+  tame(_entityId: string): boolean {
+    return true;
+  }
+  growUp(_entityId: string): void {
+    // Not simulated.
+  }
+  cureVillager(): boolean {
+    return false;
+  }
+  nameFor(_entityId: string, _name: string, _ticks: number): void {
+    // Not simulated.
+  }
+  launch(_typeId: string, _from: Vec, _velocity: Vec): void {
+    // Not simulated.
+  }
+  spawnXp(_at: Vec, _amount: number): void {
+    // Not simulated.
+  }
+  removeItemEntity(entityId: string): boolean {
+    const before = this.entities.length;
+    this.entities = this.entities.filter((e) => e.id !== entityId);
+    return this.entities.length < before;
+  }
+  countItem(_typeId: string): number {
+    return 0;
+  }
+  takeItem(_typeId: string, _amount: number): boolean {
+    return false;
+  }
+  giveItem(typeId: string, _amount: number): void {
+    this.dropsSpawned.push(typeId);
+  }
+  held(_slot: EquipSlot): HeldItem | null {
+    return null;
+  }
+  mendSlot(_slot: EquipSlot, _amount: number): boolean {
+    return false;
+  }
+  hunger(): number {
+    return this.playerHunger;
+  }
+  addHunger(amount: number): void {
+    this.restorePlayerHunger(amount);
+  }
+  level(): number {
+    return 5;
+  }
+  addXp(_amount: number): void {
+    // Not simulated.
+  }
+  spark(_kind: SparkKind, _at: Vec): void {
+    // Not simulated.
+  }
+  defer(act: () => void): void {
+    act();
   }
 }
