@@ -13,7 +13,15 @@ export const EntityComponentTypes = {
   Inventory: 'minecraft:inventory',
   IsBaby: 'minecraft:is_baby',
   IsSheared: 'minecraft:is_sheared',
+  IsTamed: 'minecraft:is_tamed',
+  Tameable: 'minecraft:tameable',
   TypeFamily: 'minecraft:type_family',
+} as const;
+export const GameMode = {
+  Adventure: 'Adventure',
+  Creative: 'Creative',
+  Spectator: 'Spectator',
+  Survival: 'Survival',
 } as const;
 export const EntityDamageCause = {
   fall: 'fall',
@@ -73,14 +81,19 @@ export class FakeEntity {
   }
   /** Families decide who counts as hostile; other components are not simulated. */
   families: readonly string[] = [];
+  tamed = false;
   readonly dimension = { id: 'minecraft:overworld' };
   getComponent(name: string): unknown {
-    return name === EntityComponentTypes.TypeFamily
-      ? { getTypeFamilies: () => [...this.families] }
-      : undefined;
+    if (name === EntityComponentTypes.TypeFamily) {
+      return { getTypeFamilies: () => [...this.families] };
+    }
+    if (name === EntityComponentTypes.Tameable) {
+      return { isTamed: this.tamed };
+    }
+    return undefined;
   }
-  hasComponent(): boolean {
-    return false;
+  hasComponent(name: string): boolean {
+    return name === EntityComponentTypes.IsTamed && this.tamed;
   }
   addTag(tag: string): boolean {
     this.tags.add(tag);
@@ -89,8 +102,14 @@ export class FakeEntity {
   hasTag(tag: string): boolean {
     return this.tags.has(tag);
   }
+  removeTag(tag: string): boolean {
+    return this.tags.delete(tag);
+  }
   remove(): void {
     if (!this.isValid) throw new Error('Entity is not loaded');
+    if (world.restrictedExecution) {
+      throw new Error('Cannot call remove() in restricted-execution mode');
+    }
     this.removed = true;
   }
 }
@@ -161,7 +180,14 @@ class FakeSignals {
     );
   }
   fire<T>(name: string, event: T): T {
-    for (const act of this.listeners.get(name) ?? []) act(event as never);
+    const isBefore = name.startsWith('before.');
+    const prev = world.restrictedExecution;
+    if (isBefore) world.restrictedExecution = true;
+    try {
+      for (const act of this.listeners.get(name) ?? []) act(event as never);
+    } finally {
+      world.restrictedExecution = prev;
+    }
     return event;
   }
   clear(): void {
@@ -176,6 +202,7 @@ class FakeWorld {
   nextEntityId = 1;
   timeOfDay = 0;
   propertyWrites = 0;
+  restrictedExecution = false;
   readonly properties = new Map<string, unknown>();
   readonly dimensions = new Map<string, FakeDimension>();
 
@@ -187,6 +214,7 @@ class FakeWorld {
     this.nextEntityId = 1;
     this.timeOfDay = 0;
     this.propertyWrites = 0;
+    this.restrictedExecution = false;
     this.properties.clear();
     this.dimensions.clear();
     for (const id of ['minecraft:overworld', 'minecraft:nether', 'minecraft:the_end']) {

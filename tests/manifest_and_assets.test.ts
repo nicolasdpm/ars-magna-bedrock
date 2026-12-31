@@ -66,8 +66,8 @@ describe('v3.1 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles, 1
       modules: Array<{ uuid: string; type: string }>;
     };
 
-    expect(bp.header.version).toEqual([3, 1, 2]);
-    expect(rp.header.version).toEqual([3, 1, 2]);
+    expect(bp.header.version).toEqual([3, 2, 0]);
+    expect(rp.header.version).toEqual([3, 2, 0]);
     expect(bp.modules.some((m) => m.type === 'data')).toBe(true);
     expect(bp.modules.some((m) => m.type === 'script')).toBe(true);
 

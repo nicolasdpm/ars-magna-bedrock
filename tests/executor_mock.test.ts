@@ -31,6 +31,7 @@ describe('Spell Executor v3.0 & Epistemic Lens ', () => {
         hudPrefs: DEFAULT_HUD_PREFS,
       });
       expect(result.castOk).toBe(true);
+      expect(result.summary).not.toContain('A câmara não se abriu.');
       expect(result.particlesSpawned).toBeGreaterThanOrEqual(1);
       expect(result.particlesSpawned).toBeLessThanOrEqual(2);
       expect(port.spawnedParticles).toHaveLength(result.particlesSpawned);

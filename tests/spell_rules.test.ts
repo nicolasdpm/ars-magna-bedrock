@@ -5,6 +5,7 @@ import { getSpellById } from '../src/engine/combinatorialEngine.js';
 import { createPlayerArcaneState, MAX_FOCUS } from '../src/engine/focusSystem.js';
 import { DEFAULT_WORLD_CONFIG } from '../src/engine/worldConfig.js';
 import { loadGrimoireState } from '../src/persistence/grimoireStorage.js';
+import { ArcanaContext } from '../src/runtime/arcana/arcanaContext.js';
 import { WardBook } from '../src/runtime/arcana/wardBook.js';
 import { executeSpell } from '../src/runtime/spellExecutor.js';
 import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
@@ -110,5 +111,67 @@ describe('Spells obey the rules of the world', () => {
     expect(res.fizzled).toBe(true);
     expect(state.focus).toBe(MAX_FOCUS);
     expect(state.cooldowns.size).toBe(0);
+  });
+
+  it('blocks sneaking player shoves, player-targeted provoke, iron door toggling, and post-mutation fail refunds', () => {
+    const spell = getSpellById('A:B');
+    if (!spell) throw new Error('Missing A:B');
+    const store = new InMemoryPropertyStore();
+    const port = new MockWorldPort();
+    const arcane = createPlayerArcaneState();
+    arcane.focus = 60;
+    arcane.cooldowns.set(spell.id, 999);
+    const book = new WardBook();
+    const ctx = new ArcanaContext({
+      spec: spell,
+      inverted: false,
+      mods: { power: 1, rangeBonus: 0, radiusBonus: 0, durationMult: 1 },
+      port,
+      book,
+      config: { ...DEFAULT_WORLD_CONFIG, allowPvP: false, allowTerrainModification: true },
+      arcane,
+      maxMana: 100,
+      manaSpent: 20,
+      grimoire: loadGrimoireState(store),
+      store,
+    });
+    const sneakingOtherPlayer: Being = {
+      id: 'other_p',
+      typeId: 'minecraft:player',
+      location: { x: 2, y: 64, z: 2 },
+      isPlayer: true,
+      isHostile: false,
+      isUndead: false,
+      isItem: false,
+      sneaking: true,
+      typeFamilies: ['player'],
+    };
+    expect(ctx.move(sneakingOtherPlayer, { x: 9, y: 64, z: 9 })).toBe(false);
+    expect(port.teleportedEntities).toEqual([]);
+
+    const wolf: Being = {
+      id: 'wolf_1',
+      typeId: 'minecraft:wolf',
+      location: { x: 0, y: 64, z: 2 },
+      isPlayer: false,
+      isHostile: false,
+      isUndead: false,
+      isItem: false,
+      isTamed: true,
+      typeFamilies: ['wolf'],
+    };
+    ctx.provoke(wolf, sneakingOtherPlayer);
+    expect(ctx.tally.entities).toBe(0);
+
+    port.setSeedBlock({ x: 3, y: 64, z: 3 }, 'minecraft:iron_door');
+    expect(ctx.setState({ x: 3, y: 64, z: 3 }, 'open_bit', true)).toBe(false);
+
+    // fail() after a mutation must end timers and must NOT refund mana
+    ctx.every(5, 3, () => undefined);
+    ctx.tally.blocks = 1;
+    ctx.fail('tarde demais');
+    expect(ctx.live.over).toBe(true);
+    expect(arcane.focus).toBe(60);
+    expect(arcane.cooldowns.get(spell.id)).toBe(999);
   });
 });

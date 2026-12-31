@@ -1,6 +1,6 @@
 {
   "name": "ars-magna-bedrock-addon",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "license": "GPL-3.0-only",
   "author": "Nicolas (Puer Reductionis Terminorum)",
   "repository": {
@@ -12,7 +12,7 @@
     "url": "https://github.com/nicolasdpm/ars-magna-bedrock/issues"
   },
   "type": "module",
-  "description": "Add-on Minecraft Bedrock Edition — Ars Magna v3.1.2 (Raimundo Lúlio, Bernardus de Lavinheta & Athanasius Kircher): Capa de Levitação (Elytra consagrada + voo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore completa), 819 feitiços com efeito próprio, 16 Árvores e 36 partículas Molang em GPU.",
+  "description": "Add-on Minecraft Bedrock Edition — Ars Magna v3.2.0 (Raimundo Lúlio, Bernardus de Lavinheta & Athanasius Kircher): 819 feitiços com efeito próprio e inversão, motor de gatilhos arcana, persistência de mana/blocos temporários, Capa de Levitação, Arsenal Hermético (18 itens) e 36 partículas Molang em GPU.",
   "scripts": {
     "assets": "node tools/generate_assets.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",

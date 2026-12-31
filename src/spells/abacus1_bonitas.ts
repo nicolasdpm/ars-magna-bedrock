@@ -1440,7 +1440,7 @@ export const ABACUS_1: readonly SpellScript[] = [
             c.burn(e, 5);
           }
         }
-        if (!c.inv && r <= 10) {
+        if (!c.inv && r <= 8 && beat % 2 === 0) {
           for (const p of c.find(['minecraft:web', 'minecraft:wither_rose'], r, heart, 6)) c.dig(p);
         }
       });

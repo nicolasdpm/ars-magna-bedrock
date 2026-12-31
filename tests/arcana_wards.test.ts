@@ -1,9 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArcanaEvent, Ev } from '../src/domain/arcana.js';
+import { getSpellById } from '../src/engine/combinatorialEngine.js';
+import { createPlayerArcaneState } from '../src/engine/focusSystem.js';
+import { DEFAULT_WORLD_CONFIG } from '../src/engine/worldConfig.js';
+import { loadGrimoireState } from '../src/persistence/grimoireStorage.js';
+import { ArcanaContext } from '../src/runtime/arcana/arcanaContext.js';
 import { makeEv, subscribeArcanaEvents } from '../src/runtime/arcana/arcanaEvents.js';
-import { LiveCast, MAX_LIVE_CASTS, WardBook } from '../src/runtime/arcana/wardBook.js';
+import {
+  LiveCast,
+  MAX_GLOBAL_LIVE_CASTS,
+  MAX_LIVE_CASTS,
+  WardBook,
+} from '../src/runtime/arcana/wardBook.js';
 import { WorldRuntimeScheduler } from '../src/runtime/minecraftPort.js';
 import { resetFakeMinecraft, world } from './fakes/minecraftServer.js';
+import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
 
 const HOME = { at: { x: 0, y: 64, z: 0 }, dimensionId: 'minecraft:overworld' };
 
@@ -104,10 +115,14 @@ describe('Game events reach the wards', () => {
       hurt: (ev) => ev.stop(),
     });
     expect(blow(me, foe, 3).damage).toBe(8);
-    expect(blow(me, foe, 3, 'magic').damage).toBe(3);
-    expect(blow(foe, me, 4).cancel).toBe(true);
+    // Environmental magic damage still reaches wards when scheduler.quiet is false;
+    // recursive spell damage sets scheduler.quiet = true and is ignored.
+    expect(blow(me, foe, 3, 'magic').damage).toBe(8);
     scheduler.quiet = true;
+    expect(blow(me, foe, 3, 'magic').damage).toBe(3);
     expect(blow(foe, me, 4).cancel).toBe(false);
+    scheduler.quiet = false;
+    expect(blow(foe, me, 4).cancel).toBe(true);
     expect(book.readOnly).toBe(false);
   });
 
@@ -131,5 +146,105 @@ describe('Game events reach the wards', () => {
     expect(heard.at(-1)).toBe('minecraft:stone');
     world.signals.fire('after.playerLeave', { playerId: me.id });
     expect(book.liveCasts(me.id)).toHaveLength(0);
+  });
+
+  it('enforces global live cast ceiling, skips explosion block scan when idle, and guards entityHeal', () => {
+    const book = new WardBook();
+    for (let i = 0; i < MAX_GLOBAL_LIVE_CASTS + 4; i += 1) {
+      cast(book, 'S', `player_${i}`, { mine: () => undefined });
+    }
+    expect(book.totalLiveCasts).toBe(MAX_GLOBAL_LIVE_CASTS);
+
+    let scanned = false;
+    world.signals.fire('before.explosion', {
+      dimension: { id: 'minecraft:overworld' },
+      source: undefined,
+      getImpactedBlocks: () => {
+        scanned = true;
+        return [];
+      },
+      setImpactedBlocks: () => undefined,
+    });
+    expect(scanned).toBe(false);
+
+    // entityHeal ignores quiet mode and canceled heals
+    const me = spawn('minecraft:player', ['player']);
+    let healed = 0;
+    cast(book, 'H', me.id, {
+      mend: () => {
+        healed += 1;
+      },
+    });
+    scheduler.quiet = true;
+    world.signals.fire('before.entityHeal', {
+      healedEntity: me,
+      healing: 4,
+      healSource: { cause: 'magic' },
+      cancel: false,
+    });
+    expect(healed).toBe(0);
+    scheduler.quiet = false;
+    world.signals.fire('before.entityHeal', {
+      healedEntity: me,
+      healing: 4,
+      healSource: { cause: 'magic' },
+      cancel: true,
+    });
+    expect(healed).toBe(0);
+  });
+
+  it('defers say(), shear(), and end() endings cleanly inside before.entityHurt restricted execution', () => {
+    const spell = getSpellById('A:B');
+    if (!spell) throw new Error('Missing A:B');
+    const store = new InMemoryPropertyStore();
+    const port = new MockWorldPort();
+    const deferred: (() => void)[] = [];
+    port.defer = (act) => deferred.push(act);
+    const localBook = new WardBook();
+    const localScheduler = new WorldRuntimeScheduler();
+    subscribeArcanaEvents(localBook, localScheduler);
+
+    const ctx = new ArcanaContext({
+      spec: spell,
+      inverted: false,
+      mods: { power: 1, rangeBonus: 0, radiusBonus: 0, durationMult: 1 },
+      port,
+      book: localBook,
+      config: DEFAULT_WORLD_CONFIG,
+      arcane: createPlayerArcaneState(),
+      maxMana: 100,
+      manaSpent: 10,
+      grimoire: loadGrimoireState(store),
+      store,
+    });
+    const ended: string[] = [];
+    ctx.last(() => ended.push('ended'));
+    // Attach ward to ctx.live so settle() keeps it active until ctx.end() runs inside readOnly
+    ctx.live.wards.push({
+      event: 'hurt' as ArcanaEvent,
+      until: 1000,
+      uses: 1,
+      act: () => {
+        ctx.say('Acordado.');
+        expect(ctx.ally('wolf', HOME.at, 10)).toBeNull();
+        ctx.end();
+      },
+    });
+    ctx.settle();
+
+    // Run directly inside restricted before.entityHurt
+    const barsBefore = port.actionBars.length;
+    localBook.readOnly = true;
+    try {
+      ctx.say('Dentro do before.');
+      ctx.end();
+    } finally {
+      localBook.readOnly = false;
+    }
+    expect(port.actionBars.length).toBe(barsBefore);
+    expect(ended).toEqual([]);
+    for (const fn of deferred) fn();
+    expect(port.actionBars.length).toBe(barsBefore + 1);
+    expect(ended).toEqual(['ended']);
   });
 });

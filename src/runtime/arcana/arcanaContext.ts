@@ -34,7 +34,13 @@ import {
 import { CROP_MAX_GROWTH, isProtectedBlock, normalizeVector } from '../worldTables.js';
 import { fellNaturalTreeBFS, veinMineBFS } from '../worldUtilities.js';
 import type { ArcanaPort, EquipSlot } from './arcanaPort.js';
-import { LiveCast, type WardBook } from './wardBook.js';
+import { LiveCast, MAX_TIMERS_PER_CAST, MAX_WARDS_PER_CAST, type WardBook } from './wardBook.js';
+
+const LOCKED_IRON_DOORS: ReadonlySet<string> = new Set([
+  'minecraft:iron_door',
+  'minecraft:iron_trapdoor',
+]);
+const MAX_FINDS_PER_CAST = 24;
 
 const HARMFUL: ReadonlySet<string> = new Set([
   'poison',
@@ -65,7 +71,7 @@ const LIQUIDS: ReadonlySet<string> = new Set([
 ]);
 const MAX_BLOCKS_PER_CAST = 64;
 const MAX_ALLIES_PER_CAST = 3;
-const MAX_SPARKS_PER_CAST = 160;
+const MAX_SPARKS_PER_CAST = 24;
 const SLOTS: Readonly<Record<Slot, readonly EquipSlot[]>> = {
   hand: ['hand'],
   off: ['off'],
@@ -133,6 +139,7 @@ export class ArcanaContext implements Arcana {
   private blocksLeft = MAX_BLOCKS_PER_CAST;
   private alliesLeft = MAX_ALLIES_PER_CAST;
   private sparksLeft = MAX_SPARKS_PER_CAST;
+  private findsLeft = MAX_FINDS_PER_CAST;
   private refilledAt = 0;
   private running = true;
 
@@ -292,6 +299,9 @@ export class ArcanaContext implements Arcana {
     return b ? cell(b.location) : null;
   }
   find(what: BlockGroup | readonly string[], radius = 6, at: Vec = this.at, max = 32): Vec[] {
+    this.refill();
+    if (this.findsLeft <= 0) return [];
+    this.findsLeft -= 1;
     const ids = typeof what === 'string' ? BLOCK_GROUPS[what] : what;
     const centre = cell(at);
     return this.port
@@ -366,10 +376,10 @@ export class ArcanaContext implements Arcana {
     }
     this.act(deed);
   }
-  /** Other players are moved only in PvP or when they consent by sneaking. */
+  /** Other players may only be moved or shoved when PvP is enabled. */
   private mayMove(e: Being): boolean {
     if (!e.isPlayer || e.id === this.casterId) return true;
-    return this.parts.config.allowPvP || e.sneaking === true;
+    return this.parts.config.allowPvP;
   }
 
   hurt(e: Maybe<Being>, amount: number, kind: DamageKind = 'magic'): boolean {
@@ -456,6 +466,7 @@ export class ArcanaContext implements Arcana {
   }
   provoke(e: Maybe<Being>, target: Maybe<Being>): void {
     if (!e || !target || e.isPlayer || e.id === target.id) return;
+    if (target.isPlayer && target.id !== this.casterId && !this.parts.config.allowPvP) return;
     this.onBeing(e, () => this.port.provoke(e.id, target.id));
   }
   tame(e: Maybe<Being>): boolean {
@@ -472,7 +483,12 @@ export class ArcanaContext implements Arcana {
     if (e?.isBaby) this.onBeing(e, () => this.port.growUp(e.id));
   }
   shear(e: Maybe<Being>): boolean {
-    return e?.typeId === 'minecraft:sheep' && this.port.shearSheepEntity(e.id);
+    if (e?.typeId !== 'minecraft:sheep') return false;
+    if (this.parts.book.readOnly) {
+      this.port.defer(() => this.port.shearSheepEntity(e.id));
+      return true;
+    }
+    return this.port.shearSheepEntity(e.id);
   }
   title(e: Maybe<Being>, name: string, seconds: number): void {
     if (e && !e.isPlayer) {
@@ -480,7 +496,7 @@ export class ArcanaContext implements Arcana {
     }
   }
   ally(type: string, at: Maybe<Vec>, seconds: number): Being | null {
-    if (!at || this.alliesLeft <= 0) return null;
+    if (!at || this.alliesLeft <= 0 || this.parts.book.readOnly) return null;
     this.alliesLeft -= 1;
     const id = this.port.summonTemporaryAlly(`minecraft:${type}`, at, Math.round(seconds * 20));
     if (!id) return null;
@@ -499,6 +515,7 @@ export class ArcanaContext implements Arcana {
     );
   }
   shoot(type: string, from: Vec, velocity: Vec): void {
+    if (!this.parts.config.allowPvP && this.aim?.isPlayer && this.aim.id !== this.casterId) return;
     this.act(() => this.port.launch(`minecraft:${type}`, from, velocity));
   }
 
@@ -510,7 +527,8 @@ export class ArcanaContext implements Arcana {
     if (seconds < 1) return;
     this.refilledAt += seconds * 20;
     this.blocksLeft = Math.min(MAX_BLOCKS_PER_CAST, this.blocksLeft + seconds * 6);
-    this.sparksLeft = Math.min(MAX_SPARKS_PER_CAST, this.sparksLeft + seconds * 40);
+    this.sparksLeft = Math.min(MAX_SPARKS_PER_CAST, this.sparksLeft + seconds * 8);
+    this.findsLeft = Math.min(MAX_FINDS_PER_CAST, this.findsLeft + seconds * 4);
   }
   private changeBlock(
     at: Maybe<Vec>,
@@ -568,12 +586,14 @@ export class ArcanaContext implements Arcana {
     );
   }
   ripen(at: Maybe<Vec>, stages: number): boolean {
-    if (!at) return false;
+    this.refill();
+    if (!at || this.blocksLeft <= 0 || !this.parts.config.allowTerrainModification) return false;
     const b = this.port.getBlock(at);
     const max = CROP_MAX_GROWTH[b?.typeId ?? '']?.max;
     if (!b || max === undefined) return false;
     const next = Math.max(0, Math.min(max, (b.growth ?? 0) + stages));
     if (next === b.growth) return false;
+    this.blocksLeft -= 1;
     this.tally.blocks += 1;
     this.act(() => this.port.setBlockGrowth(at, b.typeId, next));
     return true;
@@ -582,14 +602,21 @@ export class ArcanaContext implements Arcana {
     if (!at || !this.ripe(at)) return false;
     const crop = CROP_MAX_GROWTH[this.type(at)];
     if (!crop) return false;
-    this.ripen(at, -crop.max);
+    if (!this.ripen(at, -crop.max)) return false;
     this.item(crop.dropItemId, at, crop.dropCount);
     return true;
   }
   setState(at: Maybe<Vec>, name: string, value: string | number | boolean): boolean {
-    if (!at || this.port.blockState(cell(at), name) === undefined) return false;
+    this.refill();
+    if (!at || this.blocksLeft <= 0 || !this.parts.config.allowTerrainModification) return false;
+    const spot = cell(at);
+    const typeId = this.type(spot);
+    if (typeId === '' || isProtectedBlock(typeId)) return false;
+    if (name === 'open_bit' && LOCKED_IRON_DOORS.has(typeId)) return false;
+    if (this.port.blockState(spot, name) === undefined) return false;
+    this.blocksLeft -= 1;
     this.tally.blocks += 1;
-    this.act(() => this.port.setBlockState(cell(at), name, value));
+    this.act(() => this.port.setBlockState(spot, name, value));
     return true;
   }
   smelt(at: Maybe<Vec>, amount: number): number {
@@ -609,8 +636,10 @@ export class ArcanaContext implements Arcana {
     return mined;
   }
   pulse(at: Maybe<Vec>): boolean {
-    if (!at) return false;
-    this.act(() => this.port.triggerBlockPulse(cell(at)));
+    if (!at || !this.parts.config.allowTerrainModification) return false;
+    const spot = cell(at);
+    if (isProtectedBlock(this.type(spot))) return false;
+    this.act(() => this.port.triggerBlockPulse(spot));
     return true;
   }
   /** Real lightning burns and wounds anyone, so it needs both permissions; else only its flash. */
@@ -732,7 +761,7 @@ export class ArcanaContext implements Arcana {
     act: (ev: Ev) => void,
     uses = Number.POSITIVE_INFINITY,
   ): void {
-    if (this.live.over) return;
+    if (this.live.over || this.live.wards.length >= MAX_WARDS_PER_CAST) return;
     const until = this.port.getCurrentTick() + this.span(seconds * this.parts.mods.durationMult);
     this.live.wards.push({ event, until, act, uses });
   }
@@ -740,7 +769,7 @@ export class ArcanaContext implements Arcana {
     this.every(seconds, 1, act);
   }
   every(seconds: number, times: number, act: (beat: number) => unknown): void {
-    if (this.live.over) return;
+    if (this.live.over || this.live.timers.length >= MAX_TIMERS_PER_CAST) return;
     const period = this.span(seconds);
     const next = this.port.getCurrentTick() + period;
     this.live.timers.push({ next, period, left: Math.max(1, Math.round(times)), beat: 0, act });
@@ -761,12 +790,14 @@ export class ArcanaContext implements Arcana {
     this.live.endings.push(act);
   }
   end(): void {
-    this.parts.book.finish(this.live);
+    this.parts.book.finish(this.live, (act) => this.port.defer(act));
   }
   fail(message: string): void {
     this.tally.failed = true;
     this.tally.notes.push(message);
-    if (this.running) {
+    const hadSideEffects = this.tally.entities > 0 || this.tally.blocks > 0;
+    this.end();
+    if (this.running && !hadSideEffects) {
       this.addMana(this.parts.manaSpent);
       this.parts.arcane.cooldowns.delete(this.parts.spec.id);
     }
@@ -777,7 +808,7 @@ export class ArcanaContext implements Arcana {
   say(message: string): void {
     const said = legible(message);
     if (this.running) this.tally.notes.push(said);
-    else this.port.setActionBar(`§b[${this.parts.spec.chamberCode}] §f${said}`);
+    else this.act(() => this.port.setActionBar(`§b[${this.parts.spec.chamberCode}] §f${said}`));
   }
   tell(message: string): void {
     this.port.sendMessage(`§b[${this.parts.spec.chamberCode}] §f${legible(message)}`);
@@ -793,7 +824,7 @@ export class ArcanaContext implements Arcana {
   }
   beam(kind: SparkKind, from: Maybe<Vec>, to: Maybe<Vec>): void {
     if (!from || !to) return;
-    const steps = Math.max(2, Math.min(12, Math.ceil(dist(from, to))));
+    const steps = Math.max(2, Math.min(6, Math.ceil(dist(from, to) / 2)));
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps;
       this.spark(kind, {
@@ -804,8 +835,8 @@ export class ArcanaContext implements Arcana {
     }
   }
   circle(kind: SparkKind, at: Vec, radius: number): void {
-    for (let i = 0; i < 10; i += 1) {
-      const a = (i / 10) * Math.PI * 2;
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
       this.spark(kind, plus(at, Math.cos(a) * radius, 0.3, Math.sin(a) * radius));
     }
   }

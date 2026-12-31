@@ -2,6 +2,7 @@ import type { Entity } from '@minecraft/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   loadTempBlocks,
+  MAX_TEMP_CHUNK_BYTES,
   saveTempBlocks,
   TEMP_BLOCKS_KEY,
 } from '../src/persistence/tempBlockStorage.js';
@@ -127,7 +128,9 @@ describe('Temporary blocks and allies survive closing the world', () => {
       expectedTypeId: `minecraft:${placed[i % placed.length]}`,
     }));
     saveTempBlocks(store, records);
-    expect(String(store.get(TEMP_BLOCKS_KEY)).length).toBeLessThan(20_000);
+    expect(Buffer.byteLength(String(store.get(TEMP_BLOCKS_KEY)), 'utf8')).toBeLessThanOrEqual(
+      MAX_TEMP_CHUNK_BYTES,
+    );
     expect(loadTempBlocks(store)).toHaveLength(records.length);
 
     store.set(TEMP_BLOCKS_KEY, '{oops');
@@ -161,5 +164,55 @@ describe('Temporary blocks and allies survive closing the world', () => {
     after.reclaimAlly(asEntity(pet));
     expect(faraway.removed).toBe(true);
     expect(pet.removed).toBe(false);
+  });
+
+  it('shards 704 unique temp block keys safely under 32767 bytes per property and clears stale chunks', () => {
+    const store = new InMemoryPropertyStore();
+    const records = Array.from({ length: 704 }, (_, i) => ({
+      dimensionId: OVERWORLD,
+      location: { x: -29_999_999 + i, y: -64, z: -29_999_999 + i },
+      previousTypeId: `minecraft:waxed_weathered_cut_copper_stairs_${i}`,
+      expectedTypeId: 'minecraft:light_block_15',
+    }));
+    saveTempBlocks(store, records);
+    const chunk0 = store.get(TEMP_BLOCKS_KEY);
+    const chunk1 = store.get(`${TEMP_BLOCKS_KEY}_1`);
+    expect(typeof chunk0).toBe('string');
+    expect(typeof chunk1).toBe('string');
+    for (let i = 0; i < 16; i += 1) {
+      const k = i === 0 ? TEMP_BLOCKS_KEY : `${TEMP_BLOCKS_KEY}_${i}`;
+      const val = store.get(k);
+      if (typeof val === 'string') {
+        expect(Buffer.byteLength(val, 'utf8')).toBeLessThanOrEqual(MAX_TEMP_CHUNK_BYTES);
+      }
+    }
+    expect(loadTempBlocks(store)).toHaveLength(704);
+
+    // Saving a smaller list clears leftover overflow chunks
+    saveTempBlocks(store, records.slice(0, 2));
+    expect(store.get(`${TEMP_BLOCKS_KEY}_1`)).toBeUndefined();
+    expect(loadTempBlocks(store)).toHaveLength(2);
+  });
+
+  it('preserves tamed wolves and custom-renamed mobs instead of deleting them on reclaimAlly', () => {
+    const dim = world.getDimension(OVERWORLD);
+    const scheduler = new WorldRuntimeScheduler();
+    const tamedWolf = dim.spawnEntity('minecraft:wolf', LOC);
+    tamedWolf.tamed = true;
+    const renamedGolem = dim.spawnEntity('minecraft:iron_golem', LOC);
+    renamedGolem.nameTag = 'Guardião da Vila';
+    const tempSentinel = dim.spawnEntity('minecraft:iron_golem', LOC);
+    tempSentinel.nameTag = '§eSentinela · Tester';
+
+    scheduler.trackAlly(asEntity(tamedWolf), 10);
+    scheduler.trackAlly(asEntity(renamedGolem), 10);
+    scheduler.trackAlly(asEntity(tempSentinel), 10);
+    scheduler.tick(10);
+
+    expect(tamedWolf.removed).toBe(false);
+    expect(tamedWolf.hasTag('ars_magna_temp_ally')).toBe(false);
+    expect(renamedGolem.removed).toBe(false);
+    expect(renamedGolem.hasTag('ars_magna_temp_ally')).toBe(false);
+    expect(tempSentinel.removed).toBe(true);
   });
 });

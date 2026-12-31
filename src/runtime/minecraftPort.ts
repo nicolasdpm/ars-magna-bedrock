@@ -62,11 +62,20 @@ import {
 
 export const MAX_TEMP_ALLIES = 12;
 export const MAX_TEMP_BLOCKS = 320;
-export const MAX_DORMANT_BLOCKS = 384;
+export const MAX_DORMANT_BLOCKS = 704;
 export const DORMANT_CHECKS_PER_PASS = 16;
 export const RELOAD_GRACE_TICKS = 200; // 10s, so nobody logs in onto a platform that vanishes at once
 /** Saved with the entity itself, so a leftover ally is recognized whenever its chunk loads again. */
 export const TEMP_ALLY_TAG = 'ars_magna_temp_ally';
+const TEMP_ALLY_NAME_PREFIX = '§eSentinela · ';
+const ALL_EQUIP_SLOTS: readonly EquipmentSlot[] = [
+  EquipmentSlot.Head,
+  EquipmentSlot.Chest,
+  EquipmentSlot.Legs,
+  EquipmentSlot.Feet,
+  EquipmentSlot.Mainhand,
+  EquipmentSlot.Offhand,
+];
 const VANILLA_DIMENSION_IDS = [
   'minecraft:overworld',
   'minecraft:nether',
@@ -141,12 +150,48 @@ export class WorldRuntimeScheduler {
     }
   }
 
+  /** Never delete a mob that a player tamed or custom-renamed; drop gear placed on an armor stand. */
+  private safelyRemoveTempAlly(entity: Entity): void {
+    const isTamed =
+      entity.hasComponent(EntityComponentTypes.IsTamed) ||
+      (entity.getComponent(EntityComponentTypes.Tameable) as EntityTameableComponent | undefined)
+        ?.isTamed === true;
+    const isRenamed =
+      entity.nameTag.length > 0 && !entity.nameTag.startsWith(TEMP_ALLY_NAME_PREFIX);
+    if (isTamed || isRenamed) {
+      try {
+        entity.removeTag(TEMP_ALLY_TAG);
+      } catch (err) {
+        logBridgeWarning('preserveTempAlly', err);
+      }
+      return;
+    }
+    if (entity.typeId === 'minecraft:armor_stand') {
+      try {
+        const eq = entity.getComponent(EntityComponentTypes.Equippable) as
+          | EntityEquippableComponent
+          | undefined;
+        if (eq) {
+          for (const slot of ALL_EQUIP_SLOTS) {
+            const stack = eq.getEquipment(slot);
+            if (!stack) continue;
+            entity.dimension.spawnItem(stack, entity.location);
+            eq.setEquipment(slot, undefined);
+          }
+        }
+      } catch (err) {
+        logBridgeWarning('dropTempArmorStandGear', err);
+      }
+    }
+    entity.remove();
+  }
+
   /** Removes a temporary ally that outlived its spell (its chunk or the world was closed). */
   reclaimAlly(entity: Entity): void {
     try {
       if (!entity.isValid || !entity.hasTag(TEMP_ALLY_TAG)) return;
       if (this.trackedAllies.some((a) => a.entityId === entity.id)) return;
-      entity.remove();
+      this.safelyRemoveTempAlly(entity);
     } catch (err) {
       logBridgeWarning('reclaimAlly', err);
     }
@@ -179,7 +224,7 @@ export class WorldRuntimeScheduler {
   private removeAlly(ally: TrackedAlly): void {
     try {
       const entity = world.getEntity(ally.entityId);
-      if (entity?.isValid) entity.remove();
+      if (entity?.isValid) this.safelyRemoveTempAlly(entity);
     } catch (err) {
       logBridgeWarning('removeTempAlly', err);
     }
@@ -1040,7 +1085,7 @@ export class MinecraftWorldPort implements ArcanaPort {
         z: Math.floor(location.z),
       };
       const block = this.player.dimension.getBlock(floored);
-      if (!block) return false;
+      if (!block || isProtectedBlock(block.typeId)) return false;
       if (block.typeId === 'minecraft:redstone_lamp') {
         block.setType('minecraft:lit_redstone_lamp');
         return true;
@@ -1188,7 +1233,7 @@ export class MinecraftWorldPort implements ArcanaPort {
   setBlockState(at: Vec, name: string, value: string | number | boolean): boolean {
     return this.attempt('setBlockState', false, () => {
       const block = this.blockAt(at);
-      if (!block) return false;
+      if (!block || isProtectedBlock(block.typeId)) return false;
       const states = { ...block.permutation.getAllStates(), [name]: value };
       block.setPermutation(BlockPermutation.resolve(block.typeId, states));
       return true;

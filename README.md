@@ -36,7 +36,7 @@ Todo mundo é bem-vindo para opinar, discutir e enviar commits — cada alteraç
 
 ---
 
-## O que o Add-on já tem (v3.1.2)
+## O que o Add-on já tem (v3.2.0)
 
 - **Motor combinatório determinístico (819 feitiços, cada um com código e efeito próprios):**
   - 9 Dignidades da **Figura A** (`B–K`, sem `J`);

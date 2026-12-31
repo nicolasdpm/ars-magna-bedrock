@@ -289,7 +289,7 @@ function grantStarterKitOnce(player: Player): void {
       }
     }
     player.sendMessage(
-      '§6[Ars Magna v3.1.2] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
+      '§6[Ars Magna v3.2.0] §eVocê recebeu os 6 artefatos herméticos: §fAstrolábio Lulliano§e, §fCódice de Kircher§e, §fCajado Hermético§e, §fEspelho Diáfano§e, §fRegula Artis §e(Config) e §bCristais de Quinta Essência§e.',
     );
   } catch (err) {
     console.warn('[ArsMagna] Failed to grant starter kit:', err);
@@ -570,6 +570,16 @@ world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
         )
       ) {
         session.lastActionBarFeedbackTick = system.currentTick;
+        session.hudQueue.enqueueMana(
+          session.arcane.focus,
+          maxMana,
+          shouldShowManaBar(
+            session.hudPrefs.manaBarVisibility,
+            true,
+            session.arcane.focus,
+            maxMana,
+          ),
+        );
         flushHudNow(source, session);
       }
     });

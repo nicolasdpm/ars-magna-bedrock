@@ -1,7 +1,5 @@
 import {
   type Entity,
-  EntityDamageCause,
-  type EntityDamageSource,
   type ItemStack,
   type Player,
   system,
@@ -39,16 +37,6 @@ export function makeEv(parts: EvParts): Ev {
 
 function look(e: Entity | undefined): Being | null {
   return e?.isValid ? snapshotBeing(e) : null;
-}
-
-/** Damage that a spell dealt: it must not set off the triggers of other blows. */
-function isSpellDamage(source: EntityDamageSource): boolean {
-  return (
-    source.damagingProjectile === undefined &&
-    (source.cause === EntityDamageCause.magic ||
-      source.cause === EntityDamageCause.fire ||
-      source.cause === EntityDamageCause.lightning)
-  );
 }
 
 /** Carries the game's events to the wards. Everything is skipped cheaply while no spell listens. */
@@ -92,7 +80,7 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
           event.cancel = true;
         },
       });
-      if (attacker?.id !== victim.id && !isSpellDamage(damageSource) && hears(attacker?.id)) {
+      if (attacker?.id !== victim.id && hears(attacker?.id)) {
         const ev = makeEv(parts(victim));
         book.emit(attacker?.id ?? '', 'strike', ev, system.currentTick);
         if (ev.n !== event.damage) event.damage = Math.max(0, ev.n);
@@ -121,6 +109,7 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
   });
 
   before.entityHeal.subscribe((event) => {
+    if (scheduler.quiet || !event.healedEntity.isValid || event.cancel) return;
     const id = event.healedEntity.id;
     if (book.liveCasts(id).length === 0) return;
     still(() => {
@@ -138,6 +127,8 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
   });
 
   before.explosion.subscribe((event) => {
+    // Cheap guard before fetching impacted blocks on every explosion in the world.
+    if (!book.hears('boom')) return;
     const blocks = event.getImpactedBlocks();
     const at: Vector3 | undefined = event.source?.isValid
       ? event.source.location
@@ -157,7 +148,8 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
 
   after.entityHurt.subscribe((event) => {
     const { hurtEntity: victim, damageSource, damage } = event;
-    if (!victim.isValid || isSpellDamage(damageSource)) return;
+    if (!victim.isValid || scheduler.quiet) return;
+    if (!book.hasListenerNear('wound', victim.dimension.id, victim.location, victim.id)) return;
     around(
       'wound',
       victim.dimension.id,
@@ -175,6 +167,7 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
   after.entityDie.subscribe((event) => {
     const { deadEntity: dead, damageSource } = event;
     if (dead.typeId === 'minecraft:player') book.drop(dead.id);
+    if (!book.hears('kill') && !book.hears('die')) return;
     const being = look(dead);
     if (!being) return;
     const parts = { e: being, by: look(damageSource.damagingEntity), kind: damageSource.cause };
@@ -236,7 +229,8 @@ export function subscribeArcanaEvents(book: WardBook, scheduler: WorldRuntimeSch
     mine(event.player, 'meet', () => ({ e: look(event.target) }));
   });
   after.entitySpawn.subscribe(({ entity }) => {
-    if (!entity.isValid || !book.hears('spawn')) return;
+    if (!entity.isValid || entity.typeId === 'minecraft:item') return;
+    if (!book.hasListenerNear('spawn', entity.dimension.id, entity.location)) return;
     const e = snapshotBeing(entity);
     if (e.isItem || e.typeFamilies.length === 0) return;
     around('spawn', entity.dimension.id, () => makeEv({ e }));

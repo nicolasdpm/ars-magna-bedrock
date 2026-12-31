@@ -4,6 +4,7 @@ import {
   type EntityHitEntityAfterEvent,
   type EntityHurtBeforeEvent,
   EquipmentSlot,
+  GameMode,
   ItemStack,
   type Player,
   type PlayerBreakBlockAfterEvent,
@@ -21,6 +22,7 @@ import {
 import { getElementalHour } from '../domain/lavinhetaCycle.js';
 import type { WorldConfig } from '../domain/types.js';
 import type { PlayerArcaneState } from '../engine/focusSystem.js';
+import { getEffectiveDifficultyModifiers } from '../engine/worldConfig.js';
 import type { MinecraftWorldPort } from './minecraftPort.js';
 import { toMolangVariableMap } from './minecraftPort.js';
 import { buildParticleVariables } from './particleBridge.js';
@@ -276,11 +278,15 @@ export function handleArcaneToolBreakBlock(
 
 function trySpendMana(
   arcane: PlayerArcaneState,
-  cost: number,
+  baseCost: number,
   config: WorldConfig,
   player: Player,
 ): boolean {
   if (config.manaMode === 'infinitus') return true;
+  if (typeof player.getGameMode === 'function' && player.getGameMode() === GameMode.Creative) {
+    return true;
+  }
+  const cost = Math.max(1, Math.round(baseCost * getEffectiveDifficultyModifiers(config).costMult));
   if (arcane.focus < cost) {
     player.onScreenDisplay.setActionBar(
       `§cMana insuficiente (${Math.floor(arcane.focus)}/${cost})`,
@@ -559,12 +565,16 @@ export function handleArcaneGearUse(
           return true;
         }
         const cost = isNoble ? CHALICE_NOBLE_MANA_COST : CHALICE_COMMON_MANA_COST;
+        const focusBefore = arcane.focus;
         if (!trySpendMana(arcane, cost, config, player)) return true;
+        if (!port.consumeOffhandItem(1)) {
+          arcane.focus = focusBefore;
+          return true;
+        }
         if (isNoble) {
           arcane.cooldowns.set(CHALICE_NOBLE_COOLDOWN, nowTick + CHALICE_NOBLE_COOLDOWN_TICKS);
         }
         const inv = player.getComponent(EntityComponentTypes.Inventory)?.container;
-        port.consumeOffhandItem(1);
         const remainder = inv?.addItem(new ItemStack(targetId, 1));
         if (remainder) player.dimension.spawnItem(remainder, origin);
         player.playSound('block.enchanting_table.use', { pitch: 1.25, volume: 0.65 });

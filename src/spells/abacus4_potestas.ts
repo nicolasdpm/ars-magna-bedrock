@@ -1911,10 +1911,11 @@ export const ABACUS_4: readonly SpellScript[] = [
     15,
     26,
     (c) => {
-      if (c.find('log', 12, c.at, 1).length === 0) return c.fail('Não há árvores por perto.');
+      const trees = c.find('log', 12, c.at, 16);
+      if (trees.length === 0) return c.fail('Não há árvores por perto.');
       c.every(2, 10, () => {
         for (const e of c.foes(14)) {
-          const tree = c.find('log', 4, e.location, 1)[0];
+          const tree = trees.find((t) => dist(t, e.location) <= 4);
           if (!tree) continue;
           c.beam('leaf', tree, e.location);
           if (c.inv) {

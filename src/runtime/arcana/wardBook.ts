@@ -2,6 +2,11 @@ import type { ArcanaEvent, Bag, Ev, Vec } from '../../domain/arcana.js';
 
 /** One caster keeps at most this many spells working at once; the oldest gives way. */
 export const MAX_LIVE_CASTS = 6;
+/** Server-wide ceiling so many players cannot pile up unbounded wards and timers. */
+export const MAX_GLOBAL_LIVE_CASTS = 48;
+/** Per-cast caps on registered wards and timers. */
+export const MAX_WARDS_PER_CAST = 8;
+export const MAX_TIMERS_PER_CAST = 6;
 /** Events about other creatures reach casters within this distance. */
 export const WARD_HEARING = 24;
 
@@ -45,8 +50,13 @@ function warn(op: string, err: unknown): void {
 /** Every trigger and timer that spells left behind, by caster. Pure bookkeeping, no game API. */
 export class WardBook {
   private readonly casts = new Map<string, LiveCast[]>();
+  private readonly order: LiveCast[] = [];
   /** True while the game is in a "before" event, when the world cannot be changed. */
   readOnly = false;
+
+  get totalLiveCasts(): number {
+    return this.order.length;
+  }
 
   liveCasts(ownerId: string): readonly LiveCast[] {
     return this.casts.get(ownerId) ?? [];
@@ -63,7 +73,13 @@ export class WardBook {
       if (!oldest) break;
       this.finish(oldest);
     }
+    while (this.order.length >= MAX_GLOBAL_LIVE_CASTS) {
+      const oldest = this.order[0];
+      if (!oldest) break;
+      this.finish(oldest);
+    }
     this.casts.set(cast.ownerId, [...this.liveCasts(cast.ownerId), cast]);
+    this.order.push(cast);
     return prior;
   }
 
@@ -72,7 +88,7 @@ export class WardBook {
     if (cast.idle) this.finish(cast);
   }
 
-  finish(cast: LiveCast): void {
+  finish(cast: LiveCast, deferEnding?: (act: () => void) => void): void {
     if (cast.over) return;
     cast.over = true;
     cast.wards.length = 0;
@@ -80,7 +96,16 @@ export class WardBook {
     const rest = this.liveCasts(cast.ownerId).filter((c) => c !== cast);
     if (rest.length > 0) this.casts.set(cast.ownerId, rest);
     else this.casts.delete(cast.ownerId);
-    for (const act of cast.endings.splice(0)) this.guard('ending', act);
+    const orderIdx = this.order.indexOf(cast);
+    if (orderIdx >= 0) this.order.splice(orderIdx, 1);
+
+    const endings = cast.endings.splice(0);
+    if (endings.length === 0) return;
+    const runAll = (): void => {
+      for (const act of endings) this.guard('ending', act);
+    };
+    if (this.readOnly && deferEnding) deferEnding(runAll);
+    else runAll();
   }
 
   drop(ownerId: string): void {
@@ -91,6 +116,22 @@ export class WardBook {
     for (const list of this.casts.values()) {
       for (const cast of list) {
         if (cast.wards.some((w) => w.event === event)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Cheap distance pre-check before building entity snapshots on hot world events. */
+  hasListenerNear(event: ArcanaEvent, dimensionId: string, at: Vec, except?: string): boolean {
+    for (const [ownerId, list] of this.casts) {
+      if (ownerId === except) continue;
+      for (const cast of list) {
+        if (!cast.wards.some((w) => w.event === event)) continue;
+        const here = cast.where();
+        if (here.dimensionId !== dimensionId) continue;
+        if (Math.hypot(here.at.x - at.x, here.at.y - at.y, here.at.z - at.z) <= WARD_HEARING) {
+          return true;
+        }
       }
     }
     return false;

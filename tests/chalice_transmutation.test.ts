@@ -80,4 +80,68 @@ describe('Chalice transmutation is paid for', () => {
       `Nobre: ${CHALICE_NOBLE_MANA_COST} Mana, ${CHALICE_NOBLE_COOLDOWN_TICKS / 20}s`,
     );
   });
+
+  it('costs zero mana in Creative mode and refunds mana if offhand consumption fails', () => {
+    const port = new MockWorldPort();
+    port.offhandItem = { typeId: 'minecraft:apple', amount: 1 };
+    const received: string[] = [];
+    const creativePlayer = {
+      id: 'p_creative',
+      isSneaking: true,
+      location: { x: 0, y: 64, z: 0 },
+      getGameMode: () => 'Creative',
+      getViewDirection: () => ({ x: 0, y: 0, z: 1 }),
+      getComponent: () => ({
+        container: { addItem: (item: { typeId: string }) => void received.push(item.typeId) },
+      }),
+      playSound: () => undefined,
+      onScreenDisplay: { setActionBar: (msg: string) => port.setActionBar(msg) },
+    } as unknown as Player;
+    const arcane = createPlayerArcaneState();
+    arcane.focus = 0;
+    handleArcaneGearUse(
+      ITEM_IDS_V31.transmutationChalice,
+      creativePlayer,
+      arcane,
+      port as unknown as MinecraftWorldPort,
+      DEFAULT_WORLD_CONFIG,
+      100,
+      100,
+    );
+    expect(received).toEqual(['minecraft:golden_apple']);
+    expect(arcane.focus).toBe(0);
+
+    // Refund if consumeOffhandItem fails
+    const survivalPort = new MockWorldPort();
+    survivalPort.offhandItem = { typeId: 'minecraft:raw_iron', amount: 1 };
+    survivalPort.consumeOffhandItem = () => false;
+    const survivalReceived: string[] = [];
+    const survivalPlayer = {
+      id: 'p_surv',
+      isSneaking: true,
+      location: { x: 0, y: 64, z: 0 },
+      getGameMode: () => 'Survival',
+      getViewDirection: () => ({ x: 0, y: 0, z: 1 }),
+      getComponent: () => ({
+        container: {
+          addItem: (item: { typeId: string }) => void survivalReceived.push(item.typeId),
+        },
+      }),
+      playSound: () => undefined,
+      onScreenDisplay: { setActionBar: (msg: string) => survivalPort.setActionBar(msg) },
+    } as unknown as Player;
+    const survArcane = createPlayerArcaneState();
+    survArcane.focus = 40;
+    handleArcaneGearUse(
+      ITEM_IDS_V31.transmutationChalice,
+      survivalPlayer,
+      survArcane,
+      survivalPort as unknown as MinecraftWorldPort,
+      DEFAULT_WORLD_CONFIG,
+      100,
+      100,
+    );
+    expect(survivalReceived).toEqual([]);
+    expect(survArcane.focus).toBe(40);
+  });
 });

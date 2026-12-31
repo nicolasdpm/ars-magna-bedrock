@@ -885,9 +885,9 @@ function buildManifests(uuids) {
     header: {
       name: 'Ars Magna — Llull & Kircher (BP)',
       description:
-        'Edição Comercial v3.1.2: Capa de Levitação (Elytra real consagrada + voo criativo nativo mayfly + dreno real de mana), Arsenal Hermético (18 itens com lore), 819 feitiços únicos e 36 partículas Molang em GPU.',
+        'Edição v3.2.0: 819 feitiços com efeito e inversão próprios, motor arcana endurecido para 20 TPS, persistência de mana/blocos temporários, Capa de Levitação (Elytra consagrada + mayfly), Arsenal Hermético (18 itens) e 36 partículas Molang em GPU.',
       uuid: uuids.bpHeader,
-      version: [3, 1, 2],
+      version: [3, 2, 0],
       min_engine_version: [1, 26, 70],
     },
     metadata: {
@@ -900,21 +900,21 @@ function buildManifests(uuids) {
         description: 'Ars Magna Data Module (Items & Recipes)',
         type: 'data',
         uuid: uuids.bpDataModule,
-        version: [3, 1, 2],
+        version: [3, 2, 0],
       },
       {
         description: 'Ars Magna Script Module',
         type: 'script',
         language: 'javascript',
         uuid: uuids.bpScriptModule,
-        version: [3, 1, 2],
+        version: [3, 2, 0],
         entry: 'scripts/main.js',
       },
     ],
     dependencies: [
       {
         uuid: uuids.rpHeader,
-        version: [3, 1, 2],
+        version: [3, 2, 0],
       },
       {
         module_name: '@minecraft/server',
@@ -933,7 +933,7 @@ function buildManifests(uuids) {
       name: 'pack.name',
       description: 'pack.description',
       uuid: uuids.rpHeader,
-      version: [3, 1, 2],
+      version: [3, 2, 0],
       min_engine_version: [1, 26, 70],
     },
     metadata: {
@@ -946,7 +946,7 @@ function buildManifests(uuids) {
         description: 'Ars Magna Resource Module',
         type: 'resources',
         uuid: uuids.rpResourcesModule,
-        version: [3, 1, 2],
+        version: [3, 2, 0],
       },
     ],
   };
@@ -1120,8 +1120,8 @@ function buildItemTextureAtlas() {
 
 function buildLangFiles() {
   const ptBr = [
-    'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
-    'pack.description=Edição Comercial v3.1: Capa de Levitação (voo criativo + animação Elytra), Arsenal Hermético (18 itens), 819 feitiços com efeito próprio, 16 Árvores e 36 partículas Molang em GPU.',
+    'pack.name=Ars Magna v3.2 — Llull, Lavinheta & Kircher',
+    'pack.description=Edição v3.2: 819 feitiços com efeito e inversão próprios, 16 Árvores, Arsenal Hermético (18 itens), Capa de Levitação e 36 partículas Molang em GPU.',
     'item.ars_magna:lullian_astrolabe.name=Astrolábio Lulliano',
     'item.ars_magna:kircher_codex.name=Códice de Kircher',
     'item.ars_magna:focus_wand.name=Cajado de Foco Hermético',
@@ -1133,8 +1133,8 @@ function buildLangFiles() {
   ].join('\n');
 
   const enUs = [
-    'pack.name=Ars Magna v3.1 — Llull, Lavinheta & Kircher',
-    'pack.description=Commercial Edition v3.1: Levitation Cloak (creative flight + Elytra wings), Hermetic Arsenal (18 items), 819 spells with an effect of their own, 16 Trees, and 36 GPU Molang particles.',
+    'pack.name=Ars Magna v3.2 — Llull, Lavinheta & Kircher',
+    'pack.description=Edition v3.2: 819 spells with unique effects and inversions, 16 Trees, Hermetic Arsenal (18 items), Levitation Cloak, and 36 GPU Molang particles.',
     'item.ars_magna:lullian_astrolabe.name=Lullian Astrolabe',
     'item.ars_magna:kircher_codex.name=Codex of Kircher',
     'item.ars_magna:focus_wand.name=Hermetic Focus Wand',
