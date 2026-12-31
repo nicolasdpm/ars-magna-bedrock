@@ -138,7 +138,8 @@ export class WorldRuntimeScheduler {
 
   /** Picks up what the previous session left behind. Call once, on worldLoad. */
   resumeFromPreviousSession(currentTick: number): void {
-    this.dormantBlocks.push(...loadTempBlocks(this.store).slice(-MAX_DORMANT_BLOCKS));
+    const maxReload = MAX_DORMANT_BLOCKS + MAX_TEMP_BLOCKS;
+    this.dormantBlocks.push(...loadTempBlocks(this.store).slice(-maxReload));
     this.dormantReadyTick = currentTick + RELOAD_GRACE_TICKS;
     for (const dimensionId of VANILLA_DIMENSION_IDS) {
       try {
@@ -1333,12 +1334,14 @@ export class MinecraftWorldPort implements ArcanaPort {
   lookAt(entityId: string, at: Vec): void {
     this.onEntity('lookAt', entityId, undefined, (e) => e.lookAt(at));
   }
-  /** A mob turns on whoever wounded it last. */
+  /** A mob turns on whoever wounded it last. Wrapped in quietly() so it never triggers recursive wards. */
   provoke(entityId: string, byId: string): void {
     const by = this.resolveEntity(byId);
     if (!by?.isValid) return;
     this.onEntity('provoke', entityId, false, (e) =>
-      e.applyDamage(1, { cause: EntityDamageCause.entityAttack, damagingEntity: by }),
+      this.quietly(() =>
+        e.applyDamage(1, { cause: EntityDamageCause.entityAttack, damagingEntity: by }),
+      ),
     );
   }
   tame(entityId: string): boolean {

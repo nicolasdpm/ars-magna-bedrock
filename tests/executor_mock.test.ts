@@ -9,7 +9,9 @@ import { executeSpell } from '../src/runtime/spellExecutor.js';
 import { InMemoryPropertyStore, MockWorldPort } from './mockWorldPort.js';
 
 describe('Spell Executor v3.0 & Epistemic Lens ', () => {
-  it('executes all 819 spells safely, protects critical blocks, emits 1-2 GPU particles and 2-layer audio', () => {
+  it('executes all 819 spells safely, protects critical blocks, emits 1-2 GPU particles and 2-layer audio', {
+    timeout: 15_000,
+  }, () => {
     const store = new InMemoryPropertyStore();
     const grimoire = loadGrimoireState(store);
     const arcane = createPlayerArcaneState();

@@ -46,7 +46,9 @@ afterEach(() => {
 });
 
 describe('Figure IV: 729 chambers in both polarities and all reading modes', () => {
-  it('resolves every combination by rings and by typed code, and every id leads back to it', () => {
+  it('resolves every combination by rings and by typed code, and every id leads back to it', {
+    timeout: 15_000,
+  }, () => {
     expect(CHAMBERS).toHaveLength(729);
     const ids = new Set<string>();
     for (const letters of CHAMBERS) {

@@ -55,7 +55,7 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
 }
 
 describe('v3.1 Manifests, Native JSON UI, 256×256 Atlas, 36 Molang Particles, 18 Items & .mcaddon', () => {
-  it('validates 5 unique UUID v4 entries, version [3,1,2], BP data+script modules, and 18 items/recipes', () => {
+  it('validates 5 unique UUID v4 entries, version [3,2,0], BP data+script modules, and 18 items/recipes', () => {
     const bp = JSON.parse(fs.readFileSync(path.join(BP_DIR, 'manifest.json'), 'utf8')) as {
       header: { uuid: string; version: number[] };
       modules: Array<{ uuid: string; type: string }>;

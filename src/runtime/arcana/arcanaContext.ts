@@ -515,7 +515,20 @@ export class ArcanaContext implements Arcana {
     );
   }
   shoot(type: string, from: Vec, velocity: Vec): void {
-    if (!this.parts.config.allowPvP && this.aim?.isPlayer && this.aim.id !== this.casterId) return;
+    if (!this.parts.config.allowPvP) {
+      const dir = normalizeVector(velocity);
+      const hitsPlayer = this.beings(18, from).some((e) => {
+        if (!e.isPlayer || e.id === this.casterId) return false;
+        const dx = e.location.x - from.x;
+        const dy = e.location.y + 0.9 - from.y;
+        const dz = e.location.z - from.z;
+        const along = dx * dir.x + dy * dir.y + dz * dir.z;
+        if (along <= 0 || along > 18) return false;
+        const perp = Math.hypot(dx - dir.x * along, dy - dir.y * along, dz - dir.z * along);
+        return perp <= 1.8;
+      });
+      if (hitsPlayer) return;
+    }
     this.act(() => this.port.launch(`minecraft:${type}`, from, velocity));
   }
 

@@ -13,6 +13,20 @@ export interface TempBlockRecord {
   readonly expectedTypeId: string;
 }
 
+function utf8Bytes(str: string): number {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 function chunkKey(index: number): string {
   return index === 0 ? TEMP_BLOCKS_KEY : `${TEMP_BLOCKS_KEY}_${index}`;
 }
@@ -80,7 +94,7 @@ export function saveTempBlocks(store: PropertyStore, records: readonly TempBlock
     const tripleStr = `${r.location.x},${r.location.y},${r.location.z}`;
     const isNewKey = current[key] === undefined;
     const addedBytes = isNewKey
-      ? JSON.stringify(key).length + 4 + tripleStr.length // ,"key":[x,y,z]
+      ? utf8Bytes(JSON.stringify(key)) + 4 + tripleStr.length // ,"key":[x,y,z]
       : 1 + tripleStr.length; // ,x,y,z
 
     if (currentBytes + addedBytes > MAX_TEMP_CHUNK_BYTES && Object.keys(current).length > 0) {
@@ -93,7 +107,7 @@ export function saveTempBlocks(store: PropertyStore, records: readonly TempBlock
       currentBytes += 1 + tripleStr.length;
     } else {
       current[key] = [r.location.x, r.location.y, r.location.z];
-      currentBytes += JSON.stringify(key).length + 4 + tripleStr.length;
+      currentBytes += utf8Bytes(JSON.stringify(key)) + 4 + tripleStr.length;
     }
   }
   flushCurrent();

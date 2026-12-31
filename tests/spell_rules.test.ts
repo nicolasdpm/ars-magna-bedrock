@@ -173,5 +173,33 @@ describe('Spells obey the rules of the world', () => {
     expect(ctx.live.over).toBe(true);
     expect(arcane.focus).toBe(60);
     expect(arcane.cooldowns.get(spell.id)).toBe(999);
+
+    // Dynamic shoot() PvP guard catches players even when tick-0 aim was null
+    const launched: string[] = [];
+    const shootPort = new MockWorldPort();
+    shootPort.raycastEntity = () => null;
+    shootPort.entities = [{ ...sneakingOtherPlayer, location: { x: 0, y: 64, z: 8 } }];
+    shootPort.launch = (typeId) => {
+      launched.push(typeId);
+    };
+    const shootCtx = new ArcanaContext({
+      spec: spell,
+      inverted: false,
+      mods: { power: 1, rangeBonus: 0, radiusBonus: 0, durationMult: 1 },
+      port: shootPort,
+      book: new WardBook(),
+      config: { ...DEFAULT_WORLD_CONFIG, allowPvP: false },
+      arcane: createPlayerArcaneState(),
+      maxMana: 100,
+      manaSpent: 10,
+      grimoire: loadGrimoireState(store),
+      store,
+    });
+    expect(shootCtx.aim).toBeNull();
+    shootCtx.shoot('arrow', { x: 0, y: 65, z: 0 }, { x: 0, y: 0, z: 2 });
+    expect(launched).toEqual([]);
+    // Firing perpendicular away from the player is still allowed
+    shootCtx.shoot('arrow', { x: 0, y: 65, z: 0 }, { x: 2, y: 0, z: 0 });
+    expect(launched).toEqual(['minecraft:arrow']);
   });
 });

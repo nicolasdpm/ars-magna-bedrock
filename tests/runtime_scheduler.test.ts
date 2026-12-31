@@ -215,4 +215,19 @@ describe('Temporary blocks and allies survive closing the world', () => {
     expect(renamedGolem.hasTag('ars_magna_temp_ally')).toBe(false);
     expect(tempSentinel.removed).toBe(true);
   });
+
+  it('reloads more than MAX_DORMANT_BLOCKS without silently dropping saved blocks', () => {
+    const store = new InMemoryPropertyStore();
+    const total = MAX_DORMANT_BLOCKS + 100;
+    const records = Array.from({ length: total }, (_, i) => ({
+      dimensionId: OVERWORLD,
+      location: { x: i, y: 64, z: 0 },
+      previousTypeId: 'minecraft:air',
+      expectedTypeId: 'minecraft:glass',
+    }));
+    saveTempBlocks(store, records);
+    const scheduler = new WorldRuntimeScheduler(store);
+    scheduler.resumeFromPreviousSession(0);
+    expect(scheduler.dormantBlocks).toHaveLength(total);
+  });
 });

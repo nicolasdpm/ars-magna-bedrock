@@ -149,7 +149,6 @@ describe('Game events reach the wards', () => {
   });
 
   it('enforces global live cast ceiling, skips explosion block scan when idle, and guards entityHeal', () => {
-    const book = new WardBook();
     for (let i = 0; i < MAX_GLOBAL_LIVE_CASTS + 4; i += 1) {
       cast(book, 'S', `player_${i}`, { mine: () => undefined });
     }
@@ -191,6 +190,14 @@ describe('Game events reach the wards', () => {
       cancel: true,
     });
     expect(healed).toBe(0);
+    // Uncanceled non-quiet heal DOES fire the ward (proves the test is not vacuous)
+    world.signals.fire('before.entityHeal', {
+      healedEntity: me,
+      healing: 4,
+      healSource: { cause: 'magic' },
+      cancel: false,
+    });
+    expect(healed).toBe(1);
   });
 
   it('defers say(), shear(), and end() endings cleanly inside before.entityHurt restricted execution', () => {
@@ -233,18 +240,36 @@ describe('Game events reach the wards', () => {
     ctx.settle();
 
     // Run directly inside restricted before.entityHurt
+    let sheared = 0;
+    port.shearSheepEntity = () => {
+      sheared += 1;
+      return true;
+    };
+    const sheep = {
+      id: 'sheep_1',
+      typeId: 'minecraft:sheep',
+      location: HOME.at,
+      isPlayer: false,
+      isHostile: false,
+      isUndead: false,
+      isItem: false,
+      typeFamilies: ['sheep'],
+    };
     const barsBefore = port.actionBars.length;
     localBook.readOnly = true;
     try {
       ctx.say('Dentro do before.');
+      expect(ctx.shear(sheep)).toBe(true);
       ctx.end();
     } finally {
       localBook.readOnly = false;
     }
     expect(port.actionBars.length).toBe(barsBefore);
+    expect(sheared).toBe(0);
     expect(ended).toEqual([]);
     for (const fn of deferred) fn();
     expect(port.actionBars.length).toBe(barsBefore + 1);
+    expect(sheared).toBe(1);
     expect(ended).toEqual(['ended']);
   });
 });

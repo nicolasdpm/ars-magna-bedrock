@@ -474,6 +474,7 @@ export function handleArcaneGearUse(
 
       const anchor = readChronosAnchor(player);
       if (anchor) {
+        const focusBefore = arcane.focus;
         if (!trySpendMana(arcane, 15, config, player)) return true;
         const pVars = buildParticleVariables(
           {
@@ -505,9 +506,7 @@ export function handleArcaneGearUse(
             toMolangVariableMap(pVars),
           );
         } catch (err) {
-          if (config.manaMode !== 'infinitus') {
-            arcane.focus = Number((arcane.focus + 15).toFixed(2));
-          }
+          arcane.focus = focusBefore;
           console.warn('[ArsMagna:chronos] Teleport failed:', err);
           player.onScreenDisplay.setActionBar('§c[Relógio Chronos] Falha ao retornar à âncora.');
           return true;
