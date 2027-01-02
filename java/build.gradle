@@ -1,0 +1,42 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.152'
+}
+version = '0.1.0-alpha'
+group = 'arsmagna'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+neoForge {
+    version = '21.1.269'
+    runs {
+        client { client() }
+        gameTestServer { type = "gameTestServer"; systemProperty "neoforge.enabledGameTestNamespaces", "ars_magna" }
+        server { server(); programArgument '--nogui' }
+    }
+    mods { ars_magna { sourceSet sourceSets.main } }
+}
+dependencies {
+    implementation 'org.mozilla:rhino:1.9.3'
+    additionalRuntimeClasspath "org.mozilla:rhino:1.9.3"
+    jarJar('org.mozilla:rhino:1.9.3') { version { strictly '[1.9.3,1.10)'; prefer '1.9.3' } }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+def generateArcana = tasks.register('generateArcana', Exec) {
+    inputs.files('build.cjs', 'bridge.ts', 'tools/Icons.java', 'package-lock.json')
+    inputs.dir('../src')
+    inputs.dir('../BP/recipes')
+    outputs.dir('build/generated/arcana')
+    commandLine 'node', 'build.cjs'
+}
+sourceSets.main.resources.srcDir(generateArcana)
+processResources { from '../LICENSE', '../NOTICE' }
+
+
+tasks.register('simulate', Exec) {
+    group = 'verification'
+    description = 'Run the short isolated Rhino simulation after node build.cjs --test'
+    doFirst {
+        def rhino = configurations.compileClasspath.find { it.name == 'rhino-1.9.3.jar' }
+        commandLine 'java', '-Xmx1G', '-cp', rhino.absolutePath, 'tools/Check.java'
+    }
+}
