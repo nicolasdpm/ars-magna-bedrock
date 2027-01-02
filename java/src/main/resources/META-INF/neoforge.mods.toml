@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-only"
+[[mods]]
+modId="ars_magna"
+version="0.1.0-alpha"
+displayName="Ars Magna • Java Edition"
+authors="Nicolas (nicolasdpm), colaboradores do port Java"
+description="""Port independente da arte combinatória de Lúlio, Lavinheta e Kircher. 819 feitiços e o Arsenal Hermético."""
+[[dependencies.ars_magna]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.269,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.ars_magna]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
